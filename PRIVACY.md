@@ -1,0 +1,19 @@
+# Privacy
+
+**Short version: Orquel has no server, no account and no telemetry. Your data stays on your PC.**
+
+## The desktop app
+- Conversations, files, skills, logs and settings are stored locally in `%APPDATA%\orquel`.
+- API keys are stored in the Windows Credential Manager, never in plain text, logs or backups.
+- The app connects only to: the AI providers you configure (with the content you send them, under their
+  terms); local runtimes (Ollama/LM Studio); GitHub Releases to check for updates (can be disabled); our
+  licence service once to activate (licence key + anonymous device id); MCP servers you add; websites
+  opened in the integrated browser.
+- No analytics, no crash upload. An error report is text you choose to copy and send.
+
+## The website
+- The waitlist stores your email, language and timestamps, only after you confirm it (double opt-in).
+- Used only to tell you about the beta and the launch. Unsubscribing deletes your email.
+- No tracking cookies, no third-party analytics.
+- Controller: [OWNER NAME], [ADDRESS], [CONTACT EMAIL]. Your GDPR rights: access, rectification, erasure,
+  objection, portability — write to the contact address. You may complain to the AEPD (aepd.es).

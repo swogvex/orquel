@@ -1,0 +1,31 @@
+# dependencies & builds
+node_modules/
+dist/
+out/
+.next/
+coverage/
+*.log
+.env*
+!.env.example
+
+# private AI workspace — backed up in a private repo, never public
+docs/
+CLAUDE.md
+START-AQUI.md
+claude-project-instructions.md
+.claude/
+
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+
+# signing material — never committed
+*.pfx
+*.p12
+*.pem
+*.key
+
+# second git dir that backs up the private files above
+.git-private/

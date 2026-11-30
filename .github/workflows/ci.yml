@@ -1,0 +1,60 @@
+# Single CI for Orquel. The same checks run locally with `pnpm check`.
+# M0 task: pin every action to a full commit SHA (github-actions-hardening skill) — tags below are placeholders.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4            # pin to SHA in M0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4           # pin to SHA in M0
+      - uses: actions/setup-node@v4          # pin to SHA in M0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm i18n:check
+      - run: pnpm audit --audit-level=high
+      - run: pnpm legacy-scan
+      - run: pnpm build:win
+      - run: pnpm test:e2e
+      - run: pnpm sbom
+      - uses: actions/upload-artifact@v4     # pin to SHA in M0
+        with:
+          name: orquel-windows
+          path: apps/desktop/dist/*.exe
+          retention-days: 14
+
+  # Tag builds create a DRAFT release only. Publishing to stable requires the owner.
+  release-draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4   # pin to SHA in M0
+        with:
+          name: orquel-windows
+      - run: gh release create "$env:GITHUB_REF_NAME" --draft --generate-notes *.exe
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

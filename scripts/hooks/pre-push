@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs the same checks as CI before pushing. Skip only in an emergency with --no-verify.
+pnpm check || {
+  echo "pnpm check failed — push aborted"
+  exit 1
+}

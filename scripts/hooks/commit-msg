@@ -1,0 +1,15 @@
+#!/bin/sh
+# Strips any AI attribution from commit messages (safety net; the rules already forbid it).
+# Enable once:  git config core.hooksPath scripts/hooks
+MSG_FILE="$1"
+sed -i.bak \
+  -e '/^[Cc]o-[Aa]uthored-[Bb]y:.*/d' \
+  -e '/[Gg]enerated with \[\?[Cc]laude/d' \
+  -e '/[Gg]enerated with.*[Cc]laude/d' \
+  -e '/^[Cc]laude-[Ss]ession:.*/d' \
+  -e '/claude\.ai\/code\/session/d' \
+  -e '/🤖/d' \
+  "$MSG_FILE"
+rm -f "$MSG_FILE.bak"
+# remove trailing blank lines
+printf '%s\n' "$(cat "$MSG_FILE")" > "$MSG_FILE"
