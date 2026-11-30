@@ -38,7 +38,7 @@ jobs:
       - run: pnpm build:win
       - run: pnpm test:e2e
       - run: pnpm sbom
-      - uses: actions/upload-artifact@v4     # pin to SHA in M0
+      - uses: actions/upload-artifact@v7     # pin to SHA in M0
         with:
           name: orquel-windows
           path: apps/desktop/dist/*.exe
