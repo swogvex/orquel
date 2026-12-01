@@ -1,3 +1,4 @@
+import type { BackupId, BackupInfo, RecoveryStatus } from '@orquel/ipc-contract';
 import type { Settings, SettingsPatch } from './settings';
 
 /** IPC channel names; the only messages main accepts from the renderer. */
@@ -8,6 +9,10 @@ export const CH = {
   maximized: 'window:maximized',
   getSettings: 'settings:get',
   setSettings: 'settings:set',
+  listBackups: 'backup:list',
+  createBackup: 'backup:create',
+  restoreBackup: 'backup:restore',
+  recoveryStatus: 'app:recovery-status',
 } as const;
 
 /** The API the preload exposes as `window.orquel`. */
@@ -23,5 +28,16 @@ export interface OrquelApi {
     get(): Promise<Settings>;
     /** Resolves with the saved settings; rejects when the patch is invalid. */
     set(patch: SettingsPatch): Promise<Settings>;
+  };
+  backup: {
+    /** Complete backups, newest first. */
+    list(): Promise<BackupInfo[]>;
+    create(): Promise<BackupInfo>;
+    /** Replaces the data with the backup (current data is backed up first), then the app restarts. */
+    restore(id: BackupId): Promise<void>;
+  };
+  app: {
+    /** How the previous session ended, so the UI can show the recovery screen or notice. */
+    recoveryStatus(): Promise<RecoveryStatus>;
   };
 }

@@ -14,9 +14,11 @@ import {
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pickLanguage } from '@orquel/i18n';
+import { BackupId } from '@orquel/ipc-contract';
 import { CH } from '../shared/ipc';
 import { loadSettings, parsePatch, type Settings } from '../shared/settings';
 import { resolveAppPath } from './app-path';
+import { startCore } from './core';
 import { readJson, writeJson } from './store';
 import { restoreWindowState } from './window-state';
 
@@ -39,6 +41,7 @@ const trustedOrigins = new Set([APP_ORIGIN, ...(devUrl ? [new URL(devUrl).origin
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const windowFile = () => join(app.getPath('userData'), 'window-state.json');
 let settings: Settings;
+let core: ReturnType<typeof startCore>;
 
 // Night/day --bg, so the window never flashes another colour before the renderer paints.
 const backgroundFor = (theme: Settings['theme']) =>
@@ -81,6 +84,33 @@ function registerIpc() {
     await writeJson(settingsFile(), settings);
     if (patch.theme) syncBackground();
     return settings;
+  });
+
+  // Commands answered by the core process. Inputs are checked here and again by the contract there.
+  const onCore = (channel: string, act: (input: unknown) => Promise<unknown>) =>
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      if (!isTrusted(event)) throw new Error('untrusted sender');
+      if (args.length > 1) throw new Error('invalid input');
+      return act(args[0]);
+    });
+  const noInput = (input: unknown) => {
+    if (input !== undefined) throw new Error('invalid input');
+  };
+  onCore(CH.listBackups, (input) => (noInput(input), core.request({ cmd: 'backup.list' })));
+  onCore(CH.createBackup, (input) => (noInput(input), core.request({ cmd: 'backup.create' })));
+  onCore(
+    CH.recoveryStatus,
+    (input) => (noInput(input), core.request({ cmd: 'app.recoveryStatus' })),
+  );
+  onCore(CH.restoreBackup, async (input) => {
+    const id = BackupId.safeParse(input);
+    if (!id.success) throw new Error('invalid input');
+    await core.request({ cmd: 'backup.restore', id: id.data });
+    // Settings and every open view must reload from the restored data: restart cleanly.
+    setImmediate(() => {
+      app.relaunch();
+      app.quit();
+    });
   });
 }
 
@@ -165,12 +195,26 @@ void app.whenReady().then(async () => {
   });
 
   settings = loadSettings(await readJson(settingsFile()), pickLanguage(app.getLocale()));
+  core = startCore(app.getPath('userData'));
   registerIpc();
   // The "system" theme follows Windows; keep the resize background in step with it.
   nativeTheme.on('updated', syncBackground);
   await createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow();
+  });
+});
+
+// Let the core close the database and clear its crash marker before the app exits.
+let coreStopped = false;
+app.on('before-quit', (event) => {
+  if (coreStopped || !core?.isAlive()) return;
+  event.preventDefault();
+  const stop = core.request({ cmd: 'shutdown' }).catch(() => undefined);
+  const deadline = new Promise((r) => setTimeout(r, 3000));
+  void Promise.race([stop, deadline]).finally(() => {
+    coreStopped = true;
+    app.quit();
   });
 });
 

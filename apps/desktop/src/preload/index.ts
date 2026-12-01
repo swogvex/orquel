@@ -18,6 +18,14 @@ const api: OrquelApi = {
     get: () => ipcRenderer.invoke(CH.getSettings),
     set: (patch) => ipcRenderer.invoke(CH.setSettings, patch),
   },
+  backup: {
+    list: () => ipcRenderer.invoke(CH.listBackups),
+    create: () => ipcRenderer.invoke(CH.createBackup),
+    restore: (id) => ipcRenderer.invoke(CH.restoreBackup, id),
+  },
+  app: {
+    recoveryStatus: () => ipcRenderer.invoke(CH.recoveryStatus),
+  },
 };
 
 contextBridge.exposeInMainWorld('orquel', api);
