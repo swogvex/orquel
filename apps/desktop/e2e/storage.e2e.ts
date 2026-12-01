@@ -132,10 +132,11 @@ test('storage page lists backups, creates one and confirms before restoring', as
 
 test('a crash with intact data shows a notice that can be dismissed', async () => {
   const dir = freshDir();
-  const first = await launch(dir);
+  await launch(dir);
   await expect.poll(() => existsSync(join(dir, 'backups'))).toBe(true);
-  first.app.process().kill('SIGKILL');
-  await new Promise((r) => first.app.process().once('exit', r));
+  // A real crash: every Orquel process dies at once, with no clean shutdown.
+  stopStrays(dir);
+  await new Promise((r) => setTimeout(r, 500));
 
   const { app, page } = await launch(dir);
   const notice = page.getByRole('region', { name: 'the last session did not close properly' });
@@ -144,7 +145,15 @@ test('a crash with intact data shows a notice that can be dismissed', async () =
   await resize(app, 1280, 800);
   await page.screenshot({ path: join(SHOTS, 'recovery-notice-1280.png') });
   await axe(page);
-  await notice.getByRole('button', { name: 'continue' }).click();
+  // Buttons brighten on hover, also on the notice's panel background.
+  const go = notice.getByRole('button', { name: 'continue' });
+  const ink = () => go.evaluate((el) => getComputedStyle(el).color);
+  const rest = await ink();
+  await notice.screenshot({ path: join(SHOTS, 'notice-continue-rest.png') });
+  await go.hover();
+  await expect.poll(ink).not.toBe(rest);
+  await notice.screenshot({ path: join(SHOTS, 'notice-continue-hover.png') });
+  await go.click();
   await expect(notice).toBeHidden();
   await app.close();
 });
@@ -232,5 +241,34 @@ test('storage page in spanish at the largest text size', async () => {
   await expect(page.getByRole('heading', { name: 'almacenamiento y copias' })).toBeVisible();
   await page.screenshot({ path: join(SHOTS, '1280-night-storage-es-16px.png') });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await app.close();
+});
+
+test('a second instance on the same data folder exits and focuses the first', async () => {
+  const dir = freshDir();
+  const { app, page } = await launch(dir);
+  const second = execFileSync(
+    process.execPath,
+    [
+      '-e',
+      `const { spawnSync } = require('node:child_process');
+       const r = spawnSync(require('electron'), [process.argv[1], '--user-data-dir=' + process.argv[2]], { timeout: 20000 });
+       process.stdout.write(String(r.status));`,
+      MAIN,
+      dir,
+    ],
+    { cwd: join(__dirname, '..') },
+  ).toString();
+  expect(second).toBe('0');
+  expect(await api(page, (o) => o.app.recoveryStatus())).toEqual({ state: 'ok' });
+  await app.close();
+});
+
+test('unsubscribing from window events gives the page nothing back', async () => {
+  const { app, page } = await launch(freshDir());
+  expect(await page.evaluate('typeof window.orquel.window.onMaximizedChange(() => {})()')).toBe(
+    'undefined',
+  );
+  await expect(page.evaluate('window.orquel.window.onMaximizedChange(42)')).rejects.toThrow();
   await app.close();
 });
