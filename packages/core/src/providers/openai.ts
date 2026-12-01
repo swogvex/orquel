@@ -22,8 +22,25 @@ function mapError(error: unknown): unknown {
   if (error instanceof OpenAI.APIConnectionTimeoutError) return ProviderError.of('timeout');
   if (error instanceof OpenAI.APIConnectionError) return ProviderError.of('network');
   if (error instanceof OpenAI.APIError && typeof error.status === 'number')
-    return errorFromStatus(error.status, error.headers, error.code);
+    return errorFromStatus(error.status, error.headers, error.code, error.message);
+  // Errors sent inside the stream arrive as an APIError without an HTTP status.
+  if (error instanceof OpenAI.APIError) return streamError(error.code ?? null, error.message);
   return error;
+}
+
+/** An error sent inside the stream (after HTTP 200): mapped by its code, like an HTTP error. */
+function streamError(code: string | null, message: string) {
+  const status =
+    code === 'insufficient_quota' || code === 'rate_limit_exceeded'
+      ? 429
+      : code === 'model_not_found'
+        ? 404
+        : code === 'invalid_prompt' || code === 'context_length_exceeded'
+          ? 400
+          : 500;
+  // Mapped like the matching HTTP error, but no HTTP status is claimed: the request itself got 200.
+  const { kind } = errorFromStatus(status, undefined, code, message).info;
+  return ProviderError.of(kind, null, null, message);
 }
 
 export function openaiAdapter(fetchImpl: typeof fetch): ProviderAdapter {
@@ -40,7 +57,9 @@ export function openaiAdapter(fetchImpl: typeof fetch): ProviderAdapter {
           .withResponse();
         const models = [];
         for await (const m of page)
-          if (!NOT_CHAT.test(m.id)) models.push(withRegistry('openai', unknownModel(m.id)));
+          // Only models the docs list as current are main; deprecated ones and variants are "more".
+          if (!NOT_CHAT.test(m.id))
+            models.push(withRegistry('openai', { ...unknownModel(m.id), tier: 'more' }));
         models.sort((a, b) => a.id.localeCompare(b.id));
         return { models, limits: limits(response.headers) };
       } catch (error) {
@@ -90,8 +109,10 @@ export function openaiAdapter(fetchImpl: typeof fetch): ProviderAdapter {
               stopReason: reason === 'max_output_tokens' ? 'max_tokens' : (reason ?? 'end'),
             };
             return;
-          } else if (event.type === 'response.failed' || event.type === 'error')
-            throw ProviderError.of('server');
+          } else if (event.type === 'response.failed' || event.type === 'error') {
+            const err = event.type === 'error' ? event : event.response.error;
+            throw streamError(err?.code ?? null, err?.message ?? '');
+          }
         }
       } catch (error) {
         throw mapError(error);

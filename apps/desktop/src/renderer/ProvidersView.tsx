@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from './ConfirmDialog';
 import { LimitsText } from './ConnectDialog';
 import { formatWhen } from './format';
-import { errorText, formatTokens, PROVIDERS, providerOf } from './providers';
+import { errorText, formatTokens, mainModels, PROVIDERS, providerOf } from './providers';
 
 const GLYPH: Record<Support, string> = {
   supported: '✓',
@@ -73,9 +73,15 @@ export function ProvidersView({ accounts, reload, onConnect }: Props) {
                     aria-current={a.id === current?.id ? 'true' : undefined}
                     onClick={() => setSelected(a.id)}
                   >
-                    <span>{a.alias}</span>
-                    {a.preferred && (
-                      <span className="mute small">{t('providers.preferredShort')}</span>
+                    <span className="truncate">{a.alias}</span>
+                    {a.keyState === 'rejected' ? (
+                      <span className="attention small nowrap">
+                        {t('providers.keyRejectedShort')}
+                      </span>
+                    ) : (
+                      a.preferred && (
+                        <span className="mute small nowrap">{t('providers.preferredShort')}</span>
+                      )
                     )}
                   </button>
                 ))}
@@ -100,6 +106,10 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
   const [renaming, setRenaming] = useState(false);
   const [alias, setAlias] = useState(account.alias);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [changingKey, setChangingKey] = useState(false);
+  const [newKey, setNewKey] = useState('');
+  const [savingKey, setSavingKey] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   const loadModels = (refresh: boolean) =>
     window.orquel.models.list(account.id, refresh).then(
@@ -120,7 +130,10 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
       .then(
         (r) =>
           r.ok
-            ? setStatus({ text: t('providers.detail.testOk', { count: r.models }), error: false })
+            ? setStatus({
+                text: `${t('providers.detail.testOk', { count: r.models })}${meta.local ? '' : ` · ${t('providers.detail.balanceNote')}`}`,
+                error: false,
+              })
             : setStatus({ text: errorText(t, r.error), error: true }),
         () => setStatus({ text: t('providers.error.server'), error: true }),
       )
@@ -143,9 +156,32 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
     );
   };
 
-  const liveModels = models.state === 'ok' ? models.data : [];
-  const registryDate = liveModels.find((m) => m.checkedAt)?.checkedAt;
-  const anyLive = liveModels.some((m) => m.source === 'live');
+  /** Tests the new key first; only a key the provider accepts replaces the saved one. */
+  const replaceKey = () => {
+    const key = newKey.trim();
+    if (!key) return;
+    setSavingKey(true);
+    setStatus({ text: '', error: false });
+    window.orquel.accounts
+      .test({ provider: account.provider, key })
+      .then(async (r) => {
+        if (!r.ok) return setStatus({ text: errorText(t, r.error), error: true });
+        await window.orquel.accounts.updateKey(account.id, key);
+        setChangingKey(false);
+        setNewKey('');
+        setStatus({ text: t('providers.detail.keyReplaced'), error: false });
+        void reload();
+        void loadModels(true);
+      })
+      .catch(() => setStatus({ text: t('providers.connect.saveFailed'), error: true }))
+      .finally(() => setSavingKey(false));
+  };
+
+  const allModels = models.state === 'ok' ? models.data : [];
+  const liveModels = showAll ? allModels : mainModels(allModels);
+  const hiddenCount = allModels.length - liveModels.length;
+  const registryDate = allModels.find((m) => m.checkedAt)?.checkedAt;
+  const anyLive = allModels.some((m) => m.source === 'live');
 
   return (
     <section className="account-detail" aria-labelledby={`${id}-title`}>
@@ -180,7 +216,22 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
               {t('providers.detail.makePreferred')}
             </button>
           )}
-          <button type="button" className="button" onClick={() => setRenaming((v) => !v)}>
+          {!meta.local && (
+            <button
+              type="button"
+              className="button"
+              aria-expanded={changingKey}
+              onClick={() => setChangingKey((v) => !v)}
+            >
+              {t('providers.detail.changeKey')}
+            </button>
+          )}
+          <button
+            type="button"
+            className="button"
+            aria-expanded={renaming}
+            onClick={() => setRenaming((v) => !v)}
+          >
             {t('providers.detail.rename')}
           </button>
           <button
@@ -195,6 +246,45 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
       <p role="status" className={status.error ? 'status-line danger' : 'status-line'}>
         {status.text}
       </p>
+
+      {account.keyState === 'rejected' && (
+        <div className="error-box" role="alert">
+          <p className="attention">{t('providers.detail.keyRejected')}</p>
+          <p className="mute">{t('providers.detail.keyRejectedHint')}</p>
+        </div>
+      )}
+
+      {changingKey && (
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            replaceKey();
+          }}
+        >
+          <label className="field-label" htmlFor={`${id}-key`}>
+            {t('providers.detail.newKey')}
+          </label>
+          <input
+            id={`${id}-key`}
+            className="field"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+            value={newKey}
+            onChange={(e) => setNewKey(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="button button-primary"
+            aria-busy={savingKey}
+            disabled={savingKey || newKey.trim().length < 8}
+          >
+            {t(savingKey ? 'providers.connect.testingShort' : 'providers.detail.testAndSave')}
+          </button>
+        </form>
+      )}
 
       {renaming && (
         <form
@@ -260,7 +350,19 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
 
       <div className="section-head">
         <h3 className="section-title">{t('providers.detail.models')}</h3>
-        <span className="mute small">
+        <span className="section-tools">
+          {(hiddenCount > 0 || showAll) && (
+            <button
+              type="button"
+              className="button button-small"
+              aria-pressed={showAll}
+              onClick={() => setShowAll((v) => !v)}
+            >
+              {showAll ? t('palette.showMain') : t('palette.showAll', { count: hiddenCount })}
+            </button>
+          )}
+        </span>
+        <span className="mute small source-note">
           {anyLive && t('providers.detail.sourceLive')}
           {anyLive && registryDate && ' · '}
           {registryDate && t('providers.detail.sourceRegistry', { date: registryDate })}
@@ -275,11 +377,18 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
           </button>
         </p>
       )}
-      {models.state === 'ok' && !liveModels.length && (
-        <p className="mute">{t('providers.detail.noModels')}</p>
+      {models.state === 'ok' && !allModels.length && (
+        <p className="mute">
+          {meta.local ? t('palette.noLocalModels') : t('providers.detail.noModels')}
+        </p>
       )}
       {liveModels.length > 0 && (
-        <div className="table-scroll">
+        // Its own scroll block with a fixed header, so a long list never pushes the page.
+        <div
+          className="table-scroll models-scroll"
+          tabIndex={0}
+          aria-label={t('providers.detail.models')}
+        >
           <table className="models-table">
             <thead>
               <tr>
@@ -289,7 +398,10 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
                 </th>
                 {CAP_COLUMNS.map((c) => (
                   <th key={c} scope="col" className="cap">
-                    {t(`providers.col.${c}`)}
+                    {/* Short label like the palette, so the table fits; the full name is in the tooltip. */}
+                    <abbr title={t(`providers.col.${c}`)} aria-label={t(`providers.col.${c}`)}>
+                      {t(`palette.capShort.${c}`)}
+                    </abbr>
                   </th>
                 ))}
               </tr>

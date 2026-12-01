@@ -121,6 +121,9 @@ export class Core {
         return this.providers.test(request.provider, request.key, request.accountId);
       case 'accounts.add':
         return this.providers.addAccount(request);
+      case 'accounts.keyChanged':
+        this.providers.keyChanged(request.id, request.keyHint);
+        return null;
       case 'accounts.rename':
         this.providers.renameAccount(request.id, request.alias);
         return null;

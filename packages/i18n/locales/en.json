@@ -5,7 +5,8 @@
     "cancel": "cancel",
     "retry": "try again",
     "today": "today",
-    "yesterday": "yesterday"
+    "yesterday": "yesterday",
+    "close": "close"
   },
   "language": {
     "en": "english",
@@ -195,9 +196,9 @@
       "unavailable": "ollama is not running on this pc"
     },
     "hint": {
-      "auth": "it may be revoked or copied incompletely. paste it again.",
-      "credit": "add credit in the provider's console, then try again.",
-      "entitlement": "your plan with the provider may not include it.",
+      "auth": "it may have expired, been revoked or been copied incompletely. paste it again or change it in settings › providers.",
+      "credit": "the key works but the account has no balance. this provider's api is prepaid: add credit, or use free local models.",
+      "entitlement": "the key may be restricted or read-only (it can list models but not chat), or your plan does not include this model. create a key with full or write access.",
       "not_found": "choose another model with ctrl k.",
       "rate_limit": "the provider limits how fast you can send. try again in a moment.",
       "timeout": "try again; if it repeats, check your connection.",
@@ -252,7 +253,11 @@
       "another": "connect another",
       "start": "start",
       "test": "test and continue",
-      "next": "next"
+      "next": "next",
+      "noLocalModels": "ollama has no models installed yet.",
+      "pullHint": "install one from a terminal, for example:",
+      "browseModels": "browse ollama models",
+      "balanceNote": "listing models is free, so the balance is checked when you send your first message."
     },
     "detail": {
       "testOk": "connection works · {count, plural, one {# model} other {# models}}",
@@ -277,7 +282,14 @@
       "noModels": "this account lists no chat models.",
       "where": "where it runs",
       "localWhere": "on this pc",
-      "localNote": "no key and no api limits: it uses this pc's memory and processor"
+      "localNote": "no key and no api limits: it uses this pc's memory and processor",
+      "balanceNote": "balance is only checked when you send a message",
+      "keyReplaced": "key replaced and tested",
+      "changeKey": "change key",
+      "keyRejected": "the provider rejected this key on the last try.",
+      "keyRejectedHint": "it may have expired, been revoked, or be restricted / read-only. change it here; the account, its name and your conversations stay.",
+      "newKey": "new key",
+      "testAndSave": "test and save"
     },
     "disconnect": {
       "title": "disconnect {name}?",
@@ -295,7 +307,8 @@
       "localHint": "local models, no key",
       "keyAt": "{family} · key at {host}",
       "more": "more providers arrive in the next beta."
-    }
+    },
+    "keyRejectedShort": "key rejected"
   },
   "palette": {
     "title": "model",
@@ -322,7 +335,12 @@
       "xhigh": "very high",
       "max": "max"
     },
-    "keys": "↑↓ choose · tab effort · enter use · esc close"
+    "keys": "↑↓ or click choose · tab effort · enter or double click use · esc close",
+    "noLocalModels": "no models installed · run \"ollama pull gemma3\" in a terminal",
+    "noEffort": "this model has no effort setting",
+    "showAll": "show all ({count} more)",
+    "showMain": "show main only",
+    "use": "use"
   },
   "chat": {
     "newConversation": "new conversation",
@@ -340,11 +358,25 @@
     "stopped": "stopped",
     "cutShort": "cut short: the answer reached the model's length limit",
     "message": "message",
-    "placeholder": "write a message",
-    "keys": "enter sends · shift enter new line",
+    "placeholder": "write a message · / for commands",
+    "keys": "enter sends · shift enter new line · / commands",
     "stop": "stop",
     "send": "send",
     "keyMissing": "the key of this account cannot be read on this pc. connect it again in settings › providers.",
-    "sendFailed": "could not send the message. try again."
+    "sendFailed": "could not send the message. try again.",
+    "commands": "commands",
+    "command": {
+      "model": "choose another model (ctrl k)",
+      "effort": "change the effort of the model",
+      "new": "start a new conversation",
+      "retry": "ask the last question again",
+      "stop": "stop the answer (esc)",
+      "connect": "connect a provider",
+      "providers": "open settings › providers",
+      "settings": "open settings"
+    },
+    "keysStreaming": "esc stops the answer",
+    "fixKey": "change the key",
+    "addCredit": "add credit at {host}"
   }
 }

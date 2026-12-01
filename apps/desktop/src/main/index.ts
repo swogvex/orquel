@@ -29,6 +29,7 @@ import {
   LOCAL_PROVIDERS,
   ModelsListInput,
   RenameInput,
+  UpdateKeyInput,
   StreamId,
   TestInput,
   type ChatEvent,
@@ -244,6 +245,13 @@ function registerProviderIpc(
       await secrets.delete(secretId(id)).catch(() => undefined);
       throw error;
     }
+  });
+  onCore(CH.updateKey, async (input) => {
+    const { id, key } = parse(UpdateKeyInput, input);
+    const account = (await core.request({ cmd: 'accounts.list' })).find((a) => a.id === id);
+    if (!account || isLocal(account.provider)) throw new Error('invalid input');
+    await secrets.set(secretId(id), key);
+    await core.request({ cmd: 'accounts.keyChanged', id, keyHint: key.slice(-4) });
   });
   onCore(CH.renameAccount, async (input) => {
     await core.request({ cmd: 'accounts.rename', ...parse(RenameInput, input) });

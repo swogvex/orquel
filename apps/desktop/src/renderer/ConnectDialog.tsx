@@ -1,6 +1,7 @@
 import type { AccountInfo, ProviderId, TestResult } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isBackdropClick } from './dialog';
 import { errorText, formatCount, PROVIDERS, providerOf } from './providers';
 
 type Step = 'provider' | 'key' | 'done';
@@ -120,6 +121,8 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
         attempt.current++;
         onClose();
       }}
+      // A click outside closes it, unless a key has been typed (it would be lost by accident).
+      onClick={(e) => isBackdropClick(e) && !key.trim() && ref.current?.close()}
     >
       <form
         className="connect-form"
@@ -129,10 +132,21 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
           else next();
         }}
       >
-        <p className="connect-step mute">
-          {t('providers.connect.step', { n: stepNo, total: 3 })} ·{' '}
-          {t(`providers.connect.stepName.${step}`)}
-        </p>
+        <div className="dialog-top">
+          <p className="connect-step mute">
+            {t('providers.connect.step', { n: stepNo, total: 3 })} ·{' '}
+            {t(`providers.connect.stepName.${step}`)}
+          </p>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t('common.close')}
+            title={t('common.close')}
+            onClick={() => ref.current?.close()}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
 
         {step === 'provider' && (
           <>
@@ -304,7 +318,28 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
                 {t('providers.connect.preferred', { provider: meta.name })}
               </label>
             )}
-            {!meta.local && <p className="mute">{t('providers.connect.stored')}</p>}
+            {meta.local && result.models === 0 && (
+              <div className="error-box attention-box">
+                <p className="attention">{t('providers.connect.noLocalModels')}</p>
+                <p className="mute">
+                  {t('providers.connect.pullHint')} <code className="code">ollama pull gemma3</code>
+                </p>
+                <p>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => void window.orquel.links.open('ollama-models')}
+                  >
+                    {t('providers.connect.browseModels')}
+                  </button>
+                </p>
+              </div>
+            )}
+            {!meta.local && (
+              <p className="mute">
+                {t('providers.connect.stored')} {t('providers.connect.balanceNote')}
+              </p>
+            )}
           </>
         )}
 

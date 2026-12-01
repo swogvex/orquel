@@ -13,6 +13,8 @@ const MAIN = join(__dirname, '../out/main/index.js');
 const SHOTS = join(__dirname, '../../../test-results/screens');
 const freshDir = () => mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
 
+/** Not Ollama's real port, so a real Ollama on this PC does not get in the way. */
+const OLLAMA_PORT = 11499;
 let ollama: Server | undefined;
 const startOllama = () =>
   new Promise<Server>((resolve, reject) => {
@@ -22,12 +24,18 @@ const startOllama = () =>
       req.on('end', () => {
         const json = (v: unknown) =>
           res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(v));
-        if (req.url === '/api/tags') return json({ models: [{ name: 'qwen3:14b' }] });
+        if (req.url === '/api/tags')
+          return json({ models: [{ name: 'qwen3:14b' }, { name: 'llama3.2:1b' }] });
         if (req.url === '/api/show')
-          return json({
-            capabilities: ['completion', 'tools', 'thinking'],
-            model_info: { 'qwen3.context_length': 40960 },
-          });
+          return json(
+            (JSON.parse(body) as { model: string }).model === 'qwen3:14b'
+              ? {
+                  capabilities: ['completion', 'tools', 'thinking'],
+                  model_info: { 'qwen3.context_length': 40960 },
+                  thinking: { values: ['low', 'medium', 'high'] },
+                }
+              : { capabilities: ['completion'], model_info: { 'llama.context_length': 131072 } },
+          );
         if (req.url === '/api/chat') {
           const last = (JSON.parse(body) as { messages: { content: string }[] }).messages.at(-1);
           res.writeHead(200, { 'content-type': 'application/x-ndjson' });
@@ -49,7 +57,7 @@ const startOllama = () =>
       });
     });
     server.once('error', reject);
-    server.listen(11434, '127.0.0.1', () => resolve(server));
+    server.listen(OLLAMA_PORT, '127.0.0.1', () => resolve(server));
   });
 
 test.beforeAll(async () => {
@@ -63,6 +71,7 @@ test.afterAll(() => {
 async function launch(userData: string) {
   const app = await electron.launch({
     args: [MAIN, `--user-data-dir=${userData}`, '--lang=en-US'],
+    env: { ...process.env, ORQUEL_OLLAMA_URL: `http://127.0.0.1:${OLLAMA_PORT}` },
   });
   const page = await app.firstWindow();
   await page.locator('.shell').waitFor();
@@ -82,7 +91,7 @@ const axe = async (page: Page) =>
   ).toEqual([]);
 
 test('connect local models, choose one with ctrl k, stream an answer and stop one', async () => {
-  test.skip(!ollama, 'port 11434 is taken (a real Ollama is running)');
+  test.skip(!ollama, `port ${OLLAMA_PORT} is taken`);
   const dir = freshDir();
   const { app, page } = await launch(dir);
   try {
@@ -91,7 +100,7 @@ test('connect local models, choose one with ctrl k, stream an answer and stop on
 
     const dialog = page.getByRole('dialog', { name: 'ollama connected' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('1 model')).toBeVisible();
+    await expect(dialog.getByText('2 models')).toBeVisible();
     await expect(dialog.getByLabel('account name')).toHaveValue('local');
     await axe(page);
     await dialog.getByRole('button', { name: 'start' }).click();
@@ -101,13 +110,32 @@ test('connect local models, choose one with ctrl k, stream an answer and stop on
     await expect(page.getByText('choose a model to start')).toBeVisible();
     await page.keyboard.press('Control+k');
     const palette = page.getByRole('dialog', { name: 'model' });
-    await expect(palette.getByRole('option', { name: /qwen3:14b/ })).toBeVisible();
+    const qwen = palette.getByRole('option', { name: /qwen3:14b/ });
+    const llama = palette.getByRole('option', { name: /llama3\.2:1b/ });
+    await expect(qwen).toBeVisible();
     await axe(page);
-    await page.keyboard.press('Enter');
+    // A click selects without closing, and the effort bar never moves between models.
+    const effortBar = palette.getByRole('group', { name: 'effort' });
+    await llama.click();
+    const y = (await effortBar.boundingBox())?.y;
+    await expect(effortBar).toContainText('no effort setting');
+    await qwen.click();
+    await expect(palette).toBeVisible();
+    expect((await effortBar.boundingBox())?.y).toBe(y);
+    await effortBar.getByText('high').click();
+    // Clicking outside closes it; the choice is only taken with use / enter / double click.
+    await page.mouse.click(5, 300);
     await expect(palette).toBeHidden();
-    await expect(page.getByRole('button', { name: 'choose model' })).toContainText('qwen3:14b');
+    await page.keyboard.press('Control+k');
+    await expect(palette).toBeVisible();
+    await qwen.click();
+    await effortBar.getByText('high').click();
+    await palette.getByRole('button', { name: 'use' }).click();
+    await expect(palette).toBeHidden();
+    await expect(page.getByRole('button', { name: /choose model/ })).toContainText('high');
+    await expect(page.getByRole('button', { name: /choose model/ })).toContainText('qwen3:14b');
 
-    const box = page.getByRole('textbox', { name: 'message' });
+    const box = page.getByRole('combobox', { name: 'message' });
     await box.fill('hola');
     await box.press('Enter');
     const log = page.getByRole('log', { name: 'messages' });
@@ -121,6 +149,14 @@ test('connect local models, choose one with ctrl k, stream an answer and stop on
     await page.getByRole('button', { name: 'stop' }).click();
     await expect(log.getByText('stopped')).toBeVisible();
     await axe(page);
+
+    // Slash commands: the menu filters as you type; Enter runs the highlighted one.
+    await box.fill('/ne');
+    await expect(page.getByRole('option', { name: /\/new/ })).toBeVisible();
+    await axe(page);
+    await box.press('Enter');
+    await expect(log).not.toContainText('Hola');
+    await expect(box).toHaveValue('');
 
     // Settings › providers lists the account and its live model capabilities.
     await page.getByRole('button', { name: 'settings' }).click();

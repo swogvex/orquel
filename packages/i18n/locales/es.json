@@ -5,7 +5,8 @@
     "cancel": "cancelar",
     "retry": "reintentar",
     "today": "hoy",
-    "yesterday": "ayer"
+    "yesterday": "ayer",
+    "close": "cerrar"
   },
   "language": {
     "en": "english",
@@ -195,9 +196,9 @@
       "unavailable": "ollama no está en marcha en este pc"
     },
     "hint": {
-      "auth": "puede estar revocada o mal copiada. pégala de nuevo.",
-      "credit": "añade saldo en la consola del proveedor y vuelve a intentarlo.",
-      "entitlement": "puede que tu plan con el proveedor no lo incluya.",
+      "auth": "puede haber caducado, estar revocada o mal copiada. pégala de nuevo o cámbiala en ajustes › proveedores.",
+      "credit": "la clave funciona pero la cuenta no tiene saldo. la api de este proveedor es de prepago: añade saldo o usa modelos locales gratis.",
+      "entitlement": "puede que la clave sea restringida o de solo lectura (lista modelos pero no puede chatear), o que tu plan no incluya este modelo. crea una clave con acceso completo o de escritura.",
       "not_found": "elige otro modelo con ctrl k.",
       "rate_limit": "el proveedor limita la velocidad de envío. inténtalo en un momento.",
       "timeout": "inténtalo de nuevo; si se repite, revisa tu conexión.",
@@ -252,7 +253,11 @@
       "another": "conectar otro",
       "start": "empezar",
       "test": "probar y seguir",
-      "next": "siguiente"
+      "next": "siguiente",
+      "noLocalModels": "ollama aún no tiene modelos instalados.",
+      "pullHint": "instala uno desde una terminal, por ejemplo:",
+      "browseModels": "ver modelos de ollama",
+      "balanceNote": "listar modelos es gratis, así que el saldo se comprueba al enviar tu primer mensaje."
     },
     "detail": {
       "testOk": "la conexión funciona · {count, plural, one {# modelo} other {# modelos}}",
@@ -277,7 +282,14 @@
       "noModels": "esta cuenta no tiene modelos de chat.",
       "where": "dónde se ejecuta",
       "localWhere": "en este pc",
-      "localNote": "sin clave ni límites de api: usa la memoria y el procesador de este pc"
+      "localNote": "sin clave ni límites de api: usa la memoria y el procesador de este pc",
+      "balanceNote": "el saldo solo se comprueba al enviar un mensaje",
+      "keyReplaced": "clave cambiada y probada",
+      "changeKey": "cambiar clave",
+      "keyRejected": "el proveedor rechazó esta clave en el último intento.",
+      "keyRejectedHint": "puede haber caducado, haberse revocado o ser restringida / de solo lectura. cámbiala aquí; la cuenta, su nombre y tus conversaciones se quedan.",
+      "newKey": "clave nueva",
+      "testAndSave": "probar y guardar"
     },
     "disconnect": {
       "title": "¿desconectar {name}?",
@@ -295,7 +307,8 @@
       "localHint": "modelos locales, sin clave",
       "keyAt": "{family} · clave en {host}",
       "more": "más proveedores llegan en la próxima beta."
-    }
+    },
+    "keyRejectedShort": "clave rechazada"
   },
   "palette": {
     "title": "modelo",
@@ -322,7 +335,12 @@
       "xhigh": "muy alto",
       "max": "máximo"
     },
-    "keys": "↑↓ elegir · tab esfuerzo · enter usar · esc cerrar"
+    "keys": "↑↓ o clic elegir · tab esfuerzo · enter o doble clic usar · esc cerrar",
+    "noLocalModels": "ningún modelo instalado · ejecuta «ollama pull gemma3» en una terminal",
+    "noEffort": "este modelo no tiene ajuste de esfuerzo",
+    "showAll": "mostrar todos ({count} más)",
+    "showMain": "mostrar solo los principales",
+    "use": "usar"
   },
   "chat": {
     "newConversation": "conversación nueva",
@@ -340,11 +358,25 @@
     "stopped": "detenido",
     "cutShort": "cortada: la respuesta llegó al límite de longitud del modelo",
     "message": "mensaje",
-    "placeholder": "escribe un mensaje",
-    "keys": "enter envía · shift enter nueva línea",
+    "placeholder": "escribe un mensaje · / para comandos",
+    "keys": "enter envía · shift enter nueva línea · / comandos",
     "stop": "detener",
     "send": "enviar",
     "keyMissing": "la clave de esta cuenta no se puede leer en este pc. conéctala de nuevo en ajustes › proveedores.",
-    "sendFailed": "no se pudo enviar el mensaje. inténtalo de nuevo."
+    "sendFailed": "no se pudo enviar el mensaje. inténtalo de nuevo.",
+    "commands": "comandos",
+    "command": {
+      "model": "elegir otro modelo (ctrl k)",
+      "effort": "cambiar el esfuerzo del modelo",
+      "new": "empezar una conversación nueva",
+      "retry": "volver a hacer la última pregunta",
+      "stop": "detener la respuesta (esc)",
+      "connect": "conectar un proveedor",
+      "providers": "abrir ajustes › proveedores",
+      "settings": "abrir ajustes"
+    },
+    "keysStreaming": "esc detiene la respuesta",
+    "fixKey": "cambiar la clave",
+    "addCredit": "añadir saldo en {host}"
   }
 }

@@ -1,12 +1,14 @@
 import type { AccountInfo, ModelInfo } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isBackdropClick } from './dialog';
 import { CAP_COLUMNS, Cap, Legend } from './ProvidersView';
-import { formatTokens, providerOf } from './providers';
+import { formatTokens, mainModels, providerOf } from './providers';
 
 export type ModelChoice = { accountId: string; model: string; name: string; effort: string | null };
 
 type Group = { account: AccountInfo; models: ModelInfo[] | 'error' | 'loading' };
+type Row = { account: AccountInfo; model: ModelInfo };
 
 type Props = {
   open: boolean;
@@ -17,16 +19,20 @@ type Props = {
 };
 
 /**
- * Ctrl K: every model of every connected account, with what each can do. Type to filter, arrows to
- * move, Tab to the effort levels (only those the model accepts), Enter to use.
+ * Ctrl K: the models of every connected account with what each can do. Type to filter, arrows or a
+ * click to select, Tab to the effort levels (only those the model accepts), Enter / double click /
+ * "use" to take it. Click outside, Esc or × closes. Nothing here moves under the pointer: hover only
+ * highlights, the effort bar keeps its place, and the list scrolls only when the keyboard moves.
  */
 export function ModelPalette({ open, accounts, current, onChoose, onClose }: Props) {
   const { t } = useTranslation();
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [query, setQuery] = useState('');
-  // null = follow the current model (or the first row) until the user moves.
+  const [showAll, setShowAll] = useState(false);
+  // null = follow the current model (or the first row) until the user selects one.
   const [active, setActive] = useState<number | null>(null);
   const [effort, setEffort] = useState<string | null>(current?.effort ?? null);
 
@@ -53,40 +59,47 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
   }, [open]);
 
   const q = query.trim().toLowerCase();
-  const rows = groups.flatMap((g) =>
-    Array.isArray(g.models)
-      ? g.models
-          .filter((m) => !q || `${m.name} ${m.id} ${g.account.provider}`.toLowerCase().includes(q))
-          .map((m) => ({ account: g.account, model: m }))
-      : [],
+  const visible = (g: Group): ModelInfo[] => {
+    if (!Array.isArray(g.models)) return [];
+    // Searching looks through every model; otherwise only the main ones unless "show all".
+    const list = q || showAll ? g.models : mainModels(g.models, current?.model);
+    return list.filter(
+      (m) => !q || `${m.name} ${m.id} ${g.account.provider}`.toLowerCase().includes(q),
+    );
+  };
+  const rows: Row[] = groups.flatMap((g) =>
+    visible(g).map((model) => ({ account: g.account, model })),
   );
+  const total = groups.reduce((n, g) => n + (Array.isArray(g.models) ? g.models.length : 0), 0);
+  const hidden = total - rows.length;
+
   const currentRow = rows.findIndex(
     (r) => r.account.id === current?.accountId && r.model.id === current.model,
   );
   const cur = Math.min(active ?? (q || currentRow < 0 ? 0 : currentRow), rows.length - 1);
   const selected = rows[cur];
+  const efforts = selected?.model.efforts ?? [];
 
-  useEffect(() => {
-    document.getElementById(`${id}-opt-${cur}`)?.scrollIntoView({ block: 'nearest' });
-  }, [cur, id]);
-
-  const choose = () => {
-    if (!selected) return;
-    const e = effort && selected.model.efforts.includes(effort) ? effort : null;
-    onChoose({
-      accountId: selected.account.id,
-      model: selected.model.id,
-      name: selected.model.name,
-      effort: e,
-    });
+  const choose = (row = selected) => {
+    if (!row) return;
+    const e = effort && row.model.efforts.includes(effort) ? effort : null;
+    onChoose({ accountId: row.account.id, model: row.model.id, name: row.model.name, effort: e });
     ref.current?.close();
   };
 
+  /** Keyboard moves keep the selected row in view; the pointer never scrolls the list. */
+  const moveTo = (i: number) => {
+    setActive(i);
+    requestAnimationFrame(() =>
+      document.getElementById(`${id}-opt-${i}`)?.scrollIntoView({ block: 'nearest' }),
+    );
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    const move = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[e.key];
     if (move !== undefined && rows.length) {
       e.preventDefault();
-      setActive((cur + move + rows.length) % rows.length);
+      moveTo(Math.max(0, Math.min(rows.length - 1, cur + move)));
     } else if (e.key === 'Enter') {
       e.preventDefault();
       choose();
@@ -97,12 +110,23 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
   let index = -1;
 
   return (
-    <dialog ref={ref} className="dialog palette" aria-label={t('palette.title')} onClose={onClose}>
+    <dialog
+      ref={ref}
+      className="dialog palette"
+      aria-labelledby={`${id}-title`}
+      onClose={onClose}
+      // Click on the backdrop (outside the box) closes, like Esc and the × button.
+      onClick={(e) => isBackdropClick(e) && ref.current?.close()}
+    >
+      <h1 id={`${id}-title`} className="visually-hidden">
+        {t('palette.title')}
+      </h1>
       <div className="palette-input">
         <span aria-hidden="true" className="live">
           ›
         </span>
         <input
+          ref={input}
           className="field field-bare"
           role="combobox"
           aria-expanded="true"
@@ -114,23 +138,20 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            setActive(0);
+            setActive(null);
           }}
           onKeyDown={onKeyDown}
         />
-        <kbd className="mute small">ctrl k</kbd>
-      </div>
-
-      <div className="palette-head mute small" aria-hidden="true">
-        <span>{t('providers.col.model')}</span>
-        <span className="palette-caps">
-          {CAP_COLUMNS.map((c) => (
-            <abbr key={c} title={t(`providers.col.${c}`)}>
-              {t(`palette.capShort.${c}`)}
-            </abbr>
-          ))}
-        </span>
-        <span className="num">{t('providers.col.context')}</span>
+        <kbd className="kbd">ctrl k</kbd>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t('common.close')}
+          title={t('common.close')}
+          onClick={() => ref.current?.close()}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
       </div>
 
       <div
@@ -139,8 +160,19 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
         className="palette-list"
         aria-label={t('palette.title')}
       >
+        {/* Inside the scroller, so its columns always line up with the rows below. */}
+        <div className="palette-row palette-head" aria-hidden="true">
+          <span>{t('providers.col.model')}</span>
+          {CAP_COLUMNS.map((c) => (
+            <abbr key={c} className="palette-cap" title={t(`providers.col.${c}`)}>
+              {t(`palette.capShort.${c}`)}
+            </abbr>
+          ))}
+          <span className="num">{t('providers.col.context')}</span>
+        </div>
         {groups.map((g) => {
           const meta = providerOf(g.account.provider);
+          const models = visible(g);
           return (
             <div key={g.account.id} role="group" aria-label={`${meta.name} · ${g.account.alias}`}>
               <p className={`palette-group ${meta.tint}`} aria-hidden="true">
@@ -151,68 +183,58 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
                 <p className="palette-note mute">{t('palette.loading')}</p>
               )}
               {g.models === 'error' && <p className="palette-note danger">{t('palette.failed')}</p>}
-              {Array.isArray(g.models) &&
-                g.models
-                  .filter(
-                    (m) =>
-                      !q || `${m.name} ${m.id} ${g.account.provider}`.toLowerCase().includes(q),
-                  )
-                  .map((m) => {
-                    index++;
-                    const i = index;
-                    const isActive = i === cur;
-                    return (
-                      <div
-                        key={m.id}
-                        id={`${id}-opt-${i}`}
-                        role="option"
-                        aria-selected={isActive}
-                        className="palette-row"
-                        onMouseMove={() => setActive(i)}
-                        onClick={() => {
-                          setActive(i);
-                          const e = effort && m.efforts.includes(effort) ? effort : null;
-                          onChoose({
-                            accountId: g.account.id,
-                            model: m.id,
-                            name: m.name,
-                            effort: e,
-                          });
-                          ref.current?.close();
-                        }}
-                      >
-                        <span className="palette-name">
-                          <span aria-hidden="true" className="live palette-mark">
-                            {isActive ? '▸' : ''}
-                          </span>
-                          {m.name}
-                        </span>
-                        <span className="palette-caps">
-                          {CAP_COLUMNS.map((c) => (
-                            <span key={c}>
-                              <Cap value={m[c]} />
-                            </span>
-                          ))}
-                        </span>
-                        <span className="num">{formatTokens(m.contextTokens)}</span>
-                      </div>
-                    );
-                  })}
+              {Array.isArray(g.models) && !g.models.length && (
+                <p className="palette-note mute">
+                  {meta.local ? t('palette.noLocalModels') : t('providers.detail.noModels')}
+                </p>
+              )}
+              {models.map((m) => {
+                index++;
+                const i = index;
+                return (
+                  <div
+                    key={m.id}
+                    id={`${id}-opt-${i}`}
+                    role="option"
+                    aria-selected={i === cur}
+                    className="palette-row"
+                    title={m.id}
+                    // Keep the focus in the search box so arrows and Enter keep working.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setActive(i)}
+                    onDoubleClick={() => choose({ account: g.account, model: m })}
+                  >
+                    <span className="palette-name">
+                      <span aria-hidden="true" className="live palette-mark">
+                        {i === cur ? '▸' : ''}
+                      </span>
+                      <span className="truncate">{m.name}</span>
+                    </span>
+                    {CAP_COLUMNS.map((c) => (
+                      <span key={c} className="palette-cap">
+                        <Cap value={m[c]} />
+                      </span>
+                    ))}
+                    <span className="num">{formatTokens(m.contextTokens)}</span>
+                  </div>
+                );
+              })}
             </div>
           );
         })}
         {q && !rows.length && <p className="palette-note mute">{t('palette.noMatch')}</p>}
       </div>
 
-      {selected && selected.model.efforts.length > 0 && (
-        <fieldset className="palette-effort">
-          <legend className="mute">{t('palette.effort')}</legend>
-          {[null, ...selected.model.efforts].map((level) => (
+      {/* Always present with one fixed height, so nothing above or below it ever jumps. */}
+      <fieldset className="palette-effort" disabled={!efforts.length}>
+        <legend className="palette-effort-label mute">{t('palette.effort')}</legend>
+        {efforts.length ? (
+          [null, ...efforts].map((level) => (
             <label key={level ?? 'default'} className="effort-option">
               <input
                 type="radio"
                 name={`${id}-effort`}
-                checked={effort === level}
+                checked={level === null ? !efforts.includes(effort ?? '') : effort === level}
                 onChange={() => setEffort(level)}
                 onKeyDown={(e) => e.key === 'Enter' && choose()}
               />
@@ -222,13 +244,40 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
                   : t(`palette.levels.${level}`, { defaultValue: level })}
               </span>
             </label>
-          ))}
-          <span className="mute small palette-effort-note">{t('palette.effortNote')}</span>
-        </fieldset>
-      )}
+          ))
+        ) : (
+          <span className="mute">{t('palette.noEffort')}</span>
+        )}
+      </fieldset>
 
-      <div className="palette-foot mute small">
-        <span>{t('palette.keys')}</span>
+      <div className="palette-foot">
+        <span className="mute small">{t('palette.keys')}</span>
+        <span className="palette-foot-actions">
+          {!q && (hidden > 0 || showAll) && (
+            <button
+              type="button"
+              className="button button-small"
+              aria-pressed={showAll}
+              onClick={() => {
+                setShowAll((v) => !v);
+                setActive(null);
+                input.current?.focus();
+              }}
+            >
+              {showAll ? t('palette.showMain') : t('palette.showAll', { count: hidden })}
+            </button>
+          )}
+          <button
+            type="button"
+            className="button button-small button-primary"
+            disabled={!selected}
+            onClick={() => choose()}
+          >
+            {t('palette.use')} <span aria-hidden="true">↵</span>
+          </button>
+        </span>
+      </div>
+      <div className="palette-legend">
         <Legend />
       </div>
     </dialog>

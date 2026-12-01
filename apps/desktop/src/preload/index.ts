@@ -38,6 +38,7 @@ const api: OrquelApi = {
     test: (input) => ipcRenderer.invoke(CH.testAccount, input),
     connect: (input) => ipcRenderer.invoke(CH.connectAccount, input),
     rename: (id, alias) => ipcRenderer.invoke(CH.renameAccount, { id, alias }),
+    updateKey: (id, key) => ipcRenderer.invoke(CH.updateKey, { id, key }),
     setPreferred: (id) => ipcRenderer.invoke(CH.setPreferredAccount, id),
     disconnect: (id) => ipcRenderer.invoke(CH.disconnectAccount, id),
   },

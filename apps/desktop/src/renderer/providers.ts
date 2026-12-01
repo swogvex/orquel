@@ -16,6 +16,8 @@ export const PROVIDERS: readonly {
   local: boolean;
   keyLink: ExternalLink;
   keyHost: string;
+  /** Where to add credit (cloud) or find models (local). */
+  billingLink: ExternalLink | null;
 }[] = [
   {
     id: 'anthropic',
@@ -25,6 +27,7 @@ export const PROVIDERS: readonly {
     local: false,
     keyLink: 'anthropic-keys',
     keyHost: 'console.anthropic.com',
+    billingLink: 'anthropic-billing',
   },
   {
     id: 'openai',
@@ -34,6 +37,7 @@ export const PROVIDERS: readonly {
     local: false,
     keyLink: 'openai-keys',
     keyHost: 'platform.openai.com',
+    billingLink: 'openai-billing',
   },
   {
     id: 'ollama',
@@ -43,6 +47,7 @@ export const PROVIDERS: readonly {
     local: true,
     keyLink: 'ollama-download',
     keyHost: 'ollama.com',
+    billingLink: null,
   },
 ];
 
@@ -66,6 +71,18 @@ export function useAccounts() {
     void reload();
   }, [reload]);
   return [accounts, reload] as const;
+}
+
+/**
+ * The models shown by default: the provider's current ones (tier "main", decided in the core from
+ * the API or the dated docs registry). `keep` stays visible (the model in use). None main → all.
+ */
+export function mainModels<M extends { id: string; tier: 'main' | 'more' }>(
+  models: M[],
+  keep?: string,
+): M[] {
+  const main = models.filter((m) => m.tier === 'main' || m.id === keep);
+  return main.length ? main : models;
 }
 
 /** One short sentence per error kind; the rate-limit one says how long to wait when the API told us. */

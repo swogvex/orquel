@@ -49,7 +49,7 @@ body {
   font-size: var(--text-13);
   line-height: 1.5;
   overflow: hidden;
-  accent-color: var(--live);
+  accent-color: var(--control);
   user-select: none; /* app chrome; text content opts back in */
 }
 
@@ -98,8 +98,13 @@ button {
   cursor: pointer;
 }
 
+/* Soft focus ring: clearly visible (well over 3:1 on both themes) without a bright colour box. */
+:root {
+  --focus: color-mix(in srgb, var(--ink) 72%, var(--bg));
+  --control: color-mix(in srgb, var(--ink) 88%, var(--bg));
+}
 :focus-visible {
-  outline: 2px solid var(--live);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 
@@ -329,9 +334,15 @@ h1 {
 
 /* ── settings ──────────────────────────────────────────── */
 
+/* Each pane scrolls on its own: the section list never moves with the page content. */
+.main > .settings {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
 .settings {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
+  overflow: hidden;
 }
 
 .context-list {
@@ -340,6 +351,7 @@ h1 {
   gap: var(--space-1);
   padding: var(--space-4) var(--space-3);
   border-inline-end: 1px solid var(--line);
+  overflow-y: auto;
 }
 
 .list-item {
@@ -365,7 +377,9 @@ h1 {
 
 .settings-page {
   container-type: inline-size;
+  min-block-size: 0;
   padding: var(--space-9);
+  overflow-y: auto;
 }
 
 /* Fluid column, centred, so wide windows never leave a dead strip on one side. */
@@ -430,7 +444,7 @@ h1 {
   font-weight: 700;
 }
 .segment:has(:focus-visible) {
-  outline: 2px solid var(--live);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 /* Native radio stays in the accessibility tree and keeps arrow-key behaviour; only its dot is hidden. */
@@ -609,6 +623,7 @@ h1 {
   margin: 0;
 }
 .status-line {
+  min-block-size: 1lh;
   color: var(--live);
   font-size: var(--text-11);
 }
@@ -645,7 +660,11 @@ h1 {
   color: var(--mute);
 }
 
+/* Manual backups are never pruned, so the list scrolls in its own block instead of growing the page. */
 .backup-list {
+  max-block-size: min(28rem, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -785,8 +804,14 @@ h1 {
 .field::placeholder {
   color: var(--mute);
 }
+/* Text fields show focus with their own border, one pixel, in the soft focus colour. */
 .field:focus-visible {
-  outline-offset: 0;
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+.field-bare:focus-visible {
+  outline: 0;
 }
 .field[aria-invalid='true'] {
   border-color: var(--danger);
@@ -806,7 +831,8 @@ h1 {
   text-underline-offset: 3px;
 }
 .link:hover {
-  color: var(--live);
+  color: var(--ink);
+  text-decoration-thickness: 2px;
 }
 .button-danger {
   border-color: var(--danger);
@@ -870,7 +896,7 @@ h1 {
   border-color: var(--ink);
 }
 .choice:has(:focus-visible) {
-  outline: 2px solid var(--live);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 .choice input {
@@ -945,6 +971,11 @@ h1 {
   margin-block-start: var(--space-6);
 }
 .account-list {
+  position: sticky;
+  inset-block-start: 0;
+  align-self: start;
+  max-block-size: calc(100vh - 200px);
+  overflow-y: auto;
   display: grid;
   align-content: start;
   gap: var(--space-4);
@@ -1013,6 +1044,18 @@ h1 {
 .table-scroll {
   overflow-x: auto;
 }
+.models-scroll {
+  max-block-size: min(26rem, 52vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+}
+.models-scroll thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--bg);
+}
 .models-table {
   inline-size: 100%;
   border-collapse: collapse;
@@ -1029,7 +1072,11 @@ h1 {
   color: var(--mute);
 }
 .models-table .cap {
+  inline-size: 6ch;
   text-align: center;
+}
+.models-table abbr {
+  text-decoration: none;
 }
 .models-table .num {
   text-align: end;
@@ -1048,67 +1095,48 @@ h1 {
 
 /* ── model palette ─────────────────────────────────────── */
 
+/* Fixed height: the box never grows or shrinks while lists load or the selection changes. */
 .palette {
-  inline-size: min(760px, calc(100vw - 2 * var(--space-6)));
-  max-block-size: min(640px, calc(100vh - 2 * var(--space-9)));
+  inline-size: min(780px, calc(100vw - 2 * var(--space-6)));
+  block-size: min(640px, calc(100vh - 2 * var(--space-9)));
   margin-block-start: var(--space-9);
   padding: 0;
   overflow: hidden;
 }
 .palette[open] {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
-}
-.palette-input,
-.palette-head,
-.palette-row {
-  padding-inline: var(--space-4);
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
 }
 .palette-input {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  padding-inline: var(--space-4) var(--space-2);
   border-block-end: 1px solid var(--line);
 }
 .palette-input .field {
-  min-block-size: 48px;
+  flex: 1;
+  min-block-size: 52px;
   font-size: var(--text-16);
-}
-/* Fixed columns: name · five capability marks · context. Shared by the head and every row. */
-.palette-head,
-.palette-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) calc(5 * 4.5ch) 8ch;
-  align-items: center;
-  gap: var(--space-4);
-}
-.palette-head {
-  padding-block: var(--space-2);
-  border-block-end: 1px solid var(--line);
-}
-.palette-caps {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  text-align: center;
-}
-.palette-caps abbr {
-  text-decoration: none;
 }
 .palette-list {
   overflow-y: auto;
-  padding-block: var(--space-2);
+  overscroll-behavior: contain;
+  padding-block-end: var(--space-2);
 }
-.palette-group {
-  padding: var(--space-2) var(--space-4) var(--space-1);
-  font-size: var(--text-11);
-}
-.palette-note {
-  padding: var(--space-1) var(--space-4) var(--space-2);
-}
+/* One grid for the header and every row: name · five capability columns · context. */
 .palette-row {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(5, 5ch) 7ch;
+  align-items: center;
+  gap: var(--space-2);
   min-block-size: 34px;
+  padding-inline: var(--space-4);
   cursor: pointer;
+}
+.palette-row:hover {
+  background: color-mix(in srgb, var(--panel) 60%, transparent);
 }
 .palette-row[aria-selected='true'] {
   background: var(--panel);
@@ -1121,29 +1149,65 @@ h1 {
   inline-size: 2px;
   background: var(--live);
 }
+/* The header row stays on top while the list scrolls under it. */
+.palette-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  min-block-size: 30px;
+  border-block-end: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--mute);
+  font-size: var(--text-11);
+  cursor: default;
+}
+.palette-head:hover {
+  background: var(--panel);
+}
+.palette-cap {
+  text-align: center;
+  white-space: nowrap;
+}
+abbr.palette-cap {
+  text-decoration: none;
+}
+.palette-row .num {
+  text-align: end;
+}
+.palette-group {
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  font-size: var(--text-11);
+}
+.palette-note {
+  padding: var(--space-1) var(--space-4) var(--space-2);
+}
 .palette-name {
   display: flex;
   gap: var(--space-1);
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .palette-mark {
   flex: none;
   inline-size: 1.5ch;
 }
+/* Always one line, always the same height, whatever the selected model offers. */
 .palette-effort {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-4);
+  min-block-size: 52px;
   margin: 0;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-4);
   border: 0;
   border-block-start: 1px solid var(--line);
+  overflow-x: auto;
+  white-space: nowrap;
 }
-.palette-effort legend {
+.palette-effort:disabled {
+  color: var(--mute);
+}
+.palette-effort-label {
   float: inline-start;
   padding: 0;
 }
@@ -1152,20 +1216,31 @@ h1 {
   align-items: center;
   gap: var(--space-1);
   cursor: pointer;
+  white-space: nowrap;
+}
+.effort-option:hover,
+.effort-option:has(:checked) {
+  color: var(--ink);
 }
 .effort-option:has(:checked) {
-  color: var(--live);
-}
-.palette-effort-note {
-  margin-inline-start: auto;
+  font-weight: 700;
 }
 .palette-foot {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-1) var(--space-4);
-  padding: var(--space-3) var(--space-4);
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
   border-block-start: 1px solid var(--line);
+}
+.palette-foot-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.palette-legend {
+  padding: 0 var(--space-4) var(--space-3);
 }
 
 /* ── chat panel ────────────────────────────────────────── */
@@ -1198,9 +1273,10 @@ h1 {
   gap: var(--space-2);
 }
 .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   max-inline-size: 40ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .chat-log {
   display: grid;
@@ -1247,10 +1323,11 @@ h1 {
   padding-inline: var(--space-6);
   text-align: center;
 }
+/* Compact: one line that grows with the text (up to 12), the button beside it. */
 .composer {
   display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-6) var(--space-4);
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-6);
   border-block-start: 1px solid var(--line);
 }
 .composer > * {
@@ -1258,18 +1335,136 @@ h1 {
   max-inline-size: 880px;
   margin-inline: auto;
 }
+.composer-box {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
 .composer-input {
   resize: none;
   field-sizing: content;
-  min-block-size: 3lh;
+  min-block-size: 40px;
   max-block-size: 12lh;
+  padding-block: var(--space-2);
+  line-height: 1.5;
 }
-.composer-actions {
+.composer-button {
+  min-block-size: 40px;
+}
+.composer-hint {
+  min-block-size: 1lh;
+}
+
+/* ── small shared pieces ───────────────────────────────── */
+
+/* Short labels, keys and badges never break inside ("ctrl k" stays on one line). */
+.nowrap,
+.kbd {
+  white-space: nowrap;
+}
+.kbd {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line-strong);
+  color: var(--mute);
+  font: inherit;
+  font-size: var(--text-11);
+}
+.truncate {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code {
+  padding: 1px var(--space-1);
+  border: 1px solid var(--line);
+  font: inherit;
+  white-space: nowrap;
+  user-select: all;
+}
+/* Square close button for dialogs: text lights up on hover like every other button. */
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  color: var(--mute);
+  font-size: var(--text-16);
+}
+.icon-button:hover {
+  color: var(--ink);
+}
+.dialog-top {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  margin-block: calc(-1 * var(--space-2)) 0;
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+.attention-box {
+  border-color: var(--attention);
+}
+.section-head {
+  align-items: center;
+}
+.section-tools {
+  margin-inline-start: auto;
+}
+.source-note {
+  inline-size: 100%;
+  text-align: end;
+}
+
+/* ── chat commands ─────────────────────────────────────── */
+
+.composer-box {
+  position: relative;
+}
+/* Opens above the message box, so it never pushes the composer or the log. */
+.command-menu {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(100% + var(--space-1));
+  z-index: 2;
+  max-block-size: 18rem;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  list-style: none;
+}
+.command-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 14ch minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 32px;
+  padding-inline: var(--space-4);
+  cursor: pointer;
+}
+.command-row:hover {
+  background: color-mix(in srgb, var(--bg) 40%, transparent);
+}
+.command-row[aria-selected='true'] {
+  background: var(--bg);
+}
+.command-row[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--live);
+}
+.command-name {
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 /* ── Windows high contrast (forced colors) ────────────────
@@ -1282,7 +1477,8 @@ h1 {
     background: Highlight;
   }
   .account-item[aria-current='true']::before,
-  .palette-row[aria-selected='true']::before {
+  .palette-row[aria-selected='true']::before,
+  .command-row[aria-selected='true']::before {
     forced-color-adjust: none;
     background: Highlight;
   }

@@ -5,7 +5,7 @@ import {
   type ChatEvent,
   type CoreRequest,
 } from '@orquel/ipc-contract';
-import { MessageChannelMain, utilityProcess } from 'electron';
+import { app, MessageChannelMain, utilityProcess } from 'electron';
 import { join } from 'node:path';
 
 const TIMEOUT_MS = 30_000;
@@ -22,13 +22,21 @@ export function startCore(
 ) {
   const child = utilityProcess.fork(join(__dirname, 'core-host.js'), [], {
     serviceName: 'orquel-core',
+    // The core's log (stderr) joins main's, so its error causes are visible when diagnosing.
+    stdio: ['ignore', 'inherit', 'pipe'],
     // The core needs no secrets or user environment; Windows still needs its system folders.
     env: {
       SystemRoot: process.env['SystemRoot'] ?? '',
       TEMP: process.env['TEMP'] ?? '',
       TMP: process.env['TMP'] ?? '',
+      // Tests only: a fake Ollama on another local port. Ignored in packaged builds.
+      ...(!app.isPackaged &&
+      /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(process.env['ORQUEL_OLLAMA_URL'] ?? '')
+        ? { ORQUEL_OLLAMA_URL: process.env['ORQUEL_OLLAMA_URL'] }
+        : {}),
     },
   });
+  child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(`[core] ${chunk.toString()}`));
   const { port1, port2 } = new MessageChannelMain();
   // Requests sent before the key is ready wait in the port's queue.
   void dbKey.then((key) => child.postMessage({ dataDir, dbKey: key }, [port2]));

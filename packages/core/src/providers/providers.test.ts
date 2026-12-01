@@ -104,6 +104,7 @@ describe('anthropic adapter', () => {
     );
     const { models, limits } = await adapter.listModels('sk-ant-test-key');
     expect(models.map((m) => m.id)).toEqual(['claude-a']);
+    expect(models[0]?.tier).toBe('main');
     expect(models[0]).toMatchObject({
       name: 'CLAUDE-A',
       contextTokens: 200_000,
@@ -201,6 +202,34 @@ describe('anthropic adapter', () => {
     ]);
   });
 
+  it('reads the 400 "credit balance is too low" answer as no credit', async () => {
+    const adapter = anthropicAdapter(
+      fakeFetch(() =>
+        json(
+          {
+            type: 'error',
+            error: {
+              type: 'invalid_request_error',
+              message: 'Your credit balance is too low to access the Anthropic API.',
+            },
+          },
+          400,
+        ),
+      ),
+    );
+    const parts = collect(
+      adapter.send({
+        key: 'sk-ant-test-key',
+        model: 'claude-a',
+        info: undefined,
+        messages: msgs,
+        effort: null,
+        signal: signal(),
+      }),
+    );
+    expect(await kindOf(parts)).toMatchObject({ kind: 'credit', status: 400 });
+  });
+
   it('maps HTTP errors to kinds, with retry-after', async () => {
     const failing = (status: number, headers: Record<string, string> = {}) =>
       anthropicAdapter(
@@ -242,6 +271,8 @@ describe('openai adapter', () => {
     );
     const { models, limits } = await adapter.listModels('sk-test-key-123');
     expect(models.map((m) => m.id)).toEqual(['gpt-6-luna', 'gpt-x']);
+    // Current per the docs → shown by default; anything undocumented waits behind "show all".
+    expect(models.map((m) => m.tier)).toEqual(['main', 'more']);
     expect(models[0]).toMatchObject({
       source: 'registry',
       imageIn: 'supported',
@@ -303,6 +334,54 @@ describe('openai adapter', () => {
       ).listModels('sk-test-key-123');
     expect(await kindOf(failing('insufficient_quota'))).toMatchObject({ kind: 'credit' });
     expect(await kindOf(failing('rate_limit_exceeded'))).toMatchObject({ kind: 'rate_limit' });
+  });
+
+  it('reads "no credit" and "restricted key" from errors sent inside the stream or as 401', async () => {
+    // Real answer seen with an account without balance: HTTP 200, then an error event.
+    const noCredit = openaiAdapter(
+      fakeFetch(() =>
+        sse([
+          {
+            event: 'error',
+            data: {
+              type: 'error',
+              code: 'insufficient_quota',
+              message: 'You have no credits remaining.',
+              param: null,
+              sequence_number: 1,
+            },
+          },
+        ]),
+      ),
+    );
+    const send = (a: ReturnType<typeof openaiAdapter>) =>
+      collect(
+        a.send({
+          key: 'sk-test-key-123',
+          model: 'gpt-x',
+          info: undefined,
+          messages: msgs,
+          effort: null,
+          signal: signal(),
+        }),
+      );
+    expect(await kindOf(send(noCredit))).toMatchObject({ kind: 'credit' });
+    const restricted = openaiAdapter(
+      fakeFetch(() =>
+        json(
+          {
+            error: {
+              message:
+                'You have insufficient permissions for this operation. Missing scopes: api.responses.write.',
+              type: 'invalid_request_error',
+              code: null,
+            },
+          },
+          401,
+        ),
+      ),
+    );
+    expect(await kindOf(send(restricted))).toMatchObject({ kind: 'entitlement', status: 401 });
   });
 });
 
@@ -486,6 +565,28 @@ describe('provider service (through the core)', () => {
     expect(() => core.handle({ cmd: 'accounts.rename', id: ids.b, alias: 'x' })).toThrow(
       'not-found',
     );
+    core.close();
+  });
+
+  it('marks a key rejected after an auth answer and forgets it when the key changes', async () => {
+    const { core } = setup();
+    core.handle({
+      cmd: 'accounts.add',
+      id: ids.a,
+      provider: 'openai',
+      alias: 'w',
+      keyHint: '1111',
+      preferred: true,
+    });
+    expect(core.handle({ cmd: 'accounts.list' })[0]?.keyState).toBe('unknown');
+    // The fake fetch answers 500 for everything; an auth failure comes from a missing key.
+    await core.handle({ cmd: 'accounts.test', provider: 'openai', key: null, accountId: ids.a });
+    expect(core.handle({ cmd: 'accounts.list' })[0]?.keyState).toBe('rejected');
+    core.handle({ cmd: 'accounts.keyChanged', id: ids.a, keyHint: '2222' });
+    expect(core.handle({ cmd: 'accounts.list' })[0]).toMatchObject({
+      keyState: 'unknown',
+      keyHint: '2222',
+    });
     core.close();
   });
 

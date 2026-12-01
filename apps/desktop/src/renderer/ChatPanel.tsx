@@ -1,5 +1,5 @@
 import type { AccountInfo, ChatMessage, ProviderErrorInfo } from '@orquel/ipc-contract';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ModelChoice } from './ModelPalette';
 import { errorText, providerOf } from './providers';
@@ -16,23 +16,42 @@ type Turn =
       error?: ProviderErrorInfo | undefined;
     };
 
+/** What the chat asks the app to do (things that live outside the panel). */
+export type ChatAction = 'pickModel' | 'providers' | 'connect' | 'settings';
+
+/** Slash commands, typed at the start of the message box; the keyboard reaches everything. */
+const COMMANDS = [
+  'model',
+  'effort',
+  'new',
+  'retry',
+  'stop',
+  'connect',
+  'providers',
+  'settings',
+] as const;
+type Command = (typeof COMMANDS)[number];
+
 type Props = {
   accounts: AccountInfo[];
   choice: ModelChoice | null;
-  onPickModel: () => void;
+  onAction: (action: ChatAction) => void;
 };
 
 // shortcut: the conversation lives in memory until conversations are stored (workspace milestone);
 // closing the app or pressing "new" clears it.
-/** One panel: messages, streaming answer, stop, retry, and the composer. */
-export function ChatPanel({ accounts, choice, onPickModel }: Props) {
+/** One panel: messages, streaming answer, stop, retry, slash commands and the composer. */
+export function ChatPanel({ accounts, choice, onAction }: Props) {
   const { t } = useTranslation();
   const id = useId();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
   const [streamId, setStreamId] = useState<string | null>(null);
   const [failure, setFailure] = useState('');
+  const [menuIndex, setMenuIndex] = useState(0);
+  const [menuClosed, setMenuClosed] = useState(false);
   const log = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
   // The stream being shown; read inside the event listener, which is registered once.
   const streamIdRef = useRef<string | null>(null);
@@ -117,17 +136,69 @@ export function ChatPanel({ accounts, choice, onPickModel }: Props) {
       });
   };
 
+  const retry = () => {
+    // Drop the failed answer and ask again with the same history.
+    const history = turns.at(-1)?.role === 'assistant' ? turns.slice(0, -1) : turns;
+    if (history.at(-1)?.role === 'user' && !streamId) start(history);
+  };
+  const stop = () => {
+    if (streamId) void window.orquel.chat.cancel(streamId);
+  };
+
+  // The command menu shows while the box holds only "/" plus letters.
+  const slash = /^\/([a-z]*)$/i.exec(draft.trim());
+  const matches = slash ? COMMANDS.filter((c) => c.startsWith((slash[1] ?? '').toLowerCase())) : [];
+  const menuOpen = !menuClosed && matches.length > 0;
+  const menuAt = Math.min(menuIndex, matches.length - 1);
+
+  const run = (command: Command) => {
+    setDraft('');
+    setMenuIndex(0);
+    if (command === 'model' || command === 'effort') onAction('pickModel');
+    else if (command === 'new') {
+      if (!streamId) setTurns([]);
+    } else if (command === 'retry') retry();
+    else if (command === 'stop') stop();
+    else onAction(command);
+  };
+
   const send = () => {
     const text = draft.trim();
+    // "/name" typed in full runs the command even with the menu closed.
+    const typed = /^\/([a-z]+)$/i.exec(text)?.[1]?.toLowerCase();
+    if (typed && (COMMANDS as readonly string[]).includes(typed)) return run(typed as Command);
     if (!text || streamId || !usable) return;
     setDraft('');
     start([...turns, { role: 'user', content: text }]);
   };
 
-  const retry = () => {
-    // Drop the failed answer and ask again with the same history.
-    const history = turns.at(-1)?.role === 'assistant' ? turns.slice(0, -1) : turns;
-    if (history.at(-1)?.role === 'user') start(history);
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (menuOpen) {
+      const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (move !== undefined) {
+        e.preventDefault();
+        setMenuIndex((menuAt + move + matches.length) % matches.length);
+        return;
+      }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+        e.preventDefault();
+        const command = matches[menuAt];
+        if (command) run(command);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMenuClosed(true);
+        return;
+      }
+    }
+    if (e.key === 'Escape' && streamId) {
+      e.preventDefault();
+      stop();
+    } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      send();
+    }
   };
 
   const last = turns.at(-1);
@@ -141,22 +212,24 @@ export function ChatPanel({ accounts, choice, onPickModel }: Props) {
           <button
             type="button"
             className="button button-small chip"
-            onClick={onPickModel}
-            aria-label={t('chat.pickModel')}
+            onClick={() => onAction('pickModel')}
+            aria-label={`${t('chat.pickModel')}: ${usable?.name ?? t('chat.noModel')}`}
           >
-            {usable ? (
-              <>
-                <span className={meta?.tint}>{usable.name}</span>
-                {usable.effort && (
-                  <span className="mute">
-                    {' · '}
-                    {t(`palette.levels.${usable.effort}`, { defaultValue: usable.effort })}
-                  </span>
-                )}
-              </>
-            ) : (
-              t('chat.noModel')
-            )}{' '}
+            <span className="truncate">
+              {usable ? (
+                <>
+                  <span className={meta?.tint}>{usable.name}</span>
+                  {usable.effort && (
+                    <span className="mute">
+                      {' · '}
+                      {t(`palette.levels.${usable.effort}`, { defaultValue: usable.effort })}
+                    </span>
+                  )}
+                </>
+              ) : (
+                t('chat.noModel')
+              )}
+            </span>
             <span aria-hidden="true">▾</span>
           </button>
           <button
@@ -188,7 +261,11 @@ export function ChatPanel({ accounts, choice, onPickModel }: Props) {
             </p>
             <p className="empty-body">{usable ? t('chat.emptyBody') : t('chat.chooseBody')}</p>
             {!usable && (
-              <button type="button" className="button button-primary" onClick={onPickModel}>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => onAction('pickModel')}
+              >
                 {t('chat.pickModel')}
               </button>
             )}
@@ -223,19 +300,14 @@ export function ChatPanel({ accounts, choice, onPickModel }: Props) {
                 <p className="attention small">{t('chat.cutShort')}</p>
               )}
               {turn.state === 'error' && turn.error && (
-                <div className="error-box" role="alert">
-                  <p className="danger">
-                    <span aria-hidden="true">× </span>
-                    {errorText(t, turn.error)}
-                  </p>
-                  <p className="mute">{t(`providers.hint.${turn.error.kind}`)}</p>
-                </div>
+                <ErrorBox error={turn.error} provider={turn.provider} onAction={onAction} />
               )}
             </article>
           ),
         )}
       </div>
 
+      {/* One line kept even when empty, so the composer never jumps when a message appears. */}
       <p role="status" className="chat-status">
         {failure && <span className="danger">{failure}</span>}
         {!failure && last?.role === 'assistant' && last.state === 'error' && (
@@ -252,47 +324,129 @@ export function ChatPanel({ accounts, choice, onPickModel }: Props) {
           send();
         }}
       >
-        <label htmlFor={`${id}-draft`} className="visually-hidden">
-          {t('chat.message')}
-        </label>
-        <textarea
-          id={`${id}-draft`}
-          className="field composer-input"
-          rows={3}
-          maxLength={200_000}
-          placeholder={usable ? t('chat.placeholder') : t('chat.chooseBody')}
-          disabled={!usable}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              send();
-            }
-          }}
-        />
-        <div className="composer-actions">
-          <span className="mute small">{t('chat.keys')}</span>
-          {streamId ? (
-            <button
-              type="button"
-              className="button"
-              onClick={() => void window.orquel.chat.cancel(streamId)}
+        <div className="composer-box">
+          {menuOpen && (
+            <ul
+              id={`${id}-commands`}
+              role="listbox"
+              className="command-menu"
+              aria-label={t('chat.commands')}
             >
+              {matches.map((c, i) => (
+                <li
+                  key={c}
+                  id={`${id}-cmd-${c}`}
+                  role="option"
+                  aria-selected={i === menuAt}
+                  className="command-row"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => run(c)}
+                >
+                  <span className="command-name">/{c}</span>
+                  <span className="mute truncate">{t(`chat.command.${c}`)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label htmlFor={`${id}-draft`} className="visually-hidden">
+            {t('chat.message')}
+          </label>
+          <textarea
+            ref={box}
+            id={`${id}-draft`}
+            className="field composer-input"
+            rows={1}
+            maxLength={200_000}
+            placeholder={usable ? t('chat.placeholder') : t('chat.chooseBody')}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={menuOpen}
+            aria-controls={menuOpen ? `${id}-commands` : undefined}
+            aria-activedescendant={menuOpen ? `${id}-cmd-${matches[menuAt]}` : undefined}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setMenuClosed(false);
+              setMenuIndex(0);
+            }}
+            onKeyDown={onKeyDown}
+          />
+          {/* Beside the box, bottom-aligned, so a growing message never moves it sideways. */}
+          {streamId ? (
+            <button type="button" className="button composer-button" onClick={stop}>
               <span aria-hidden="true">■ </span>
               {t('chat.stop')}
             </button>
           ) : (
             <button
               type="submit"
-              className="button button-primary"
-              disabled={!usable || !draft.trim()}
+              className="button button-primary composer-button"
+              disabled={!usable || !draft.trim() || menuOpen}
             >
               {t('chat.send')} <span aria-hidden="true">↵</span>
             </button>
           )}
         </div>
+        <p className="composer-hint mute small">
+          {t(streamId ? 'chat.keysStreaming' : 'chat.keys')}
+        </p>
       </form>
     </section>
+  );
+}
+
+/** The real cause, what to do about it, and a button that goes straight there. */
+function ErrorBox({
+  error,
+  provider,
+  onAction,
+}: {
+  error: ProviderErrorInfo;
+  provider: AccountInfo['provider'];
+  onAction: (action: ChatAction) => void;
+}) {
+  const { t } = useTranslation();
+  const meta = providerOf(provider);
+  return (
+    <div className="error-box" role="alert">
+      <p className="danger">
+        <span aria-hidden="true">× </span>
+        {errorText(t, error)}
+      </p>
+      <p className="mute">{t(`providers.hint.${error.kind}`)}</p>
+      {(error.kind === 'auth' || error.kind === 'entitlement') && (
+        <p>
+          <button
+            type="button"
+            className="button button-small"
+            onClick={() => onAction('providers')}
+          >
+            {t('chat.fixKey')}
+          </button>
+        </p>
+      )}
+      {error.kind === 'credit' && meta.billingLink && (
+        <p>
+          <button
+            type="button"
+            className="button button-small"
+            onClick={() => meta.billingLink && void window.orquel.links.open(meta.billingLink)}
+          >
+            {t('chat.addCredit', { host: meta.keyHost })}
+          </button>
+        </p>
+      )}
+      {error.kind === 'not_found' && (
+        <p>
+          <button
+            type="button"
+            className="button button-small"
+            onClick={() => onAction('pickModel')}
+          >
+            {t('chat.pickModel')}
+          </button>
+        </p>
+      )}
+    </div>
   );
 }

@@ -78,6 +78,8 @@ export const ModelInfo = z.strictObject({
   source: z.enum(['live', 'registry', 'none']),
   /** When the registry entry was checked against the provider's docs (YYYY-MM-DD), if any. */
   checkedAt: z.string().max(10).nullable(),
+  /** `main`: current models, shown by default. `more`: deprecated, dated copies and variants. */
+  tier: z.enum(['main', 'more']),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 
@@ -101,6 +103,9 @@ export const AccountInfo = z.strictObject({
   keyHint: z.string().max(4).nullable(),
   createdAt: z.number().int(),
   limits: ApiLimits.nullable(),
+  /** What the provider said about the key on the last call this session: `rejected` = expired,
+   *  revoked or without permission to chat. `unknown` until a call is made. */
+  keyState: z.enum(['ok', 'rejected', 'unknown']),
 });
 export type AccountInfo = z.infer<typeof AccountInfo>;
 
@@ -182,13 +187,18 @@ export const TestInput = z.union([
 ]);
 export type TestInput = z.infer<typeof TestInput>;
 export const RenameInput = z.strictObject({ id: AccountId, alias: AccountAlias });
+/** Replace an account's key (expired or rotated) without losing the account. */
+export const UpdateKeyInput = z.strictObject({ id: AccountId, key: ApiKey });
 export const ModelsListInput = z.strictObject({ accountId: AccountId, refresh: z.boolean() });
 
 /** Fixed external pages the app may open in the browser; the renderer never sends a URL. */
 export const EXTERNAL_LINKS = {
   'anthropic-keys': 'https://console.anthropic.com/settings/keys',
+  'anthropic-billing': 'https://console.anthropic.com/settings/billing',
   'openai-keys': 'https://platform.openai.com/api-keys',
+  'openai-billing': 'https://platform.openai.com/settings/organization/billing/overview',
   'ollama-download': 'https://ollama.com/download',
+  'ollama-models': 'https://ollama.com/search',
 } as const;
 export const ExternalLink = z.enum(
   Object.keys(EXTERNAL_LINKS) as [keyof typeof EXTERNAL_LINKS, ...(keyof typeof EXTERNAL_LINKS)[]],
@@ -214,6 +224,11 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
     preferred: z.boolean(),
   }),
   z.strictObject({ cmd: z.literal('accounts.rename'), id: AccountId, alias: AccountAlias }),
+  z.strictObject({
+    cmd: z.literal('accounts.keyChanged'),
+    id: AccountId,
+    keyHint: z.string().max(4),
+  }),
   z.strictObject({ cmd: z.literal('accounts.setPreferred'), id: AccountId }),
   z.strictObject({ cmd: z.literal('accounts.remove'), id: AccountId }),
   z.strictObject({
@@ -244,6 +259,7 @@ export const CoreResult = {
   'accounts.test': TestResult,
   'accounts.add': AccountInfo,
   'accounts.rename': z.null(),
+  'accounts.keyChanged': z.null(),
   'accounts.setPreferred': z.null(),
   'accounts.remove': z.null(),
   'models.list': z.array(ModelInfo),

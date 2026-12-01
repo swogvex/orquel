@@ -11,8 +11,12 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
   and each model's real capabilities (from the provider's API or its dated documentation; "?" when not
   verified) and the rate limits the API reports.
 - Model palette (Ctrl K) with capabilities, context size and the effort levels each model accepts.
-- Chat in one panel with live streaming, stop and retry, and clear messages for every provider error
-  (invalid key, no credit, rate limit with wait time, offline, Ollama not running…).
+- Chat in one panel with live streaming, stop (button or Esc) and retry, and clear messages for every
+  provider error (invalid or restricted key, no credit with a link to add it, rate limit with wait time,
+  offline, Ollama not running…). Type "/" for commands: model, effort, new, retry, stop, connect,
+  providers, settings.
+- Change an expired or rotated key without disconnecting; accounts whose key was refused are marked.
+- Model lists show each provider's current models first, the rest behind "show all".
 - Project specification, design system and brand.
 - Desktop app shell: own title bar and window buttons, section rail, status bar and empty states.
 - Settings › appearance: night/day/system theme, density, text size, reduced motion, provider colours

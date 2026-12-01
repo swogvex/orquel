@@ -8,7 +8,7 @@ import { LockedScreen, RecoveryNotice, RecoveryScreen } from './Recovery';
 import { SettingsView, type SettingsPage } from './SettingsView';
 import { TitleBar } from './TitleBar';
 import type { ProviderId } from '@orquel/ipc-contract';
-import { ChatPanel } from './ChatPanel';
+import { ChatPanel, type ChatAction } from './ChatPanel';
 import { ConnectDialog } from './ConnectDialog';
 import { ModelPalette, type ModelChoice } from './ModelPalette';
 import { NoProviders } from './NoProviders';
@@ -112,6 +112,14 @@ export function App({ initial }: { initial: Settings }) {
     if (section !== 'conversations') update({ section: 'conversations' });
   };
   const openConnect = (provider?: ProviderId) => setConnect({ open: true, provider });
+  const onChatAction = (action: ChatAction) => {
+    if (action === 'pickModel') setPaletteOpen(true);
+    else if (action === 'connect') openConnect();
+    else {
+      setSettingsPage(action === 'providers' ? 'providers' : 'appearance');
+      update({ section: 'settings' });
+    }
+  };
 
   const providersPage = damaged ? (
     <p className="empty-body">{t('providers.unavailable')}</p>
@@ -160,11 +168,7 @@ export function App({ initial }: { initial: Settings }) {
           />
         ) : section === 'conversations' && accounts.state === 'ok' ? (
           accountList.length ? (
-            <ChatPanel
-              accounts={accountList}
-              choice={choice}
-              onPickModel={() => setPaletteOpen(true)}
-            />
+            <ChatPanel accounts={accountList} choice={choice} onAction={onChatAction} />
           ) : (
             <NoProviders onConnect={openConnect} />
           )

@@ -35,6 +35,7 @@ export const CH = {
   testAccount: 'accounts:test',
   connectAccount: 'accounts:connect',
   renameAccount: 'accounts:rename',
+  updateKey: 'accounts:update-key',
   setPreferredAccount: 'accounts:set-preferred',
   disconnectAccount: 'accounts:disconnect',
   listModels: 'models:list',
@@ -79,6 +80,8 @@ export interface OrquelApi {
     /** Saves the key in the OS-protected store and the account in the database. */
     connect(input: ConnectInput): Promise<AccountInfo>;
     rename(id: AccountId, alias: string): Promise<void>;
+    /** Replaces the saved key (expired or rotated); test it first with `test`. */
+    updateKey(id: AccountId, key: string): Promise<void>;
     setPreferred(id: AccountId): Promise<void>;
     /** Removes the account and its key. Conversations stay. */
     disconnect(id: AccountId): Promise<void>;

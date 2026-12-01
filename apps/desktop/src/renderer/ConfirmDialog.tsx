@@ -1,6 +1,7 @@
 import type { BackupInfo } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isBackdropClick } from './dialog';
 import { formatBytes, formatWhen } from './format';
 
 type Props = {
@@ -37,6 +38,8 @@ export function ConfirmDialog({ open, title, confirmLabel, onConfirm, onClose, c
       className="dialog"
       aria-labelledby={`${id}-title`}
       onCancel={(e) => state === 'busy' && e.preventDefault()}
+      // A click outside counts as "cancel" (never while the action runs).
+      onClick={(e) => isBackdropClick(e) && state !== 'busy' && ref.current?.close()}
       onClose={() => {
         setState('idle');
         onClose();

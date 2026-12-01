@@ -27,6 +27,8 @@ export function toModelInfo(m: Anthropic.ModelInfo): ModelInfo {
     ...unknownModel(m.id, m.display_name || m.id),
     contextTokens: m.max_input_tokens,
     maxOutputTokens: m.max_tokens,
+    // Deprecated models still answer but are closed to new users: behind "show all".
+    tier: m.lifecycle === 'active' ? 'main' : 'more',
   };
   if (caps) {
     info.source = 'live';
@@ -48,7 +50,15 @@ function mapError(error: unknown): unknown {
   if (error instanceof Anthropic.APIConnectionTimeoutError) return ProviderError.of('timeout');
   if (error instanceof Anthropic.APIConnectionError) return ProviderError.of('network');
   if (error instanceof Anthropic.APIError && typeof error.status === 'number')
-    return errorFromStatus(error.status, error.headers);
+    return errorFromStatus(error.status, error.headers, undefined, error.message);
+  // Errors sent inside the stream (e.g. overloaded) arrive without an HTTP status.
+  if (error instanceof Anthropic.APIError)
+    return errorFromStatus(
+      /overloaded/i.test(error.message) ? 529 : 500,
+      undefined,
+      undefined,
+      error.message,
+    );
   return error;
 }
 

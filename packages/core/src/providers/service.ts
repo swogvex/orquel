@@ -1,5 +1,6 @@
 import {
   AccountInfo,
+  LOCAL_PROVIDERS,
   ApiLimits,
   ModelInfo,
   type ChatEvent,
@@ -29,7 +30,8 @@ export function createAdapters(fetchImpl: typeof fetch = globalThis.fetch): Adap
   return {
     anthropic: anthropicAdapter(fetchImpl),
     openai: openaiAdapter(fetchImpl),
-    ollama: ollamaAdapter(fetchImpl),
+    // Main only passes ORQUEL_OLLAMA_URL in unpackaged builds (tests), always a 127.0.0.1 address.
+    ollama: ollamaAdapter(fetchImpl, process.env['ORQUEL_OLLAMA_URL'] || undefined),
   };
 }
 
@@ -68,6 +70,8 @@ const parseJson = <T>(schema: z.ZodType<T>, raw: string | null): T | null => {
  */
 export class ProviderService {
   private readonly streams = new Map<string, AbortController>();
+  /** Key verdicts from this session's calls; a restart starts from `unknown` again. */
+  private readonly keyStates = new Map<string, 'ok' | 'rejected'>();
 
   constructor(
     private readonly db: () => Db,
@@ -89,6 +93,7 @@ export class ProviderService {
         keyHint: r.key_hint,
         createdAt: r.created_at,
         limits: parseJson(ApiLimits, r.limits),
+        keyState: this.keyStates.get(r.id) ?? 'unknown',
       });
       return parsed.success ? [parsed.data] : [];
     });
@@ -120,6 +125,20 @@ export class ProviderService {
       });
     })();
     return this.account(input.id);
+  }
+
+  /** Main saved a new key for the account: show its hint and forget the old key's verdict. */
+  keyChanged(id: string, keyHint: string): void {
+    this.account(id);
+    const db = this.db();
+    db.prepare('UPDATE accounts SET key_hint = ? WHERE id = ?').run(keyHint, id);
+    this.keyStates.delete(id);
+    logActivity(db, {
+      kind: 'account.keyChanged',
+      actor: 'user',
+      summary: 'Replaced an API key',
+      data: { accountId: id },
+    });
   }
 
   renameAccount(id: string, alias: string): void {
@@ -171,12 +190,15 @@ export class ProviderService {
       if (accountId) {
         this.saveModels(accountId, models);
         if (limits) this.saveLimits(accountId, limits);
+        this.keyStates.set(accountId, 'ok');
       }
       return { ok: true, models: models.length, limits };
     } catch (error) {
       if (error instanceof Error && error.name === 'TimeoutError')
         return { ok: false, error: { kind: 'timeout', status: null, retryAfterMs: null } };
-      return { ok: false, error: toErrorInfo(error) };
+      const info = toErrorInfo(error);
+      if (accountId) this.noteKey(accountId, info);
+      return { ok: false, error: info };
     }
   }
 
@@ -184,7 +206,9 @@ export class ProviderService {
   async listModels(accountId: string, key: string | null, refresh: boolean): Promise<ModelInfo[]> {
     const { provider } = this.account(accountId);
     const cached = this.cachedModels(accountId);
-    if (cached && !refresh && Date.now() - cached.fetchedAt < MODELS_TTL_MS) return cached.models;
+    // Local runtimes answer instantly and change when the user installs a model: always ask them.
+    const live = refresh || LOCAL_PROVIDERS.includes(provider);
+    if (cached && !live && Date.now() - cached.fetchedAt < MODELS_TTL_MS) return cached.models;
     try {
       const { models, limits } = await this.adapters[provider].listModels(key);
       this.saveModels(accountId, models);
@@ -252,14 +276,27 @@ export class ProviderService {
         else this.emit({ streamId, ...part });
       }
       if (signal.aborted) stopReason = 'cancelled';
+      else this.keyStates.set(input.accountId, 'ok');
     } catch (error) {
       if (isAbort(error, signal)) stopReason = 'cancelled';
       else {
+        // The cause goes to the core's log (stderr) only: never the key or the conversation.
+        if (error instanceof ProviderError)
+          console.error('chat failed', provider, error.info.kind, error.info.status, error.detail);
+        else console.error('chat failed', provider, error);
         stopReason = 'error';
-        this.emit({ streamId, type: 'error', error: toErrorInfo(error) });
+        const info = toErrorInfo(error);
+        this.noteKey(input.accountId, info);
+        this.emit({ streamId, type: 'error', error: info });
       }
     }
     this.emit({ streamId, type: 'done', stopReason });
+  }
+
+  /** An auth or permission answer means the key itself is the problem (expired, revoked, restricted). */
+  private noteKey(accountId: string, error: ProviderErrorInfo) {
+    if (error.kind === 'auth' || error.kind === 'entitlement')
+      this.keyStates.set(accountId, 'rejected');
   }
 
   private account(id: string): AccountInfo {
