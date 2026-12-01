@@ -183,3 +183,20 @@ for (const [w, h] of [
     await app.close();
   });
 }
+
+test('app:// answers 404 for missing files and path escapes', async () => {
+  const { app, page } = await launch(freshDir());
+  const statuses = await page.evaluate(() =>
+    Promise.all(
+      ['app://orquel/nope.js', 'app://orquel/%2e%2e/main/index.js', 'app://orquel/index.html'].map(
+        (url) =>
+          fetch(url).then(
+            (r) => r.status,
+            () => 'failed',
+          ),
+      ),
+    ),
+  );
+  expect(statuses).toEqual([404, 404, 200]);
+  await app.close();
+});

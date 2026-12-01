@@ -151,7 +151,10 @@ void app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler(() => false);
   protocol.handle('app', (request) => {
     const file = resolveAppPath(RENDERER_ROOT, new URL(request.url).pathname);
-    return file ? net.fetch(pathToFileURL(file).toString()) : new Response(null, { status: 404 });
+    // Missing files answer 404 like path escapes do, instead of a generic network error.
+    return file
+      ? net.fetch(pathToFileURL(file).toString()).catch(() => new Response(null, { status: 404 }))
+      : new Response(null, { status: 404 });
   });
 
   settings = loadSettings(await readJson(settingsFile()), pickLanguage(app.getLocale()));
