@@ -8,6 +8,7 @@ import {
   listBackups,
   pruneBackups,
   restoreBackup,
+  verifyBackup,
   setAsideDamaged,
   storageBytes,
   writeFileAtomic,
@@ -16,12 +17,16 @@ import { isIntact, migrate, openDb, pendingMigrations, schemaVersion, type Db } 
 import { MIGRATIONS, type Migration } from './storage/migrations';
 
 const DAY = 24 * 60 * 60 * 1000;
+/** Manual backups are full copies that are never pruned, so a burst of clicks (or a script) is capped. */
+export const MANUAL_BACKUP_INTERVAL_MS = 10_000;
 /** Present while the core runs; still there at the next start means the last session crashed. */
 const RUNNING_MARKER = 'core.running';
 
 /** Error with a stable code that may cross the process boundary (no paths, no details). */
 export class CoreError extends Error {
-  constructor(readonly code: 'not-ready' | 'not-found' | 'damaged' | 'newer-version' | 'failed') {
+  constructor(
+    readonly code: 'not-ready' | 'not-found' | 'damaged' | 'newer-version' | 'too-soon' | 'failed',
+  ) {
     super(code);
   }
 }
@@ -89,6 +94,9 @@ export class Core {
         return listBackups(this.dataDir);
       case 'backup.create': {
         const db = this.requireDb();
+        const last = listBackups(this.dataDir).find((b) => b.reason === 'manual');
+        if (last && Math.abs(Date.now() - last.createdAt) < MANUAL_BACKUP_INTERVAL_MS)
+          throw new CoreError('too-soon');
         const info = createBackup(db, this.dataDir, 'manual');
         logActivity(db, { kind: 'backup.created', actor: 'user', summary: `Backup ${info.id}` });
         return info;
@@ -127,6 +135,12 @@ export class Core {
   private restore(id: string): void {
     if (!listBackups(this.dataDir).some((b) => b.id === id)) throw new CoreError('not-found');
     const liveIsCorrupt = this.status.state === 'corrupt';
+    // Check first, so a bad backup is refused without leaving an extra safety copy behind.
+    try {
+      verifyBackup(this.dataDir, id);
+    } catch {
+      throw new CoreError('damaged');
+    }
     // Undo point: the current data becomes a backup of its own before it is replaced.
     if (this.db) createBackup(this.db, this.dataDir, 'restore');
     this.close();

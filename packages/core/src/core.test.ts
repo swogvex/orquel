@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
-import { cpSync, mkdirSync, symlinkSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Core, CoreError } from './core';
+import { Core, CoreError, MANUAL_BACKUP_INTERVAL_MS } from './core';
 import { logActivity, pruneActivity } from './log/activity';
 import { listBackups } from './storage/backup';
 import { isIntact, migrate, openDb, schemaVersion } from './storage/db';
@@ -164,6 +164,72 @@ describe('backups', () => {
     for (let n = 2; n <= 10; n++) core.dailyBackup(day(n));
     expect(readFileSync(join(outside, 'canary.txt'), 'utf8')).toBe('keep me');
     expect(() => core.handle({ cmd: 'backup.restore', id: oldId })).toThrow('not-found');
+    core.close();
+  });
+
+  // File symlinks need Developer Mode or admin on Windows; the test is skipped where they cannot be made.
+  const canSymlinkFiles = (() => {
+    const d = tmp();
+    try {
+      writeFileSync(join(d, 't'), 'x');
+      symlinkSync(join(d, 't'), join(d, 'l'), 'file');
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  it.runIf(canSymlinkFiles)('ignores backups whose files are symlinks to elsewhere', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    core.start();
+    const elsewhere = tmp();
+    writeFileSync(join(elsewhere, 'private.txt'), '{"theme":"day"}');
+    const real = listBackups(dir)[0];
+    if (!real) throw new Error('no backup');
+    cpSync(join(dir, 'backups', real.id, 'orquel.db'), join(elsewhere, 'other.db'));
+
+    // Database file linked out of the backup folder: the backup is not listed or restorable.
+    const linkedDb = '20250101-090000-manual';
+    mkdirSync(join(dir, 'backups', linkedDb));
+    writeFileSync(
+      join(dir, 'backups', linkedDb, 'manifest.json'),
+      JSON.stringify({ format: 1, id: linkedDb, reason: 'manual', createdAt: 1, schemaVersion: 1 }),
+    );
+    symlinkSync(join(elsewhere, 'other.db'), join(dir, 'backups', linkedDb, 'orquel.db'), 'file');
+    expect(listBackups(dir).map((b) => b.id)).not.toContain(linkedDb);
+    expect(() => core.handle({ cmd: 'backup.restore', id: linkedDb })).toThrow('not-found');
+
+    // settings.json linked to another file: restore keeps the database but never copies that file.
+    writeFileSync(join(dir, 'settings.json'), '{"theme":"night"}');
+    const backup = core.handle({ cmd: 'backup.create' });
+    const linked = join(dir, 'backups', backup.id, 'settings.json');
+    rmSync(linked);
+    symlinkSync(join(elsewhere, 'private.txt'), linked, 'file');
+    core.handle({ cmd: 'backup.restore', id: backup.id });
+    expect(readFileSync(join(dir, 'settings.json'), 'utf8')).toBe('{"theme":"night"}');
+    core.close();
+  });
+
+  it('caps manual backups to one every few seconds', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    core.start();
+    core.handle({ cmd: 'backup.create' });
+    expect(() => core.handle({ cmd: 'backup.create' })).toThrow('too-soon');
+    expect(MANUAL_BACKUP_INTERVAL_MS).toBeLessThanOrEqual(10_000);
+    core.close();
+  });
+
+  it('refuses a damaged backup without leaving a safety copy behind', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    core.start();
+    const backup = core.handle({ cmd: 'backup.create' });
+    writeFileSync(join(dir, 'backups', backup.id, 'orquel.db'), 'not a database');
+    const before = listBackups(dir).length;
+    expect(() => core.handle({ cmd: 'backup.restore', id: backup.id })).toThrow('damaged');
+    expect(listBackups(dir)).toHaveLength(before);
     core.close();
   });
 
