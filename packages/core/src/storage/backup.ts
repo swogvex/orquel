@@ -1,0 +1,155 @@
+import { BackupId, BackupInfo, type BackupReason } from '@orquel/ipc-contract';
+import {
+  closeSync,
+  copyFileSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeSync,
+} from 'node:fs';
+import { join } from 'node:path';
+import { isIntact, latestVersion, openDb, schemaVersion, type Db } from './db';
+
+export const DB_FILE = 'orquel.db';
+export const SETTINGS_FILE = 'settings.json';
+const MANIFEST = 'manifest.json';
+const KEEP_PER_REASON = 7;
+
+/** Temp file + fsync + rename, so a crash leaves either the old file or the new one. */
+export function writeFileAtomic(file: string, data: string | Uint8Array): void {
+  const tmp = `${file}.tmp`;
+  const fd = openSync(tmp, 'w');
+  try {
+    writeSync(fd, typeof data === 'string' ? Buffer.from(data, 'utf8') : data);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(tmp, file);
+}
+
+const backupsDir = (dataDir: string) => join(dataDir, 'backups');
+const pad = (n: number) => String(n).padStart(2, '0');
+const stamp = (t: Date) =>
+  `${t.getFullYear()}${pad(t.getMonth() + 1)}${pad(t.getDate())}-${pad(t.getHours())}${pad(t.getMinutes())}${pad(t.getSeconds())}`;
+
+function dirBytes(dir: string): number {
+  return readdirSync(dir).reduce((sum, name) => sum + statSync(join(dir, name)).size, 0);
+}
+
+/**
+ * Snapshot of the database (VACUUM INTO, consistent while the app keeps running) plus settings.json.
+ * Never includes secrets: they live in the OS-protected secrets file, which is not copied.
+ */
+export function createBackup(
+  db: Db,
+  dataDir: string,
+  reason: BackupReason,
+  now = new Date(),
+): BackupInfo {
+  mkdirSync(backupsDir(dataDir), { recursive: true });
+  let t = now.getTime();
+  let id = `${stamp(new Date(t))}-${reason}`;
+  while (existsSync(join(backupsDir(dataDir), id)))
+    id = `${stamp(new Date((t += 1000)))}-${reason}`;
+
+  const partial = join(backupsDir(dataDir), `.${id}.partial`);
+  rmSync(partial, { recursive: true, force: true });
+  mkdirSync(partial);
+  db.prepare('VACUUM INTO ?').run(join(partial, DB_FILE));
+  const settings = join(dataDir, SETTINGS_FILE);
+  if (existsSync(settings)) copyFileSync(settings, join(partial, SETTINGS_FILE));
+  const info: BackupInfo = {
+    id: BackupId.parse(id),
+    reason,
+    createdAt: now.getTime(),
+    schemaVersion: schemaVersion(db),
+    bytes: 0,
+  };
+  writeFileAtomic(join(partial, MANIFEST), JSON.stringify({ format: 1, ...info }, null, 2));
+  info.bytes = dirBytes(partial);
+  renameSync(partial, join(backupsDir(dataDir), id));
+  return info;
+}
+
+/** Reads a backup's manifest; undefined when the folder is not a complete backup of ours. */
+function readBackup(dataDir: string, id: string): BackupInfo | undefined {
+  if (!BackupId.safeParse(id).success) return undefined;
+  const dir = join(backupsDir(dataDir), id);
+  try {
+    const raw = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) as Record<string, unknown>;
+    if (!existsSync(join(dir, DB_FILE))) return undefined;
+    const parsed = BackupInfo.safeParse({
+      id: raw['id'],
+      reason: raw['reason'],
+      createdAt: raw['createdAt'],
+      schemaVersion: raw['schemaVersion'],
+      bytes: dirBytes(dir),
+    });
+    return parsed.success && parsed.data.id === id ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Complete backups, newest first. */
+export function listBackups(dataDir: string): BackupInfo[] {
+  if (!existsSync(backupsDir(dataDir))) return [];
+  return readdirSync(backupsDir(dataDir))
+    .map((name) => readBackup(dataDir, name))
+    .filter((b): b is BackupInfo => b !== undefined)
+    .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
+}
+
+/** Keeps the newest 7 automatic backups per reason; manual backups are only removed by the user. */
+export function pruneBackups(dataDir: string): void {
+  const seen = new Map<BackupReason, number>();
+  for (const b of listBackups(dataDir)) {
+    if (b.reason === 'manual') continue;
+    const n = (seen.get(b.reason) ?? 0) + 1;
+    seen.set(b.reason, n);
+    if (n > KEEP_PER_REASON)
+      rmSync(join(backupsDir(dataDir), b.id), { recursive: true, force: true });
+  }
+}
+
+/**
+ * Replaces the live database and settings with a backup. The database must be closed.
+ * The backup is checked first (complete, intact, not from a newer app); a damaged live database is
+ * moved aside instead of deleted, so nothing is lost for good.
+ */
+export function restoreBackup(
+  dataDir: string,
+  id: string,
+  options: { liveIsCorrupt: boolean },
+): void {
+  const info = readBackup(dataDir, id);
+  if (!info) throw new Error('backup not found');
+  const source = join(backupsDir(dataDir), id);
+  const check = openDb(join(source, DB_FILE), { readOnly: true });
+  try {
+    if (!isIntact(check)) throw new Error('backup is damaged');
+    if (schemaVersion(check) > latestVersion()) throw new Error('backup is from a newer app');
+  } finally {
+    check.close();
+  }
+
+  const live = join(dataDir, DB_FILE);
+  const staged = `${live}.restoring`;
+  copyFileSync(join(source, DB_FILE), staged);
+  const fd = openSync(staged, 'r+');
+  fsyncSync(fd);
+  closeSync(fd);
+  if (options.liveIsCorrupt && existsSync(live)) renameSync(live, `${live}.damaged-${Date.now()}`);
+  for (const suffix of ['-wal', '-shm']) rmSync(live + suffix, { force: true });
+  renameSync(staged, live);
+
+  const settings = join(source, SETTINGS_FILE);
+  if (existsSync(settings)) writeFileAtomic(join(dataDir, SETTINGS_FILE), readFileSync(settings));
+}
