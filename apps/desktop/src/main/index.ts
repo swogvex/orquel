@@ -123,8 +123,12 @@ function registerIpc() {
     restart();
   });
   // Fixed path built here; the renderer cannot choose what gets opened.
+  let lastOpen = 0;
   onCore(CH.openBackupsFolder, async (input) => {
     noInput(input);
+    // One Explorer window per click, not one per call: repeats within 2 s are ignored.
+    if (Date.now() - lastOpen < 2000) return;
+    lastOpen = Date.now();
     const dir = join(app.getPath('userData'), 'backups');
     await mkdir(dir, { recursive: true });
     const error = await shell.openPath(dir);

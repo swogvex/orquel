@@ -24,7 +24,7 @@ export function StorageView({ damaged }: { damaged: boolean }) {
   const [backups, setBackups] = useState<Load<BackupInfo[]>>({ state: 'loading' });
   const [summary, setSummary] = useState<StorageSummary>();
   const [creating, setCreating] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState({ text: '', error: false });
   const [toRestore, setToRestore] = useState<BackupInfo>();
 
   const load = useCallback(() => {
@@ -38,12 +38,20 @@ export function StorageView({ damaged }: { damaged: boolean }) {
 
   const create = () => {
     setCreating(true);
-    setMessage('');
+    setMessage({ text: '', error: false });
     window.orquel.backup
       .create()
       .then(
-        () => setMessage(t('settings.storage.created')),
-        () => setMessage(t('settings.storage.error')),
+        () => setMessage({ text: t('settings.storage.created'), error: false }),
+        (error: unknown) =>
+          setMessage({
+            text: t(
+              String(error).includes('too-soon')
+                ? 'settings.storage.tooSoon'
+                : 'settings.storage.createFailed',
+            ),
+            error: true,
+          }),
       )
       .finally(() => {
         setCreating(false);
@@ -51,7 +59,9 @@ export function StorageView({ damaged }: { damaged: boolean }) {
       });
   };
   const openFolder = () =>
-    window.orquel.backup.openFolder().catch(() => setMessage(t('settings.storage.openError')));
+    window.orquel.backup
+      .openFolder()
+      .catch(() => setMessage({ text: t('settings.storage.openError'), error: true }));
 
   const total = summary ? summary.databaseBytes + summary.backupsBytes : undefined;
   const backupsDir = summary ? `${summary.dataDir}\\backups` : undefined;
@@ -99,8 +109,8 @@ export function StorageView({ damaged }: { damaged: boolean }) {
             <h2 id={`${id}-list`} className="section-title">
               {t('settings.storage.listTitle')}
             </h2>
-            <p role="status" className="status-line">
-              {message}
+            <p role="status" className={message.error ? 'status-line danger' : 'status-line'}>
+              {message.text}
             </p>
           </div>
           {backups.state === 'loading' && (
