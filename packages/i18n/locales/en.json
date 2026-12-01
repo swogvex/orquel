@@ -115,7 +115,9 @@
       "backups": "backups",
       "total": "total",
       "openError": "could not open the folder.",
-      "keepHint": "manual backups stay until you delete them"
+      "keepHint": "manual backups stay until you delete them",
+      "tooSoon": "wait a few seconds before another backup.",
+      "createFailed": "the backup could not be created."
     }
   },
   "recovery": {

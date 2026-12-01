@@ -144,21 +144,25 @@ export function pruneBackups(dataDir: string): void {
  * The backup is checked first (complete, intact, not from a newer app); a damaged live database is
  * moved aside instead of deleted, so nothing is lost for good.
  */
-export function restoreBackup(
-  dataDir: string,
-  id: string,
-  options: { liveIsCorrupt: boolean },
-): void {
-  const info = readBackup(dataDir, id);
-  if (!info) throw new Error('backup not found');
-  const source = join(backupsDir(dataDir), id);
-  const check = openDb(join(source, DB_FILE), { readOnly: true });
+/** Throws unless the backup is complete, intact and not from a newer app. Opens it read-only. */
+export function verifyBackup(dataDir: string, id: string): void {
+  if (!readBackup(dataDir, id)) throw new Error('backup not found');
+  const check = openDb(join(backupsDir(dataDir), id, DB_FILE), { readOnly: true });
   try {
     if (!isIntact(check)) throw new Error('backup is damaged');
     if (schemaVersion(check) > latestVersion()) throw new Error('backup is from a newer app');
   } finally {
     check.close();
   }
+}
+
+export function restoreBackup(
+  dataDir: string,
+  id: string,
+  options: { liveIsCorrupt: boolean },
+): void {
+  verifyBackup(dataDir, id);
+  const source = join(backupsDir(dataDir), id);
 
   const live = join(dataDir, DB_FILE);
   const staged = `${live}.restoring`;
@@ -171,5 +175,7 @@ export function restoreBackup(
   renameSync(staged, live);
 
   const settings = join(source, SETTINGS_FILE);
-  if (existsSync(settings)) writeFileAtomic(join(dataDir, SETTINGS_FILE), readFileSync(settings));
+  // Only a real file: a link here could make restore copy some other file into settings.json.
+  if (existsSync(settings) && lstatSync(settings).isFile())
+    writeFileAtomic(join(dataDir, SETTINGS_FILE), readFileSync(settings));
 }

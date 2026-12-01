@@ -114,6 +114,12 @@ test('storage page lists backups, creates one and confirms before restoring', as
   await expect(page.getByRole('status').getByText('backup created')).toBeVisible();
   await expect(list.getByRole('listitem')).toHaveCount(2);
   await expect(list.getByText('manual')).toBeVisible();
+  // A second manual backup right away is refused with a clear message, and no copy is added.
+  await page.getByRole('button', { name: 'back up now' }).click();
+  await expect(
+    page.getByRole('status').getByText('wait a few seconds before another backup.'),
+  ).toBeVisible();
+  await expect(list.getByRole('listitem')).toHaveCount(2);
   await axe(page);
 
   await list

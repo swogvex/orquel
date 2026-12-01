@@ -594,6 +594,9 @@ h1 {
   color: var(--live);
   font-size: var(--text-11);
 }
+.status-line.danger {
+  color: var(--danger);
+}
 .storage-grid {
   margin-block-start: var(--space-9);
 }

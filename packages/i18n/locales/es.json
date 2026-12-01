@@ -115,7 +115,9 @@
       "backups": "copias",
       "total": "total",
       "openError": "no se pudo abrir la carpeta.",
-      "keepHint": "las copias manuales se quedan hasta que las borres"
+      "keepHint": "las copias manuales se quedan hasta que las borres",
+      "tooSoon": "espera unos segundos antes de otra copia.",
+      "createFailed": "no se pudo crear la copia."
     }
   },
   "recovery": {
