@@ -15,9 +15,10 @@ import {
   writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { DB_FILE } from './files';
 import { encryptIfPlain, isIntact, latestVersion, openDb, schemaVersion, type Db } from './db';
 
-export const DB_FILE = 'orquel.db';
+export { DB_FILE } from './files';
 export const SETTINGS_FILE = 'settings.json';
 const MANIFEST = 'manifest.json';
 const KEEP_PER_REASON = 7;
@@ -25,7 +26,9 @@ const KEEP_PER_REASON = 7;
 /** Temp file + fsync + rename, so a crash leaves either the old file or the new one. */
 export function writeFileAtomic(file: string, data: string | Uint8Array): void {
   const tmp = `${file}.tmp`;
-  const fd = openSync(tmp, 'w');
+  // A fresh file, never an existing one: a planted hardlink at .tmp must not be written through.
+  rmSync(tmp, { force: true });
+  const fd = openSync(tmp, 'wx');
   try {
     writeSync(fd, typeof data === 'string' ? Buffer.from(data, 'utf8') : data);
     fsyncSync(fd);
@@ -36,6 +39,13 @@ export function writeFileAtomic(file: string, data: string | Uint8Array): void {
 }
 
 const backupsDir = (dataDir: string) => join(dataDir, 'backups');
+const isRealDir = (dir: string) => {
+  try {
+    return lstatSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+};
 const pad = (n: number) => String(n).padStart(2, '0');
 const stamp = (t: Date) =>
   `${t.getFullYear()}${pad(t.getMonth() + 1)}${pad(t.getDate())}-${pad(t.getHours())}${pad(t.getMinutes())}${pad(t.getSeconds())}`;
@@ -53,8 +63,10 @@ export function storageBytes(dataDir: string) {
 /** Moves a damaged database (and its WAL files) aside, keeping it for later inspection. */
 export function setAsideDamaged(dataDir: string): void {
   const live = join(dataDir, DB_FILE);
-  if (existsSync(live)) renameSync(live, `${live}.damaged-${Date.now()}`);
-  for (const suffix of ['-wal', '-shm']) rmSync(live + suffix, { force: true });
+  const stamp = Date.now();
+  // The WAL may still hold the last writes, so it is kept next to the damaged file, not deleted.
+  for (const suffix of ['', '-wal', '-shm'])
+    if (existsSync(live + suffix)) renameSync(live + suffix, `${live}${suffix}.damaged-${stamp}`);
 }
 
 function dirBytes(dir: string): number {
@@ -72,6 +84,7 @@ export function createBackup(
   now = new Date(),
 ): BackupInfo {
   mkdirSync(backupsDir(dataDir), { recursive: true });
+  if (!isRealDir(backupsDir(dataDir))) throw new Error('backups is not a real folder');
   let t = now.getTime();
   let id = `${stamp(new Date(t))}-${reason}`;
   while (existsSync(join(backupsDir(dataDir), id)))
@@ -120,7 +133,8 @@ function readBackup(dataDir: string, id: string): BackupInfo | undefined {
 
 /** Complete backups, newest first. */
 export function listBackups(dataDir: string): BackupInfo[] {
-  if (!existsSync(backupsDir(dataDir))) return [];
+  // A junction or a file named backups: nothing is listed, so nothing outside can be pruned or deleted.
+  if (!isRealDir(backupsDir(dataDir))) return [];
   return readdirSync(backupsDir(dataDir))
     .map((name) => readBackup(dataDir, name))
     .filter((b): b is BackupInfo => b !== undefined)

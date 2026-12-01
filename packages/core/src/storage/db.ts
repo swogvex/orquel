@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3-multiple-ciphers';
+import { statSync } from 'node:fs';
 import { MIGRATIONS, type Migration } from './migrations';
 import { isPlain } from './files';
 
@@ -42,7 +43,8 @@ export function openDb(file: string, key: string, options: { readOnly?: boolean 
  */
 export function encryptIfPlain(file: string, key: string): boolean {
   checkKey(key);
-  if (!isPlain(file)) return false;
+  // A hardlinked file is shared with something outside our folder: never rewrite it in place.
+  if (!isPlain(file) || statSync(file).nlink > 1) return false;
   const db = new Database(file, { fileMustExist: true });
   try {
     db.pragma('journal_mode = DELETE');

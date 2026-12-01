@@ -7,7 +7,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { OrquelApi } from '../src/shared/ipc';
@@ -246,6 +246,9 @@ test('a damaged database blocks the workspace and offers the latest backup', asy
 
 test('a damaged database without backups can start from scratch', async () => {
   const dir = freshDir();
+  // A real profile (with its key) whose database got damaged and has no backups left.
+  await (await launch(dir)).app.close();
+  rmSync(join(dir, 'backups'), { recursive: true, force: true });
   damage(dir);
   const { app, page } = await launch(dir);
   await expect(page.getByText('there is no backup to restore.')).toBeVisible();

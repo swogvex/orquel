@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readJson, writeJson } from './store';
@@ -19,9 +20,12 @@ const MAX_SECRET = 16 * 1024;
  * Refuses to store anything when encryption is unavailable instead of falling back to plain text.
  */
 export function createSecretStore(file: string, cipher: Cipher) {
+  // A file that exists but cannot be read is never overwritten: it may hold the only database key.
   const load = async (): Promise<Record<string, string>> => {
     const raw = (await readJson(file)) as { format?: unknown; entries?: unknown } | undefined;
-    if (raw?.format !== 1 || typeof raw.entries !== 'object' || raw.entries === null) return {};
+    if (raw === undefined && !existsSync(file)) return {};
+    if (raw?.format !== 1 || typeof raw.entries !== 'object' || raw.entries === null)
+      throw new Error('secrets file unreadable');
     return Object.fromEntries(
       Object.entries(raw.entries).filter(([id, v]) => ID.test(id) && typeof v === 'string'),
     ) as Record<string, string>;
@@ -49,7 +53,7 @@ export function createSecretStore(file: string, cipher: Cipher) {
     /** The plain value, or undefined when missing or no longer decryptable (e.g. another Windows user). */
     async get(id: string): Promise<string | undefined> {
       check(id);
-      const stored = (await load())[id];
+      const stored = (await load().catch(() => ({}) as Record<string, string>))[id];
       if (stored === undefined || !cipher.isEncryptionAvailable()) return undefined;
       try {
         return cipher.decryptString(Buffer.from(stored, 'base64'));
@@ -59,7 +63,7 @@ export function createSecretStore(file: string, cipher: Cipher) {
     },
     async has(id: string): Promise<boolean> {
       check(id);
-      return id in (await load());
+      return id in (await load().catch(() => ({})));
     },
     async delete(id: string): Promise<void> {
       check(id);
@@ -75,8 +79,9 @@ export function createSecretStore(file: string, cipher: Cipher) {
 const DB_KEY_ID = 'core:database-key';
 
 /**
- * The database key, created on first run. Returns null when a stored key cannot be decrypted while
- * encrypted data exists (another Windows user, broken DPAPI): replacing it would lose that data.
+ * The database key, created on first run. Returns null whenever encrypted data exists but its key
+ * cannot be read (missing, unreadable secrets.json, another Windows user): writing a new key would
+ * overwrite the old one for good.
  * A new key is only handed out once `durable` resolves, so no data is encrypted with a key that a
  * crash could still lose.
  */
@@ -86,7 +91,7 @@ export async function databaseKey(
 ): Promise<string | null> {
   const key = await store.get(DB_KEY_ID);
   if (key) return key;
-  if (hasEncryptedData && (await store.has(DB_KEY_ID))) return null;
+  if (hasEncryptedData) return null;
   const fresh = randomBytes(32).toString('hex');
   await store.set(DB_KEY_ID, fresh);
   await durable();
