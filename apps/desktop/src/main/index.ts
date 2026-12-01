@@ -26,7 +26,10 @@ import {
   ConnectInput,
   EXTERNAL_LINKS,
   ExternalLink,
+  checkBaseUrl,
   LOCAL_PROVIDERS,
+  OPTIONAL_KEY,
+  type ProviderId,
   ModelsListInput,
   RenameInput,
   UpdateKeyInput,
@@ -184,13 +187,18 @@ function parse<T>(
 }
 
 const secretId = (accountId: string) => `account:${accountId}`;
-const isLocal = (provider: string) => (LOCAL_PROVIDERS as readonly string[]).includes(provider);
+const isLocal = (provider: ProviderId) => LOCAL_PROVIDERS.includes(provider);
+/** Local providers take no key; a custom endpoint may or may not need one; the rest always do. */
+const keyFits = (provider: ProviderId, key: string | null) =>
+  isLocal(provider) ? key === null : OPTIONAL_KEY.includes(provider) || key !== null;
 
 /** The saved key of an account; null for local providers. Keys never go to the renderer. */
 async function keyFor(accountId: string): Promise<string | null> {
   const account = (await core.request({ cmd: 'accounts.list' })).find((a) => a.id === accountId);
   if (!account) throw new Error('not-found');
   if (isLocal(account.provider)) return null;
+  // A custom endpoint saved without a key (no hint) needs none.
+  if (OPTIONAL_KEY.includes(account.provider) && account.keyHint === null) return null;
   const key = await secrets.get(secretId(accountId));
   // Missing or no longer readable (another Windows user): the UI asks for the key again.
   if (!key) throw new Error('key-missing');
@@ -207,7 +215,8 @@ function registerProviderIpc(
   onCore(CH.testAccount, async (input): Promise<TestResult> => {
     const target = parse(TestInput, input);
     if ('provider' in target) {
-      if (isLocal(target.provider) !== (target.key === null)) throw new Error('invalid input');
+      if (!keyFits(target.provider, target.key) || !checkBaseUrl(target.provider, target.baseUrl))
+        throw new Error('invalid input');
       return core.request({ cmd: 'accounts.test', ...target, accountId: null });
     }
     const account = (await core.request({ cmd: 'accounts.list' })).find(
@@ -224,12 +233,14 @@ function registerProviderIpc(
       cmd: 'accounts.test',
       provider: account.provider,
       key,
+      baseUrl: account.baseUrl,
       accountId: account.id,
     });
   });
   onCore(CH.connectAccount, async (input) => {
-    const { provider, alias, key, preferred } = parse(ConnectInput, input);
-    if (isLocal(provider) !== (key === null)) throw new Error('invalid input');
+    const { provider, alias, key, preferred, baseUrl } = parse(ConnectInput, input);
+    if (!keyFits(provider, key) || !checkBaseUrl(provider, baseUrl))
+      throw new Error('invalid input');
     const id = randomUUID();
     if (key) await secrets.set(secretId(id), key);
     try {
@@ -240,6 +251,7 @@ function registerProviderIpc(
         alias,
         keyHint: key ? key.slice(-4) : null,
         preferred,
+        baseUrl,
       });
     } catch (error) {
       await secrets.delete(secretId(id)).catch(() => undefined);

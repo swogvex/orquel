@@ -14,7 +14,9 @@ function locked(dataDir: string, cmd: CoreRequest['cmd']) {
   throw new CoreError('not-ready');
 }
 
-process.parentPort.once('message', (event) => {
+// shortcut: the bundler may make main load this file too (to keep module order); outside the
+// utility process there is no parent port, so nothing starts. Revisit if rolldown can split it.
+process.parentPort?.once('message', (event) => {
   const init = CoreInit.safeParse(event.data);
   const port = event.ports[0];
   if (!init.success || !port) process.exit(1);

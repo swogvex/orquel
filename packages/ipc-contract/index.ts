@@ -40,11 +40,60 @@ export type StorageSummary = z.infer<typeof StorageSummary>;
 // ── Providers ──────────────────────────────────────────────────────────────────────────────────
 
 /** Providers this build can talk to. A new one = new adapter in core + entry here + i18n. */
-export const ProviderId = z.enum(['anthropic', 'openai', 'ollama']);
+export const ProviderId = z.enum([
+  'anthropic',
+  'openai',
+  'google',
+  'xai',
+  'deepseek',
+  'mistral',
+  'perplexity',
+  'qwen',
+  'moonshot',
+  'openrouter',
+  'ollama',
+  'lmstudio',
+  'custom',
+]);
 export type ProviderId = z.infer<typeof ProviderId>;
 
 /** Providers that run on this PC and need no key. */
-export const LOCAL_PROVIDERS: readonly ProviderId[] = ['ollama'];
+export const LOCAL_PROVIDERS: readonly ProviderId[] = ['ollama', 'lmstudio'];
+/** Providers whose key may be left empty (a local server or gateway that needs none). */
+export const OPTIONAL_KEY: readonly ProviderId[] = ['custom'];
+
+/** Alibaba Model Studio: a key only works in the region where it was created. */
+export const QWEN_REGIONS = {
+  singapore: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+  us: 'https://dashscope-us.aliyuncs.com/compatible-mode/v1',
+  beijing: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+} as const;
+
+/**
+ * The address an account talks to, when it is not fixed by the provider: Qwen's region (or the
+ * workspace host the console shows) and custom OpenAI-compatible endpoints. Only https, or plain
+ * http on this PC — a key must never travel in clear text over a network.
+ */
+export function checkBaseUrl(provider: ProviderId, url: string | null): boolean {
+  if (provider !== 'qwen' && provider !== 'custom') return url === null;
+  if (url === null || url.length > 300) return false;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.username || u.password || u.search || u.hash) return false;
+  const local =
+    u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost');
+  if (provider === 'qwen')
+    return (
+      (Object.values(QWEN_REGIONS) as string[]).includes(url) ||
+      (u.protocol === 'https:' && u.hostname.endsWith('.aliyuncs.com'))
+    );
+  return u.protocol === 'https:' || local;
+}
+export const BaseUrl = z.string().max(300).nullable();
 
 export const AccountId = z.uuid();
 export type AccountId = z.infer<typeof AccountId>;
@@ -82,6 +131,9 @@ export const ModelInfo = z.strictObject({
   tier: z.enum(['main', 'more']),
   /** Parameter count as the runtime states it ("270M", "4.0B"); local models only, else null. */
   params: z.string().max(12).nullable(),
+  /** true = the provider states it costs nothing (price 0 or a documented free tier); false = paid;
+   *  null = not stated. Never guessed. */
+  free: z.boolean().nullable(),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 
@@ -108,6 +160,8 @@ export const AccountInfo = z.strictObject({
   /** What the provider said about the key on the last call this session: `rejected` = expired,
    *  revoked or without permission to chat. `unknown` until a call is made. */
   keyState: z.enum(['ok', 'rejected', 'unknown']),
+  /** Region or endpoint address for Qwen and custom endpoints; null for everyone else. */
+  baseUrl: BaseUrl,
 });
 export type AccountInfo = z.infer<typeof AccountInfo>;
 
@@ -181,10 +235,11 @@ export const ConnectInput = z.strictObject({
   alias: AccountAlias,
   key: ApiKey.nullable(),
   preferred: z.boolean(),
+  baseUrl: BaseUrl,
 });
 export type ConnectInput = z.infer<typeof ConnectInput>;
 export const TestInput = z.union([
-  z.strictObject({ provider: ProviderId, key: ApiKey.nullable() }),
+  z.strictObject({ provider: ProviderId, key: ApiKey.nullable(), baseUrl: BaseUrl }),
   z.strictObject({ accountId: AccountId }),
 ]);
 export type TestInput = z.infer<typeof TestInput>;
@@ -199,8 +254,20 @@ export const EXTERNAL_LINKS = {
   'anthropic-billing': 'https://console.anthropic.com/settings/billing',
   'openai-keys': 'https://platform.openai.com/api-keys',
   'openai-billing': 'https://platform.openai.com/settings/organization/billing/overview',
+  'google-keys': 'https://aistudio.google.com/apikey',
+  'xai-console': 'https://console.x.ai',
+  'deepseek-keys': 'https://platform.deepseek.com/api_keys',
+  'deepseek-billing': 'https://platform.deepseek.com/top_up',
+  'mistral-console': 'https://console.mistral.ai',
+  'perplexity-keys': 'https://console.perplexity.ai',
+  'qwen-console': 'https://modelstudio.console.alibabacloud.com',
+  'moonshot-console': 'https://platform.kimi.ai',
+  'openrouter-keys': 'https://openrouter.ai/keys',
+  'openrouter-credits': 'https://openrouter.ai/settings/credits',
+  'openrouter-models': 'https://openrouter.ai/models',
   'ollama-download': 'https://ollama.com/download',
   'ollama-models': 'https://ollama.com/search',
+  'lmstudio-download': 'https://lmstudio.ai/download',
 } as const;
 export const ExternalLink = z.enum(
   Object.keys(EXTERNAL_LINKS) as [keyof typeof EXTERNAL_LINKS, ...(keyof typeof EXTERNAL_LINKS)[]],
@@ -214,6 +281,7 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
     cmd: z.literal('accounts.test'),
     provider: ProviderId,
     key: ApiKey.nullable(),
+    baseUrl: BaseUrl,
     /** When testing a saved account: its limits are updated with what the API said. */
     accountId: AccountId.nullable(),
   }),
@@ -224,6 +292,7 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
     alias: AccountAlias,
     keyHint: z.string().max(4).nullable(),
     preferred: z.boolean(),
+    baseUrl: BaseUrl,
   }),
   z.strictObject({ cmd: z.literal('accounts.rename'), id: AccountId, alias: AccountAlias }),
   z.strictObject({

@@ -168,7 +168,7 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
     setSavingKey(true);
     setStatus({ text: '', error: false });
     window.orquel.accounts
-      .test({ provider: account.provider, key })
+      .test({ provider: account.provider, key, baseUrl: account.baseUrl })
       .then(async (r) => {
         if (!r.ok) return setStatus({ text: errorText(t, r.error), error: true });
         await window.orquel.accounts.updateKey(account.id, key);
@@ -330,9 +330,18 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
             <dt className="mute">{t('providers.detail.key')}</dt>
             <dd>{account.keyHint ? `••••${account.keyHint}` : t('providers.detail.noKey')}</dd>
             <dd className="mute small">
-              {account.keyHint ? t('providers.detail.keyStored') : t('providers.local')}
+              {account.keyHint
+                ? t('providers.detail.keyStored')
+                : t('providers.detail.noKeyNeeded')}
             </dd>
           </div>
+          {account.baseUrl && (
+            <div className="fact-card">
+              <dt className="mute">{t('providers.detail.address')}</dt>
+              <dd className="path">{account.baseUrl}</dd>
+              <dd className="mute small">{t('providers.detail.addressNote')}</dd>
+            </div>
+          )}
           <div className="fact-card">
             <dt className="mute">{t('providers.detail.limits')}</dt>
             <dd>
@@ -416,6 +425,7 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
                 <tr key={m.id}>
                   <th scope="row" title={m.id}>
                     {m.name}
+                    {m.free && <span className="tag">{t('palette.free')}</span>}
                   </th>
                   <td className="num">{formatTokens(m.contextTokens)}</td>
                   {CAP_COLUMNS.map((c) => (

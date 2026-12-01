@@ -125,6 +125,20 @@ h1 {
 .tint-other {
   color: var(--tint-other);
 }
+.tint-gemini {
+  color: var(--tint-gemini);
+}
+/* Small inline label after a name ("free"): outlined, never a filled badge. */
+.tag {
+  flex: none;
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--line-strong);
+  color: var(--live);
+  font-size: var(--text-11);
+  font-weight: 400;
+  white-space: nowrap;
+}
 .small {
   font-size: var(--text-11);
 }
@@ -885,6 +899,25 @@ h1 {
   margin: 0;
   padding: 0;
   border: 0;
+  /* Thirteen providers: the list scrolls in its own block so the dialog keeps one height. */
+  max-block-size: min(22rem, 46vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.region-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.region-list legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
+}
+.choice-compact {
+  grid-template-columns: auto minmax(0, 1fr);
+  min-block-size: 34px;
 }
 .choice {
   display: grid;
@@ -946,8 +979,11 @@ h1 {
   text-wrap: balance;
 }
 .provider-rows {
+  max-block-size: min(30rem, 58vh);
   margin: 0;
   padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--line);
   list-style: none;
 }
@@ -1297,17 +1333,64 @@ abbr.palette-cap {
   gap: var(--space-2);
   max-inline-size: 40ch;
 }
+/* The chat's living background (website hero field), registered as a colour so the canvas gets
+   the resolved value of each theme: just above the page colour, never competing with text. */
+@property --field {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #34373c;
+}
+:root {
+  --field: color-mix(in srgb, var(--ink) 15%, var(--bg));
+}
+.chat-stage {
+  position: relative;
+  min-block-size: 0;
+  overflow: hidden;
+}
+.chat-field {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
 .chat-log {
+  position: absolute;
+  inset: 0;
   display: grid;
   align-content: start;
   gap: var(--space-6);
   padding: var(--space-6);
   overflow-y: auto;
 }
+/* With messages, a plain lane (page colour, soft 32 px edges) runs behind them; the field only
+   shows at the sides. The background does not scroll with the content. */
+.chat-log.has-turns {
+  background: linear-gradient(
+    90deg,
+    transparent calc(50% - 488px),
+    var(--bg) calc(50% - 456px),
+    var(--bg) calc(50% + 456px),
+    transparent calc(50% + 488px)
+  );
+}
+@media (forced-colors: active) {
+  .chat-field {
+    display: none;
+  }
+}
 .chat-log > * {
   inline-size: 100%;
   max-inline-size: 880px;
   margin-inline: auto;
+}
+/* The welcome text sits on a plain patch of page colour, like the website hero's centre. */
+.chat-empty {
+  justify-self: center;
+  inline-size: auto;
+  padding: var(--space-6) var(--space-9);
+  background: var(--bg);
 }
 .chat-log:has(> .chat-empty) {
   align-content: center;

@@ -181,6 +181,7 @@ describe('anthropic adapter', () => {
     const parts = await collect(
       adapter.send({
         key: 'sk-ant-test-key',
+        baseUrl: null,
         model: 'claude-a',
         info: { ...unknownModel('claude-a'), efforts: ['high'], maxOutputTokens: 1000 },
         messages: msgs,
@@ -220,6 +221,7 @@ describe('anthropic adapter', () => {
     const parts = collect(
       adapter.send({
         key: 'sk-ant-test-key',
+        baseUrl: null,
         model: 'claude-a',
         info: undefined,
         messages: msgs,
@@ -311,6 +313,7 @@ describe('openai adapter', () => {
     const parts = await collect(
       adapter.send({
         key: 'sk-test-key-123',
+        baseUrl: null,
         model: 'gpt-x',
         info: undefined,
         messages: msgs,
@@ -358,6 +361,7 @@ describe('openai adapter', () => {
       collect(
         a.send({
           key: 'sk-test-key-123',
+          baseUrl: null,
           model: 'gpt-x',
           info: undefined,
           messages: msgs,
@@ -438,6 +442,7 @@ describe('ollama adapter', () => {
         ]),
       ).send({
         key: null,
+        baseUrl: null,
         model: 'qwen3:14b',
         info: undefined,
         messages: msgs,
@@ -454,6 +459,7 @@ describe('ollama adapter', () => {
     const broken = collect(
       ollama(() => ndjson([{ message: { content: 'a' }, done: false }, { error: 'boom' }])).send({
         key: null,
+        baseUrl: null,
         model: 'm',
         info: undefined,
         messages: msgs,
@@ -465,6 +471,7 @@ describe('ollama adapter', () => {
     const cut = collect(
       ollama(() => ndjson([{ message: { content: 'a' }, done: false }])).send({
         key: null,
+        baseUrl: null,
         model: 'm',
         info: undefined,
         messages: msgs,
@@ -479,6 +486,7 @@ describe('ollama adapter', () => {
     const endless = collect(
       ollama(() => new Response('x'.repeat(1024 * 1024 + 10))).send({
         key: null,
+        baseUrl: null,
         model: 'm',
         info: undefined,
         messages: msgs,
@@ -544,6 +552,7 @@ describe('provider service (through the core)', () => {
       alias: 'work',
       keyHint: '3f9a',
       preferred: false,
+      baseUrl: null,
     });
     core.handle({
       cmd: 'accounts.add',
@@ -552,6 +561,7 @@ describe('provider service (through the core)', () => {
       alias: 'home',
       keyHint: '0000',
       preferred: true,
+      baseUrl: null,
     });
     let list = core.handle({ cmd: 'accounts.list' });
     expect(list.map((a) => [a.alias, a.preferred])).toEqual([
@@ -578,10 +588,17 @@ describe('provider service (through the core)', () => {
       alias: 'w',
       keyHint: '1111',
       preferred: true,
+      baseUrl: null,
     });
     expect(core.handle({ cmd: 'accounts.list' })[0]?.keyState).toBe('unknown');
     // The fake fetch answers 500 for everything; an auth failure comes from a missing key.
-    await core.handle({ cmd: 'accounts.test', provider: 'openai', key: null, accountId: ids.a });
+    await core.handle({
+      cmd: 'accounts.test',
+      provider: 'openai',
+      key: null,
+      baseUrl: null,
+      accountId: ids.a,
+    });
     expect(core.handle({ cmd: 'accounts.list' })[0]?.keyState).toBe('rejected');
     core.handle({ cmd: 'accounts.keyChanged', id: ids.a, keyHint: '2222' });
     expect(core.handle({ cmd: 'accounts.list' })[0]).toMatchObject({
@@ -597,6 +614,7 @@ describe('provider service (through the core)', () => {
       cmd: 'accounts.test',
       provider: 'openai',
       key: 'sk-test-key-123',
+      baseUrl: null,
       accountId: null,
     });
     expect(result).toEqual({
@@ -616,6 +634,7 @@ describe('provider service (through the core)', () => {
       alias: 'local',
       keyHint: null,
       preferred: true,
+      baseUrl: null,
     });
     const send = (streamId: string) =>
       core.handle({
@@ -639,6 +658,7 @@ describe('provider service (through the core)', () => {
       alias: 'local',
       keyHint: null,
       preferred: true,
+      baseUrl: null,
     });
     const sendSlow = (streamId: string) =>
       slow.core.handle({

@@ -1,5 +1,6 @@
+import type { ModelInfo, ProviderId } from '@orquel/ipc-contract';
 import OpenAI from 'openai';
-import { withRegistry } from './registry';
+import { staticModels, withRegistry } from './registry';
 import {
   errorFromStatus,
   limitsFrom,
@@ -12,12 +13,13 @@ import {
 // shortcut: the Models API does not say which models can chat, so ids of known non-chat families
 // are hidden; anything else is listed with unknown capabilities. Revisit if OpenAI adds a type field.
 const NOT_CHAT =
-  /(embed|tts|whisper|transcribe|dall-e|image|moderation|realtime|audio|sora|live|translate|davinci|babbage|search-preview)/;
+  /(embed|tts|whisper|transcribe|dall-e|image|moderation|realtime|audio|sora|live|translate|davinci|babbage|search-preview|imagine|video)/;
 
 const limits = (headers: Headers) =>
   limitsFrom(headers, 'x-ratelimit-limit-requests', 'x-ratelimit-limit-tokens');
 
-function mapError(error: unknown): unknown {
+/** SDK errors (shared by every OpenAI-SDK adapter) → ProviderError; aborts pass through. */
+export function mapError(error: unknown): unknown {
   if (error instanceof OpenAI.APIUserAbortError) return error;
   if (error instanceof OpenAI.APIConnectionTimeoutError) return ProviderError.of('timeout');
   if (error instanceof OpenAI.APIConnectionError) return ProviderError.of('network');
@@ -29,7 +31,7 @@ function mapError(error: unknown): unknown {
 }
 
 /** An error sent inside the stream (after HTTP 200): mapped by its code, like an HTTP error. */
-function streamError(code: string | null, message: string) {
+export function streamError(code: string | null, message: string) {
   const status =
     code === 'insufficient_quota' || code === 'rate_limit_exceeded'
       ? 429
@@ -43,10 +45,40 @@ function streamError(code: string | null, message: string) {
   return ProviderError.of(kind, null, null, message);
 }
 
-export function openaiAdapter(fetchImpl: typeof fetch): ProviderAdapter {
+interface ResponsesConfig {
+  provider: ProviderId;
+  /** Omitted = OpenAI's own API. */
+  baseURL?: string;
+  /** Some providers serve the Responses format on another path (Perplexity: /agent). */
+  path?: string;
+  /** OpenAI keeps responses unless told not to; others do not take the field. */
+  storeFalse?: boolean;
+  /** The models endpoint may be missing (404): then the dated list from the provider's docs. */
+  staticFallback?: boolean;
+}
+
+/**
+ * Providers that speak the Responses API (OpenAI, xAI, Perplexity's Agent API): streaming text,
+ * reasoning summaries, usage and in-stream errors. Effort is sent only for documented levels.
+ */
+export function responsesAdapter(fetchImpl: typeof fetch, cfg: ResponsesConfig): ProviderAdapter {
+  // shortcut: the SDK always posts to /responses; for a provider on another path the request URL
+  // is rewritten here. Replace with the SDK's own option if it ever gets one.
+  const routed: typeof fetch = cfg.path
+    ? (input, init) => {
+        const url = String(input instanceof Request ? input.url : input);
+        return fetchImpl(url.replace(/\/responses(?=$|\?)/, cfg.path ?? '/responses'), init);
+      }
+    : fetchImpl;
   const client = (key: string | null, maxRetries: number) => {
     if (!key) throw ProviderError.of('auth');
-    return new OpenAI({ apiKey: key, fetch: fetchImpl, maxRetries, timeout: 60_000 });
+    return new OpenAI({
+      apiKey: key,
+      fetch: routed,
+      maxRetries,
+      timeout: 60_000,
+      ...(cfg.baseURL ? { baseURL: cfg.baseURL } : {}),
+    });
   };
 
   return {
@@ -55,15 +87,23 @@ export function openaiAdapter(fetchImpl: typeof fetch): ProviderAdapter {
         const { data: page, response } = await client(key, 0)
           .models.list({ signal })
           .withResponse();
-        const models = [];
+        const models: ModelInfo[] = [];
         for await (const m of page)
           // Only models the docs list as current are main; deprecated ones and variants are "more".
           if (!NOT_CHAT.test(m.id))
-            models.push(withRegistry('openai', { ...unknownModel(m.id), tier: 'more' }));
+            models.push(withRegistry(cfg.provider, { ...unknownModel(m.id), tier: 'more' }));
         models.sort((a, b) => a.id.localeCompare(b.id));
         return { models, limits: limits(response.headers) };
       } catch (error) {
-        throw mapError(error);
+        const mapped = mapError(error);
+        // The key was accepted but there is no list here: use the documented one.
+        if (
+          cfg.staticFallback &&
+          mapped instanceof ProviderError &&
+          mapped.info.kind === 'not_found'
+        )
+          return { models: staticModels(cfg.provider), limits: null };
+        throw mapped;
       }
     },
 
@@ -78,7 +118,7 @@ export function openaiAdapter(fetchImpl: typeof fetch): ProviderAdapter {
               input: messages,
               stream: true,
               // Nothing is kept on OpenAI's side; the conversation lives on this PC.
-              store: false,
+              ...(cfg.storeFalse ? { store: false } : {}),
               ...(useEffort
                 ? { reasoning: { effort: effort as OpenAI.ReasoningEffort, summary: 'auto' } }
                 : {}),
@@ -121,3 +161,6 @@ export function openaiAdapter(fetchImpl: typeof fetch): ProviderAdapter {
     },
   };
 }
+
+export const openaiAdapter = (fetchImpl: typeof fetch) =>
+  responsesAdapter(fetchImpl, { provider: 'openai', storeFalse: true });
