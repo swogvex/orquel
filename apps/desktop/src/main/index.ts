@@ -1,5 +1,13 @@
-import { app, BrowserWindow, session } from 'electron';
+import { app, BrowserWindow, net, protocol, session } from 'electron';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { resolveAppPath } from './app-path';
+
+// The renderer is served from app:// instead of file://, so page code cannot read arbitrary local files.
+const RENDERER_ROOT = join(__dirname, '../renderer');
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
 
 const createWindow = () => {
   const win = new BrowserWindow({
@@ -21,7 +29,7 @@ const createWindow = () => {
 
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
   if (!app.isPackaged && devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(join(__dirname, '../renderer/index.html'));
+  else void win.loadURL('app://orquel/index.html');
 };
 
 // Privileged windows never navigate away or open new windows; external links come later behind an allow list.
@@ -34,6 +42,10 @@ void app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
     callback(false),
   );
+  protocol.handle('app', (request) => {
+    const file = resolveAppPath(RENDERER_ROOT, new URL(request.url).pathname);
+    return file ? net.fetch(pathToFileURL(file).toString()) : new Response(null, { status: 404 });
+  });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

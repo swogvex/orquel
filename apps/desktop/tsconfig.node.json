@@ -1,5 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["electron.vite.config.ts", "src/main/**/*.ts"]
+  "include": ["electron.vite.config.ts", "src/main/**/*.ts"],
+  "exclude": ["src/**/*.test.ts"]
 }
