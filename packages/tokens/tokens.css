@@ -1,0 +1,56 @@
+/* Design tokens, direction A "Partitura". Single source for the app and the website.
+   Night is the default; day applies with [data-theme='day'] on the root element. */
+:root {
+  color-scheme: dark;
+
+  --bg: #0b0c0d;
+  --panel: #131416;
+  --line: #232529;
+  --line-strong: #2c2f34;
+  --ink: #e8e6e1;
+  --mute: #8d8f94;
+  --live: #5eead4;
+  --attention: #ffb27a;
+  --danger: #ff7a7a;
+
+  --tint-claude: #d9a07a;
+  --tint-openai: #9ad0a0;
+  --tint-gemini: #8fb4ff;
+  --tint-other: #b9bbc0;
+
+  --font: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --text-11: 0.6875rem;
+  --text-13: 0.8125rem;
+  --text-16: 1rem;
+  --text-22: 1.375rem;
+  --text-26: 1.625rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-9: 36px;
+
+  --radius: 0;
+}
+
+:root[data-theme='day'] {
+  color-scheme: light;
+
+  --bg: #f4f3ef;
+  --panel: #ffffff;
+  --line: #d6d4cd;
+  --line-strong: #bdbab2;
+  --ink: #141516;
+  --mute: #5e6066;
+  --live: #0f8f7d;
+  --attention: #b4561c;
+  --danger: #b42323;
+
+  /* shortcut: provider tints reuse --mute until the AA day tints are picked with the app shell */
+  --tint-claude: #5e6066;
+  --tint-openai: #5e6066;
+  --tint-gemini: #5e6066;
+  --tint-other: #5e6066;
+}

@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Skip any version published less than 7 days ago (supply-chain cooldown).
+minimumReleaseAge: 10080
+# Lets `VAR=1 cmd` in package scripts work the same on Windows and macOS.
+shellEmulator: true

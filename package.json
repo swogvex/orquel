@@ -1,0 +1,29 @@
+{
+  "name": "orquel",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE.md",
+  "packageManager": "pnpm@12.4.2",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @orquel/desktop dev",
+    "build": "pnpm --filter @orquel/desktop build",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "i18n:check": "node scripts/i18n-check.mjs",
+    "legacy-scan": "DISABLE_TELEMETRY=1 pnpm dlx modern-web-guidance@1.0.2 legacy-scan .",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm i18n:check && pnpm audit --audit-level=high && pnpm legacy-scan"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.1"
+  }
+}

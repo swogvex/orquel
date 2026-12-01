@@ -1,3 +1,4 @@
+# Every Dependabot PR runs the full CI (`pnpm check` + Windows build); nothing merges unless it is green.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -6,6 +7,15 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    groups:
+      # minor/patch bumps arrive as one PR; majors stay separate so each breaking change is reviewed alone
+      minor-and-patch:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
