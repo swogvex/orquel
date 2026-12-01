@@ -1,0 +1,57 @@
+import { z } from 'zod';
+
+// Single source of truth for commands that cross a process boundary (renderer ↔ main ↔ core).
+// Every input is strict: unknown fields are rejected, strings are bounded.
+
+/** Backup ids are folder names we generate: `20261201-142233-daily`. Nothing else can reach the fs. */
+export const BackupId = z.string().regex(/^\d{8}-\d{6}-(daily|manual|migration|restore)$/);
+export type BackupId = z.infer<typeof BackupId>;
+
+export const BackupReason = z.enum(['daily', 'manual', 'migration', 'restore']);
+export type BackupReason = z.infer<typeof BackupReason>;
+
+export const BackupInfo = z.strictObject({
+  id: BackupId,
+  reason: BackupReason,
+  createdAt: z.number().int(),
+  schemaVersion: z.number().int().nonnegative(),
+  bytes: z.number().int().nonnegative(),
+});
+export type BackupInfo = z.infer<typeof BackupInfo>;
+
+/** How the last session ended: clean, crashed but the database is intact, or the database is damaged. */
+export const RecoveryStatus = z.discriminatedUnion('state', [
+  z.strictObject({ state: z.literal('ok') }),
+  z.strictObject({ state: z.literal('recovered') }),
+  z.strictObject({ state: z.literal('corrupt'), latestBackup: BackupId.nullable() }),
+]);
+export type RecoveryStatus = z.infer<typeof RecoveryStatus>;
+
+/** Requests main sends to the core process, with the result type each one answers with. */
+export const CoreRequest = z.discriminatedUnion('cmd', [
+  z.strictObject({ cmd: z.literal('backup.list') }),
+  z.strictObject({ cmd: z.literal('backup.create') }),
+  z.strictObject({ cmd: z.literal('backup.restore'), id: BackupId }),
+  z.strictObject({ cmd: z.literal('app.recoveryStatus') }),
+  z.strictObject({ cmd: z.literal('shutdown') }),
+]);
+export type CoreRequest = z.infer<typeof CoreRequest>;
+
+export const CoreResult = {
+  'backup.list': z.array(BackupInfo),
+  'backup.create': BackupInfo,
+  'backup.restore': z.null(),
+  'app.recoveryStatus': RecoveryStatus,
+  shutdown: z.null(),
+} satisfies Record<CoreRequest['cmd'], z.ZodType>;
+export type CoreResult<C extends CoreRequest['cmd']> = z.infer<(typeof CoreResult)[C]>;
+
+/** Envelopes on the main ↔ core MessagePort. Errors carry a code only; details stay in core logs. */
+export const CoreEnvelope = z.strictObject({ id: z.number().int(), request: CoreRequest });
+export const CoreReply = z.union([
+  z.strictObject({ id: z.number().int(), ok: z.literal(true), result: z.unknown() }),
+  z.strictObject({ id: z.number().int(), ok: z.literal(false), error: z.string().max(64) }),
+]);
+
+/** First message main sends to the core: where its data lives. */
+export const CoreInit = z.strictObject({ dataDir: z.string().min(1).max(1024) });
