@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { cpSync, mkdirSync, symlinkSync } from 'node:fs';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -137,6 +138,32 @@ describe('backups', () => {
     writeFileSync(join(dir, 'backups', backup.id, 'orquel.db'), 'not a database');
     expect(() => core.handle({ cmd: 'backup.restore', id: backup.id })).toThrow('damaged');
     expect(count(dir, 'messages')).toBe(1);
+    core.close();
+  });
+
+  it('ignores backups reached through a junction, so pruning never deletes outside backups/', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    const day = (n: number) => new Date(2026, 11, n, 9);
+    core.start(day(1));
+    // A real backup copied outside the data folder, plus a file that must survive.
+    const outside = join(tmp(), 'elsewhere');
+    const first = listBackups(dir)[0];
+    if (!first) throw new Error('no backup');
+    cpSync(join(dir, 'backups', first.id), outside, { recursive: true });
+    writeFileSync(join(outside, 'canary.txt'), 'keep me');
+    const oldId = '20250101-090000-daily';
+    writeFileSync(
+      join(outside, 'manifest.json'),
+      JSON.stringify({ format: 1, id: oldId, reason: 'daily', createdAt: 0, schemaVersion: 1 }),
+    );
+    mkdirSync(join(dir, 'backups'), { recursive: true });
+    symlinkSync(outside, join(dir, 'backups', oldId), 'junction');
+
+    expect(listBackups(dir).map((b) => b.id)).not.toContain(oldId);
+    for (let n = 2; n <= 10; n++) core.dailyBackup(day(n));
+    expect(readFileSync(join(outside, 'canary.txt'), 'utf8')).toBe('keep me');
+    expect(() => core.handle({ cmd: 'backup.restore', id: oldId })).toThrow('not-found');
     core.close();
   });
 

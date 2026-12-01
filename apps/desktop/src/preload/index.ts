@@ -8,10 +8,14 @@ const api: OrquelApi = {
     toggleMaximize: () => ipcRenderer.send(CH.toggleMaximize),
     close: () => ipcRenderer.send(CH.close),
     onMaximizedChange: (cb) => {
+      if (typeof cb !== 'function') throw new TypeError('callback required');
       const listener = (_e: IpcRendererEvent, value: unknown) => cb(value === true);
       ipcRenderer.on(CH.maximized, listener);
       ipcRenderer.send(CH.maximized);
-      return () => ipcRenderer.off(CH.maximized, listener);
+      // Return nothing from off(): it would hand the page a clone of the internal emitter.
+      return () => {
+        ipcRenderer.off(CH.maximized, listener);
+      };
     },
   },
   settings: {

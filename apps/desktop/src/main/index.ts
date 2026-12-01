@@ -196,6 +196,15 @@ app.on('web-contents-created', (_event, contents) => {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 });
 
+// One instance per data folder: two cores on one database would race and fake a crash recovery.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.focus();
+});
+
 // No default File/Edit/View menu; Chromium still handles copy, paste and undo in text fields.
 Menu.setApplicationMenu(null);
 

@@ -4,6 +4,7 @@ import {
   copyFileSync,
   existsSync,
   fsyncSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -100,8 +101,10 @@ function readBackup(dataDir: string, id: string): BackupInfo | undefined {
   if (!BackupId.safeParse(id).success) return undefined;
   const dir = join(backupsDir(dataDir), id);
   try {
+    // Only real folders and files: a junction or symlink could point pruning or restore outside backups/.
+    if (!lstatSync(dir).isDirectory()) return undefined;
+    if (![MANIFEST, DB_FILE].every((f) => lstatSync(join(dir, f)).isFile())) return undefined;
     const raw = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) as Record<string, unknown>;
-    if (!existsSync(join(dir, DB_FILE))) return undefined;
     const parsed = BackupInfo.safeParse({
       id: raw['id'],
       reason: raw['reason'],
