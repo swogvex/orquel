@@ -1,14 +1,15 @@
 import Database from 'better-sqlite3-multiple-ciphers';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { cpSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, linkSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Core, CoreError, MANUAL_BACKUP_INTERVAL_MS } from './core';
 import { logActivity, pruneActivity } from './log/activity';
-import { listBackups } from './storage/backup';
+import { listBackups, setAsideDamaged } from './storage/backup';
+import { hasEncryptedData } from './storage/files';
 import { isIntact, migrate, openDb, schemaVersion } from './storage/db';
 import { MIGRATIONS, type Migration } from './storage/migrations';
 import { searchMessages, toFtsQuery } from './storage/search';
@@ -397,6 +398,80 @@ describe('encryption at rest', () => {
     after.handle({ cmd: 'backup.restore', id: backup.id });
     expect(count(dir, 'messages')).toBe(1);
     after.close();
+  });
+});
+
+describe('tampered data folder', () => {
+  it('rolls back a restore whose backup opens but cannot run the app', () => {
+    const dir = tmp();
+    writeFileSync(join(dir, 'settings.json'), '{"theme":"night"}');
+    const core = new Core(dir, KEY);
+    core.start();
+    addMessage(dir, 'mine');
+    const id = '20261103-000000-manual';
+    const planted = join(dir, 'backups', id);
+    mkdirSync(planted);
+    const db = new Database(join(planted, 'orquel.db'));
+    db.pragma(`hexkey = '${KEY}'`);
+    db.exec(
+      'CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT, applied_at INTEGER)',
+    );
+    db.exec("INSERT INTO schema_migrations VALUES (1, 'init', 0); CREATE TABLE victim (x)");
+    db.close();
+    writeFileSync(join(planted, 'settings.json'), '{"theme":"day"}');
+    writeFileSync(
+      join(planted, 'manifest.json'),
+      JSON.stringify({ format: 1, id, reason: 'manual', createdAt: 5, schemaVersion: 1 }),
+    );
+    expect(() => core.handle({ cmd: 'backup.restore', id })).toThrow('damaged');
+    expect(core.handle({ cmd: 'app.recoveryStatus' }).state).toBe('ok');
+    expect(count(dir, 'messages')).toBe(1);
+    expect(readFileSync(join(dir, 'settings.json'), 'utf8')).toBe('{"theme":"night"}');
+    core.close();
+  });
+
+  it('ignores a backups junction and opens even when backups is a file', () => {
+    const dir = tmp();
+    const outside = tmp();
+    mkdirSync(join(outside, '20261101-000000-manual'));
+    symlinkSync(outside, join(dir, 'backups'), 'junction');
+    const core = new Core(dir, KEY);
+    expect(core.start().state).toBe('ok');
+    expect(core.handle({ cmd: 'backup.list' })).toEqual([]);
+    expect(() => core.handle({ cmd: 'backup.create' })).toThrow();
+    expect(readdirSync(outside)).toEqual(['20261101-000000-manual']);
+    core.close();
+
+    const other = tmp();
+    writeFileSync(join(other, 'backups'), 'not a folder');
+    const c2 = new Core(other, KEY);
+    expect(c2.start().state).toBe('ok');
+    expect(hasEncryptedData(other)).toBe(true);
+    c2.close();
+  });
+
+  it('never re-encrypts a hardlinked file and keeps the WAL of a damaged database', () => {
+    const dir = tmp();
+    const outside = join(tmp(), 'theirs.db');
+    const plain = new Database(outside);
+    plain.exec('CREATE TABLE t (x)');
+    plain.close();
+    const core = new Core(dir, KEY);
+    core.start();
+    const id = '20261102-000000-manual';
+    mkdirSync(join(dir, 'backups', id));
+    linkSync(outside, join(dir, 'backups', id, 'orquel.db'));
+    writeFileSync(
+      join(dir, 'backups', id, 'manifest.json'),
+      JSON.stringify({ format: 1, id, reason: 'manual', createdAt: 5, schemaVersion: 1 }),
+    );
+    core.close();
+    new Core(dir, KEY).close();
+    expect(readFileSync(outside).subarray(0, 15).toString()).toBe('SQLite format 3');
+
+    writeFileSync(join(dir, 'orquel.db-wal'), 'last writes');
+    setAsideDamaged(dir);
+    expect(readdirSync(dir).some((f) => f.startsWith('orquel.db-wal.damaged-'))).toBe(true);
   });
 });
 

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { linkSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -62,6 +62,29 @@ describe('secret store', () => {
 
 const now = { hasEncryptedData: false, durable: () => Promise.resolve() };
 
+describe('damaged secrets file', () => {
+  it('is never overwritten when it exists but cannot be read', async () => {
+    for (const bad of ['{"format":2,"entries":{"core:database-key":"x"}}', '{"format":1,"entr']) {
+      const path = file();
+      writeFileSync(path, bad);
+      const store = createSecretStore(path, fakeCipher());
+      await expect(store.set('openai:main', 'sk-x')).rejects.toThrow('unreadable');
+      await expect(store.delete('openai:main')).rejects.toThrow('unreadable');
+      expect(await store.get('core:database-key')).toBeUndefined();
+      expect(readFileSync(path, 'utf8')).toBe(bad);
+    }
+  });
+
+  it('does not write through a hardlink planted at the temp file', async () => {
+    const path = file();
+    const outside = join(mkdtempSync(join(tmpdir(), 'orquel-outside-')), 'notes.txt');
+    writeFileSync(outside, 'keep me');
+    linkSync(outside, `${path}.tmp`);
+    await createSecretStore(path, fakeCipher()).set('a', 'b');
+    expect(readFileSync(outside, 'utf8')).toBe('keep me');
+  });
+});
+
 describe('database key', () => {
   it('creates a random 256-bit key once and keeps returning it', async () => {
     const path = file();
@@ -95,6 +118,8 @@ describe('database key', () => {
     const locked = { hasEncryptedData: true, durable: now.durable };
     expect(await databaseKey(createSecretStore(path, otherUser), locked)).toBeNull();
     expect(readFileSync(path, 'utf8')).toBe(before);
+    // Even with the entry gone (or secrets.json unreadable), encrypted data means: never write a new key.
+    expect(await databaseKey(createSecretStore(file(), fakeCipher()), locked)).toBeNull();
     // A key lost before any data used it (crash in the first seconds) is simply replaced.
     expect(await databaseKey(createSecretStore(path, otherUser), now)).toMatch(/^[0-9a-f]{64}$/);
   });
