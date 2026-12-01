@@ -15,5 +15,6 @@
 - The waitlist stores your email, language and timestamps, only after you confirm it (double opt-in).
 - Used only to tell you about the beta and the launch. Unsubscribing deletes your email.
 - No tracking cookies, no third-party analytics.
-- Controller: [OWNER NAME], [ADDRESS], [CONTACT EMAIL]. Your GDPR rights: access, rectification, erasure,
+- Controller: Moraca Mbebita Mope, Calle Guadalajarra 10, Bajo B, 28982 Madrid, Spain,
+  git.swogvex@gmail.com. Your GDPR rights: access, rectification, erasure,
   objection, portability — write to the contact address. You may complain to the AEPD (aepd.es).

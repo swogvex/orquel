@@ -11,4 +11,4 @@ Orquel aims for **WCAG 2.2 AA**, applied to a desktop app and to the website.
 - Optional setting to show long messages in the system font for easier reading.
 
 Known limitations are listed in each release's notes. Found a barrier? Open an issue with the
-`accessibility` label or write to [CONTACT EMAIL]. We treat accessibility bugs as bugs, not features.
+`accessibility` label or write to git.swogvex@gmail.com. We treat accessibility bugs as bugs, not features.

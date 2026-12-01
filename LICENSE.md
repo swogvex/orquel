@@ -110,4 +110,4 @@ of your licenses.
 ---
 
 Commercial use, redistribution and binaries: official builds are sold under the Orquel End User Licence
-Agreement ([EULA.md](EULA.md)). For other permissions, contact [CONTACT EMAIL].
+Agreement ([EULA.md](EULA.md)). For other permissions, contact git.swogvex@gmail.com.

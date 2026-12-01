@@ -3,7 +3,7 @@
 <p align="center"><b>Claude, GPT, Gemini, DeepSeek y tus modelos locales trabajando a la vez en tu PC.</b><br>
 Tú repartes el trabajo. Ellos lo hacen en paralelo. Nada toca tus archivos sin tu sí.</p>
 
-<p align="center"><a href="README.md">english</a> · <a href="https://orquel.[DOMAIN]/es">web</a> · <a href="CHANGELOG.md">novedades</a> · <a href="SECURITY.md">seguridad</a></p>
+<p align="center"><a href="README.md">english</a> · <a href="https://orquel.dev/es">web</a> · <a href="CHANGELOG.md">novedades</a> · <a href="SECURITY.md">seguridad</a></p>
 
 ---
 

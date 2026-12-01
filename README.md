@@ -17,8 +17,8 @@
 </p>
 
 <p align="center">
-  <a href="https://orquel.[DOMAIN]">website</a> ·
-  <a href="https://orquel.[DOMAIN]/docs/install">install guide</a> ·
+  <a href="https://orquel.dev">website</a> ·
+  <a href="https://orquel.dev/docs/install">install guide</a> ·
   <a href="CHANGELOG.md">changelog</a> ·
   <a href="SECURITY.md">security</a> ·
   <a href="README.es.md">español</a>

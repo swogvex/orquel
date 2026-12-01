@@ -9,7 +9,7 @@
 
 ## Reporting a vulnerability
 Please **do not open a public issue**. Use GitHub's *Report a vulnerability* (private advisory) on this
-repository, or email **[SECURITY EMAIL]**. Include steps to reproduce, affected version and impact.
+repository, or email **git.swogvex+security@gmail.com**. Include steps to reproduce, affected version and impact.
 
 - We acknowledge within **3 working days** and give a first assessment within **10 working days**.
 - We fix, release a signed update and publish an advisory, crediting you if you wish.

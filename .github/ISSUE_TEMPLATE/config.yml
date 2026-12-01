@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/swogvex/orquel/security/advisories/new
     about: Please report security issues privately.
   - name: Documentation
-    url: https://orquel.[DOMAIN]/docs
+    url: https://orquel.dev/docs
     about: Install guide and how-tos.
