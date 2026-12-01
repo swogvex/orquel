@@ -14,7 +14,16 @@ const devCsp = (): Plugin => ({
 
 export default defineConfig({
   // Workspace packages ship TypeScript sources, so main bundles them instead of requiring them.
-  main: { build: { minify: true, externalizeDeps: { exclude: ['@orquel/i18n'] } } },
+  // core-host is the entry of the core utility process (database, backups); it ships next to main.
+  main: {
+    build: {
+      minify: true,
+      externalizeDeps: { exclude: ['@orquel/i18n', '@orquel/core', '@orquel/ipc-contract', 'zod'] },
+      rollupOptions: {
+        input: { index: 'src/main/index.ts', 'core-host': 'src/core-host/index.ts' },
+      },
+    },
+  },
   preload: { build: { minify: true } },
   renderer: {
     plugins: [react(), devCsp()],

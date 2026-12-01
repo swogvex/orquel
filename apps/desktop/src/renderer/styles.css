@@ -259,10 +259,16 @@ h1 {
 
 .main {
   grid-area: main;
+  display: flex;
+  flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
   overflow: auto;
   user-select: text;
+}
+/* The page fills what is left under an optional notice, so a notice never adds a scrollbar. */
+.main > :not(.notice) {
+  flex: 1 0 auto;
 }
 
 .empty {
@@ -270,7 +276,6 @@ h1 {
   place-content: center;
   justify-items: center;
   gap: var(--space-2);
-  block-size: 100%;
   padding: var(--space-9);
   text-align: center;
 }
@@ -309,7 +314,6 @@ h1 {
 .settings {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
-  min-block-size: 100%;
 }
 
 .context-list {
@@ -450,6 +454,297 @@ h1 {
   font-size: var(--text-11);
 }
 
+/* ── shared bits ───────────────────────────────────────── */
+
+.mute {
+  color: var(--mute);
+}
+.danger {
+  color: var(--danger);
+}
+.attention {
+  color: var(--attention);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+/* Long Windows paths break after a backslash (<wbr>), and anywhere only as a last resort. */
+.path {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+/* Every button lights up on hover, like the rail and lists: text goes from soft to full ink. The hover
+   tint is translucent so it also shows on panel backgrounds (the recovery notice, dialogs). */
+.button {
+  min-block-size: 32px;
+  padding-inline: var(--space-4);
+  border: 1px solid var(--line-strong);
+  color: color-mix(in srgb, var(--ink) 72%, var(--mute));
+  white-space: nowrap;
+}
+.button:hover:not(:disabled) {
+  border-color: var(--mute);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+.button-primary {
+  border-color: color-mix(in srgb, var(--ink) 86%, var(--bg));
+  background: color-mix(in srgb, var(--ink) 86%, var(--bg));
+  color: var(--bg);
+  font-weight: 700;
+}
+.button-primary:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.button-small {
+  padding-inline: var(--space-3);
+}
+
+.section-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-13);
+  font-weight: 700;
+}
+
+.checks {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Label/value rows; values align to the end so numbers line up. */
+.facts {
+  margin: 0;
+}
+.facts + .setting-hint {
+  display: block;
+  margin-block-start: var(--space-2);
+}
+.fact {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-4);
+  padding-block: var(--row-pad);
+  border-block-end: 1px solid var(--line);
+}
+.fact dt {
+  color: var(--mute);
+}
+.fact dd {
+  margin: 0;
+  text-align: end;
+}
+.fact-total {
+  font-weight: 700;
+}
+.fact-total dt {
+  color: var(--ink);
+}
+
+/* ── settings › storage and backups ────────────────────── */
+
+.settings-column-wide {
+  max-inline-size: 1200px;
+}
+
+/* Title block and actions share one centre line; actions wrap under the title when narrow. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+.page-head-text {
+  flex: 1 1 32ch;
+  min-inline-size: 0;
+}
+.page-head .page-subtitle {
+  margin-block-end: 0;
+}
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Section title with a live message at its end (keeps its line, so nothing jumps). */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  margin-block-end: var(--space-2);
+}
+.section-head .section-title {
+  margin: 0;
+}
+.status-line {
+  color: var(--live);
+  font-size: var(--text-11);
+}
+.storage-grid {
+  margin-block-start: var(--space-9);
+}
+
+.storage-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-9);
+}
+.storage-side {
+  display: grid;
+  align-content: start;
+  gap: var(--space-9);
+}
+@container (inline-size >= 760px) {
+  .storage-grid {
+    grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  }
+}
+
+.list-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  border-block: 1px solid var(--line);
+  color: var(--mute);
+}
+
+.backup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--line);
+}
+.backup-row {
+  display: grid;
+  grid-template-columns: minmax(14ch, max-content) minmax(0, 1fr) 9ch auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-1);
+  border-block-end: 1px solid var(--line);
+}
+.backup-reason {
+  color: var(--mute);
+}
+.backup-size {
+  color: var(--mute);
+}
+@container (inline-size < 440px) {
+  .backup-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .backup-reason,
+  .backup-size {
+    grid-column: 1;
+  }
+  .backup-row .button {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+  }
+  .backup-size {
+    text-align: start;
+  }
+}
+
+.note {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-start: var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  font-size: var(--text-11);
+}
+
+/* ── recovery ──────────────────────────────────────────── */
+
+.notice {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-4) var(--space-9);
+  border-block-end: 1px solid var(--line);
+  border-inline-start: 2px solid var(--attention);
+  background: var(--panel);
+}
+.notice-text {
+  display: grid;
+  gap: var(--space-2);
+}
+.notice-title {
+  margin: 0;
+  font-size: var(--text-13);
+  font-weight: 700;
+}
+
+.recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+
+/* ── dialog ────────────────────────────────────────────── */
+
+.dialog {
+  inline-size: min(520px, calc(100vw - 2 * var(--space-6)));
+  max-block-size: calc(100vh - 2 * var(--space-6));
+  padding: var(--space-6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+}
+.dialog:modal {
+  overscroll-behavior: contain;
+}
+.dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+.dialog-title {
+  font-size: var(--text-16);
+  font-weight: 700;
+  text-wrap: balance;
+}
+.dialog-body {
+  display: grid;
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+}
+.dialog-status {
+  min-block-size: calc(1lh + var(--space-4));
+  padding-block: var(--space-2);
+  color: var(--mute);
+}
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
 /* ── Windows high contrast (forced colors) ────────────────
    Backgrounds are dropped in this mode, which would hide the current section and the chosen
    option. State is essential information, so these few marks keep system colours explicitly. */
@@ -463,5 +758,12 @@ h1 {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
+  }
+  .button,
+  .dialog {
+    border-color: ButtonText;
+  }
+  .notice {
+    border-inline-start-color: Highlight;
   }
 }

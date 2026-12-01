@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
 import { SECTIONS, type Section, type Settings, type SettingsPatch } from '../shared/settings';
 import { applySettings, onSystemThemeChange } from './apply-settings';
-import { SettingsView } from './SettingsView';
+import type { RecoveryStatus } from '@orquel/ipc-contract';
+import { RecoveryNotice, RecoveryScreen } from './Recovery';
+import { SettingsView, type SettingsPage } from './SettingsView';
 import { TitleBar } from './TitleBar';
 
 const GLYPH: Record<Section, string> = {
@@ -22,6 +24,16 @@ const BOTTOM: Section[] = ['approvals', 'settings'];
 export function App({ initial }: { initial: Settings }) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState(initial);
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>('appearance');
+  const [recovery, setRecovery] = useState<RecoveryStatus['state']>('ok');
+
+  useEffect(() => {
+    // If the core cannot answer, the storage page shows its own error state.
+    window.orquel.app.recoveryStatus().then(
+      (s) => setRecovery(s.state),
+      () => undefined,
+    );
+  }, []);
 
   useEffect(() => {
     applySettings(settings);
@@ -37,18 +49,35 @@ export function App({ initial }: { initial: Settings }) {
   };
 
   const section = settings.section;
+  const damaged = recovery === 'corrupt';
+  // The damaged-data screen replaces every section except storage, where backups can be restored.
+  const showRecoveryScreen = damaged && !(section === 'settings' && settingsPage === 'storage');
   return (
     <div className="shell">
       <TitleBar
         trail={[
           t(`section.${section}`),
-          ...(section === 'settings' ? [t('settings.appearance.title')] : []),
+          ...(section === 'settings' ? [t(`settings.${settingsPage}.title`)] : []),
         ]}
       />
       <Rail current={section} onSelect={(s) => update({ section: s })} />
       <main className="main" aria-label={t(`section.${section}`)}>
-        {section === 'settings' ? (
-          <SettingsView settings={settings} update={update} />
+        {recovery === 'recovered' && <RecoveryNotice onDismiss={() => setRecovery('ok')} />}
+        {showRecoveryScreen ? (
+          <RecoveryScreen
+            onSeeAll={() => {
+              setSettingsPage('storage');
+              update({ section: 'settings' });
+            }}
+          />
+        ) : section === 'settings' ? (
+          <SettingsView
+            settings={settings}
+            update={update}
+            page={settingsPage}
+            onPage={setSettingsPage}
+            damaged={damaged}
+          />
         ) : (
           <EmptySection section={section} />
         )}

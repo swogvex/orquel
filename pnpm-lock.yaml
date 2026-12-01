@@ -199,9 +199,15 @@ importers:
       '@fontsource/jetbrains-mono':
         specifier: ^5.3.0
         version: 5.3.0
+      '@orquel/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@orquel/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@orquel/ipc-contract':
+        specifier: workspace:*
+        version: link:../../packages/ipc-contract
       '@orquel/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
@@ -243,7 +249,19 @@ importers:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@26.6.6)
 
+  packages/core:
+    dependencies:
+      '@orquel/ipc-contract':
+        specifier: workspace:*
+        version: link:../ipc-contract
+
   packages/i18n: {}
+
+  packages/ipc-contract:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/tokens: {}
 

@@ -1,0 +1,69 @@
+import { CoreReply, CoreResult, type CoreRequest } from '@orquel/ipc-contract';
+import { MessageChannelMain, utilityProcess } from 'electron';
+import { join } from 'node:path';
+
+const TIMEOUT_MS = 30_000;
+
+/** Starts the core utility process for `dataDir` and returns a typed, validated request function. */
+export function startCore(dataDir: string) {
+  const child = utilityProcess.fork(join(__dirname, 'core-host.js'), [], {
+    serviceName: 'orquel-core',
+    // The core needs no secrets or user environment; Windows still needs its system folders.
+    env: {
+      SystemRoot: process.env['SystemRoot'] ?? '',
+      TEMP: process.env['TEMP'] ?? '',
+      TMP: process.env['TMP'] ?? '',
+    },
+  });
+  const { port1, port2 } = new MessageChannelMain();
+  child.postMessage({ dataDir }, [port2]);
+
+  let nextId = 1;
+  let alive = true;
+  const pending = new Map<
+    number,
+    { resolve(v: unknown): void; reject(e: Error): void; timer: NodeJS.Timeout }
+  >();
+  const settle = (id: number, fn: (p: NonNullable<ReturnType<typeof pending.get>>) => void) => {
+    const p = pending.get(id);
+    if (!p) return;
+    pending.delete(id);
+    clearTimeout(p.timer);
+    fn(p);
+  };
+
+  port1.on('message', ({ data }) => {
+    const reply = CoreReply.safeParse(data);
+    if (!reply.success) return;
+    const r = reply.data;
+    settle(r.id, (p) => (r.ok ? p.resolve(r.result) : p.reject(new Error(r.error))));
+  });
+  port1.start();
+  // shortcut: no automatic restart if the core dies; requests fail with 'core-exited' until relaunch.
+  child.once('exit', () => {
+    alive = false;
+    for (const id of [...pending.keys()]) settle(id, (p) => p.reject(new Error('core-exited')));
+  });
+
+  function request<C extends CoreRequest['cmd']>(
+    req: CoreRequest & { cmd: C },
+  ): Promise<CoreResult<C>> {
+    if (!alive) return Promise.reject(new Error('core-exited'));
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => settle(id, (p) => p.reject(new Error('timeout'))), TIMEOUT_MS);
+      pending.set(id, {
+        resolve: (v) => {
+          const parsed = CoreResult[req.cmd].safeParse(v);
+          if (parsed.success) resolve(parsed.data as CoreResult<C>);
+          else reject(new Error('bad-reply'));
+        },
+        reject,
+        timer,
+      });
+      port1.postMessage({ id, request: req });
+    });
+  }
+
+  return { request, isAlive: () => alive };
+}

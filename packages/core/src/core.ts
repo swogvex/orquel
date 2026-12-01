@@ -1,0 +1,152 @@
+import type { CoreRequest, CoreResult, RecoveryStatus } from '@orquel/ipc-contract';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { logActivity, pruneActivity } from './log/activity';
+import {
+  createBackup,
+  DB_FILE,
+  listBackups,
+  pruneBackups,
+  restoreBackup,
+  setAsideDamaged,
+  storageBytes,
+  writeFileAtomic,
+} from './storage/backup';
+import { isIntact, migrate, openDb, pendingMigrations, schemaVersion, type Db } from './storage/db';
+import { MIGRATIONS, type Migration } from './storage/migrations';
+
+const DAY = 24 * 60 * 60 * 1000;
+/** Present while the core runs; still there at the next start means the last session crashed. */
+const RUNNING_MARKER = 'core.running';
+
+/** Error with a stable code that may cross the process boundary (no paths, no details). */
+export class CoreError extends Error {
+  constructor(readonly code: 'not-ready' | 'not-found' | 'damaged' | 'newer-version' | 'failed') {
+    super(code);
+  }
+}
+
+/** Owns the database for one data directory: startup checks, migrations, backups and restore. */
+export class Core {
+  private db: Db | undefined;
+  private status: RecoveryStatus = { state: 'ok' };
+
+  constructor(
+    private readonly dataDir: string,
+    private readonly migrations: readonly Migration[] = MIGRATIONS,
+  ) {}
+
+  start(now = new Date()): RecoveryStatus {
+    mkdirSync(this.dataDir, { recursive: true });
+    const file = join(this.dataDir, DB_FILE);
+    const existed = existsSync(file);
+    const crashed = existsSync(this.marker);
+    writeFileAtomic(this.marker, String(process.pid));
+
+    let db: Db | undefined;
+    try {
+      db = openDb(file);
+      if (existed && crashed && !isIntact(db)) throw new CoreError('damaged');
+      const pending = pendingMigrations(db, this.migrations);
+      if (pending.length && schemaVersion(db) > 0) createBackup(db, this.dataDir, 'migration', now);
+      migrate(db, this.migrations);
+    } catch (error) {
+      db?.close();
+      if (error instanceof Error && error.message === 'database is newer than this app')
+        throw new CoreError('newer-version');
+      this.status = { state: 'corrupt', latestBackup: listBackups(this.dataDir)[0]?.id ?? null };
+      return this.status;
+    }
+
+    this.db = db;
+    this.status = existed && crashed ? { state: 'recovered' } : { state: 'ok' };
+    if (this.status.state === 'recovered')
+      logActivity(db, {
+        kind: 'app.recovered',
+        actor: 'app',
+        summary: 'Recovered after an unexpected exit',
+      });
+    pruneActivity(db, undefined, now.getTime());
+    this.dailyBackup(now);
+    return this.status;
+  }
+
+  /** One automatic backup per 24 h; old automatic ones are pruned. Safe to call often. */
+  dailyBackup(now = new Date()): void {
+    if (!this.db) return;
+    const last = listBackups(this.dataDir).find((b) => b.reason === 'daily');
+    if (!last || now.getTime() - last.createdAt >= DAY)
+      createBackup(this.db, this.dataDir, 'daily', now);
+    pruneBackups(this.dataDir);
+  }
+
+  handle<C extends CoreRequest['cmd']>(request: CoreRequest & { cmd: C }): CoreResult<C>;
+  handle(request: CoreRequest): unknown {
+    switch (request.cmd) {
+      case 'app.recoveryStatus':
+        return this.status;
+      case 'backup.list':
+        return listBackups(this.dataDir);
+      case 'backup.create': {
+        const db = this.requireDb();
+        const info = createBackup(db, this.dataDir, 'manual');
+        logActivity(db, { kind: 'backup.created', actor: 'user', summary: `Backup ${info.id}` });
+        return info;
+      }
+      case 'backup.restore':
+        this.restore(request.id);
+        return null;
+      case 'storage.summary':
+        return { dataDir: this.dataDir, ...storageBytes(this.dataDir) };
+      case 'app.startFresh':
+        // Only offered for a damaged database: the old file is kept aside, never deleted.
+        if (this.status.state !== 'corrupt') throw new CoreError('not-ready');
+        this.close();
+        setAsideDamaged(this.dataDir);
+        this.start();
+        if (this.db)
+          logActivity(this.db, {
+            kind: 'app.startedFresh',
+            actor: 'user',
+            summary: 'New database after damage',
+          });
+        return null;
+      case 'shutdown':
+        this.close();
+        return null;
+    }
+  }
+
+  /** Closes the database and clears the crash marker (a clean exit). */
+  close(): void {
+    this.db?.close();
+    this.db = undefined;
+    rmSync(this.marker, { force: true });
+  }
+
+  private restore(id: string): void {
+    if (!listBackups(this.dataDir).some((b) => b.id === id)) throw new CoreError('not-found');
+    const liveIsCorrupt = this.status.state === 'corrupt';
+    // Undo point: the current data becomes a backup of its own before it is replaced.
+    if (this.db) createBackup(this.db, this.dataDir, 'restore');
+    this.close();
+    try {
+      restoreBackup(this.dataDir, id, { liveIsCorrupt });
+    } catch {
+      this.start();
+      throw new CoreError('damaged');
+    }
+    this.start();
+    if (this.db)
+      logActivity(this.db, { kind: 'backup.restored', actor: 'user', summary: `Restored ${id}` });
+  }
+
+  private requireDb(): Db {
+    if (!this.db) throw new CoreError('not-ready');
+    return this.db;
+  }
+
+  private get marker() {
+    return join(this.dataDir, RUNNING_MARKER);
+  }
+}

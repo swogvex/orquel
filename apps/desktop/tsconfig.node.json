@@ -4,6 +4,8 @@
   "include": [
     "electron.vite.config.ts",
     "src/main/**/*.ts",
+    "src/core-host/**/*.ts",
+    "../../packages/core/src/sql.d.ts",
     "src/preload/**/*.ts",
     "src/shared/**/*.ts",
     "e2e/**/*.ts"

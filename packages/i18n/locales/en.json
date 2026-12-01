@@ -1,7 +1,11 @@
 {
   "common": {
     "yes": "yes",
-    "no": "no"
+    "no": "no",
+    "cancel": "cancel",
+    "retry": "try again",
+    "today": "today",
+    "yesterday": "yesterday"
   },
   "language": {
     "en": "english",
@@ -76,6 +80,69 @@
         "day": "preview · day",
         "sample": "running pnpm test ..... 14/19"
       }
+    },
+    "storage": {
+      "title": "storage and backups",
+      "subtitle": "{size} · everything lives in",
+      "subtitleLoading": "reading where your data lives…",
+      "openFolder": "open folder",
+      "create": "back up now",
+      "creating": "backing up…",
+      "created": "backup created",
+      "createDisabled": "not available while the data is damaged",
+      "listTitle": "backups",
+      "loading": "loading backups…",
+      "error": "could not read the backups.",
+      "empty": "no backups yet. the first automatic one is made when orquel opens.",
+      "restore": "restore",
+      "restoreLabel": "restore the backup from {when}",
+      "reason": {
+        "daily": "automatic",
+        "manual": "manual",
+        "migration": "before an update",
+        "restore": "before a restore"
+      },
+      "secretsNote": "api keys never go into a backup",
+      "secretsNoteBody": "if you restore on another pc you will paste them again. on purpose.",
+      "autoTitle": "automatic",
+      "frequency": "frequency",
+      "frequencyValue": "once a day",
+      "keep": "kept",
+      "keepValue": "7 of each kind",
+      "folder": "folder",
+      "diskTitle": "disk use",
+      "database": "database",
+      "backups": "backups",
+      "total": "total",
+      "openError": "could not open the folder.",
+      "keepHint": "manual backups stay until you delete them"
+    }
+  },
+  "recovery": {
+    "noticeTitle": "the last session did not close properly",
+    "noticeChecked": "data checked, nothing is damaged",
+    "noticeBackup": "automatic backup from {when} available",
+    "dismiss": "continue",
+    "corruptTitle": "the database is damaged",
+    "corruptBody": "orquel cannot open your data. the damaged file is kept aside, nothing is deleted.",
+    "restoreLatest": "restore backup from {when}",
+    "seeAll": "see all backups",
+    "noBackup": "there is no backup to restore.",
+    "startFresh": "start from scratch",
+    "dialog": {
+      "restoreTitle": "restore this backup?",
+      "when": "date",
+      "reason": "kind",
+      "size": "size",
+      "includes": "includes the database and the settings. never api keys.",
+      "safety": "your current data is backed up first, so you can go back.",
+      "restart": "orquel restarts when it finishes.",
+      "confirmRestore": "restore and restart",
+      "freshTitle": "start from scratch?",
+      "freshBody": "orquel creates a new empty database. the damaged file stays in the data folder in case you need it.",
+      "confirmFresh": "start from scratch and restart",
+      "working": "working…",
+      "failed": "it did not work. your data has not changed."
     }
   }
 }

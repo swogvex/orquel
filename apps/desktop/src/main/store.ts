@@ -1,4 +1,4 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { open, readFile, rename } from 'node:fs/promises';
 
 /** Parsed JSON from `file`, or undefined when it is missing or unreadable. */
 export async function readJson(file: string): Promise<unknown> {
@@ -15,7 +15,14 @@ const queues = new Map<string, Promise<void>>();
 export function writeJson(file: string, data: unknown): Promise<void> {
   const write = async () => {
     const tmp = `${file}.tmp`;
-    await writeFile(tmp, JSON.stringify(data, null, 2), 'utf8');
+    // fsync before rename, so after a power cut the file is the old or the new version, never empty.
+    const handle = await open(tmp, 'w');
+    try {
+      await handle.writeFile(JSON.stringify(data, null, 2), 'utf8');
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     await rename(tmp, file);
   };
   const next = (queues.get(file) ?? Promise.resolve()).then(write, write);

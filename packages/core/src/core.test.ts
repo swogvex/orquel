@@ -1,0 +1,305 @@
+import { spawn } from 'node:child_process';
+import { cpSync, mkdirSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { Core, CoreError } from './core';
+import { logActivity, pruneActivity } from './log/activity';
+import { listBackups } from './storage/backup';
+import { isIntact, migrate, openDb, schemaVersion } from './storage/db';
+import { MIGRATIONS, type Migration } from './storage/migrations';
+import { searchMessages, toFtsQuery } from './storage/search';
+
+const tmp = () => mkdtempSync(join(tmpdir(), 'orquel-core-'));
+const dbOf = (dir: string) => openDb(join(dir, 'orquel.db'));
+
+function addMessage(dir: string, content: string, id: string = crypto.randomUUID()) {
+  const db = dbOf(dir);
+  db.prepare("INSERT OR IGNORE INTO conversations VALUES ('c1', 't', 0, 0, 0, NULL, NULL)").run();
+  db.prepare("INSERT INTO messages VALUES (?, 'c1', 'user', ?, NULL, 0)").run(id, content);
+  db.close();
+}
+const count = (dir: string, table: string) => {
+  const db = dbOf(dir);
+  const n = (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+  db.close();
+  return n;
+};
+
+describe('migrations', () => {
+  it('creates the schema once and is idempotent', () => {
+    const db = openDb(':memory:');
+    expect(migrate(db)).toBe(MIGRATIONS.length);
+    expect(migrate(db)).toBe(0);
+    expect(schemaVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
+  });
+
+  it('upgrades a database from the previous version, keeps its data and backs it up first', () => {
+    const dir = tmp();
+    const old = new Core(dir); // today's schema = the "previous version" fixture
+    old.start();
+    addMessage(dir, 'kept across upgrades');
+    old.close();
+    const next: Migration[] = [
+      ...MIGRATIONS,
+      { version: 99, name: 'add_tag', sql: 'ALTER TABLE messages ADD COLUMN tag TEXT' },
+    ];
+    const core = new Core(dir, next);
+    expect(core.start()).toEqual({ state: 'ok' });
+    core.close();
+    expect(count(dir, 'messages')).toBe(1);
+    expect(listBackups(dir).some((b) => b.reason === 'migration' && b.schemaVersion === 1)).toBe(
+      true,
+    );
+    const db = dbOf(dir);
+    expect(schemaVersion(db)).toBe(99);
+    db.close();
+  });
+
+  it('rolls back a failing migration and refuses databases from a newer app', () => {
+    const dir = tmp();
+    new Core(dir).start();
+    const broken = [
+      ...MIGRATIONS,
+      { version: 2, name: 'bad', sql: 'CREATE TABLE t(x); SELECT nope FROM missing;' },
+    ];
+    expect(() => migrate(dbOf(dir), broken)).toThrow();
+    const db = dbOf(dir);
+    expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 't'").get()).toBeUndefined();
+    expect(schemaVersion(db)).toBe(1);
+    db.close();
+    expect(() => new Core(dir, []).start()).toThrow(CoreError);
+  });
+});
+
+describe('search', () => {
+  it('finds words regardless of accents and keeps the index in step', () => {
+    const dir = tmp();
+    new Core(dir).start();
+    addMessage(dir, 'La acción terminó bien', 'm1');
+    addMessage(dir, 'otra cosa', 'm2');
+    let db = dbOf(dir);
+    expect(searchMessages(db, 'accion').map((h) => h.id)).toEqual(['m1']);
+    expect(searchMessages(db, 'termi')[0]?.snippet).toContain('[terminó]');
+    db.prepare("UPDATE messages SET content = 'cambiado' WHERE id = 'm1'").run();
+    expect(searchMessages(db, 'accion')).toEqual([]);
+    db.prepare("DELETE FROM messages WHERE id = 'm2'").run();
+    expect(searchMessages(db, 'otra')).toEqual([]);
+    db.close();
+    db = dbOf(dir);
+    expect(isIntact(db)).toBe(true);
+    db.close();
+  });
+
+  it('treats query syntax typed by the user as plain words', () => {
+    expect(toFtsQuery('a" OR NEAR(b) *')).toBe('"a"* "OR"* "NEAR"* "b"*');
+    expect(toFtsQuery('  "*" ')).toBeUndefined();
+    const db = openDb(':memory:');
+    migrate(db);
+    expect(() => searchMessages(db, 'x") OR content:*')).not.toThrow();
+  });
+});
+
+describe('backups', () => {
+  it('restores data and settings, never copies secrets, and keeps an undo point', () => {
+    const dir = tmp();
+    writeFileSync(join(dir, 'settings.json'), '{"theme":"night"}');
+    writeFileSync(join(dir, 'secrets.json'), '{"entries":{"k":"cipher"}}');
+    const core = new Core(dir);
+    core.start();
+    addMessage(dir, 'before');
+    const backup = core.handle({ cmd: 'backup.create' });
+    expect(readdirSync(join(dir, 'backups', backup.id)).sort()).toEqual([
+      'manifest.json',
+      'orquel.db',
+      'settings.json',
+    ]);
+
+    addMessage(dir, 'after');
+    writeFileSync(join(dir, 'settings.json'), '{"theme":"day"}');
+    core.handle({ cmd: 'backup.restore', id: backup.id });
+    expect(count(dir, 'messages')).toBe(1);
+    expect(readFileSync(join(dir, 'settings.json'), 'utf8')).toBe('{"theme":"night"}');
+    expect(listBackups(dir).map((b) => b.reason)).toContain('restore');
+    expect(count(dir, 'activity_log')).toBeGreaterThan(0);
+    core.close();
+  });
+
+  it('refuses unknown or damaged backups and leaves the live data alone', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    core.start();
+    addMessage(dir, 'live');
+    expect(() => core.handle({ cmd: 'backup.restore', id: '20200101-000000-manual' })).toThrow(
+      'not-found',
+    );
+    const backup = core.handle({ cmd: 'backup.create' });
+    writeFileSync(join(dir, 'backups', backup.id, 'orquel.db'), 'not a database');
+    expect(() => core.handle({ cmd: 'backup.restore', id: backup.id })).toThrow('damaged');
+    expect(count(dir, 'messages')).toBe(1);
+    core.close();
+  });
+
+  it('ignores backups reached through a junction, so pruning never deletes outside backups/', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    const day = (n: number) => new Date(2026, 11, n, 9);
+    core.start(day(1));
+    // A real backup copied outside the data folder, plus a file that must survive.
+    const outside = join(tmp(), 'elsewhere');
+    const first = listBackups(dir)[0];
+    if (!first) throw new Error('no backup');
+    cpSync(join(dir, 'backups', first.id), outside, { recursive: true });
+    writeFileSync(join(outside, 'canary.txt'), 'keep me');
+    const oldId = '20250101-090000-daily';
+    writeFileSync(
+      join(outside, 'manifest.json'),
+      JSON.stringify({ format: 1, id: oldId, reason: 'daily', createdAt: 0, schemaVersion: 1 }),
+    );
+    mkdirSync(join(dir, 'backups'), { recursive: true });
+    symlinkSync(outside, join(dir, 'backups', oldId), 'junction');
+
+    expect(listBackups(dir).map((b) => b.id)).not.toContain(oldId);
+    for (let n = 2; n <= 10; n++) core.dailyBackup(day(n));
+    expect(readFileSync(join(outside, 'canary.txt'), 'utf8')).toBe('keep me');
+    expect(() => core.handle({ cmd: 'backup.restore', id: oldId })).toThrow('not-found');
+    core.close();
+  });
+
+  it('takes one daily backup per day and keeps the newest 7', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    const day = (n: number) => new Date(2026, 11, n, 9);
+    core.start(day(1));
+    core.dailyBackup(day(1));
+    expect(listBackups(dir)).toHaveLength(1);
+    for (let n = 2; n <= 10; n++) core.dailyBackup(day(n));
+    const daily = listBackups(dir).filter((b) => b.reason === 'daily');
+    expect(daily).toHaveLength(7);
+    expect(daily[0]?.createdAt).toBe(day(10).getTime());
+    core.close();
+  });
+});
+
+describe('crash recovery', () => {
+  it('reports a crash with an intact database as recovered', () => {
+    const dir = tmp();
+    new Core(dir).start(); // never closed: the crash marker stays
+    const core = new Core(dir);
+    expect(core.start()).toEqual({ state: 'recovered' });
+    core.close();
+    expect(new Core(dir).start()).toEqual({ state: 'ok' });
+  });
+
+  it('offers the latest backup when the database is damaged, and restoring it fixes the app', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    core.start();
+    addMessage(dir, 'saved');
+    const backup = core.handle({ cmd: 'backup.create' });
+    core.close();
+    writeFileSync(join(dir, 'orquel.db'), Buffer.alloc(8192, 7));
+    writeFileSync(join(dir, 'core.running'), '1');
+
+    const after = new Core(dir);
+    expect(after.start()).toEqual({ state: 'corrupt', latestBackup: backup.id });
+    expect(() => after.handle({ cmd: 'backup.create' })).toThrow('not-ready');
+    after.handle({ cmd: 'backup.restore', id: backup.id });
+    expect(after.handle({ cmd: 'app.recoveryStatus' }).state).not.toBe('corrupt');
+    expect(count(dir, 'messages')).toBe(1);
+    expect(readdirSync(dir).some((f) => f.startsWith('orquel.db.damaged-'))).toBe(true);
+    after.close();
+  });
+
+  it('survives the process being killed in the middle of writes', async () => {
+    const dir = tmp();
+    new Core(dir).start();
+    // Same pragmas as openDb; every transaction inserts 10 rows, so a torn write would break n % 10.
+    const child = spawn(
+      process.execPath,
+      [
+        '-e',
+        `const { DatabaseSync } = require('node:sqlite');
+         const db = new DatabaseSync(process.argv[1]);
+         db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL');
+         db.exec("INSERT OR IGNORE INTO conversations VALUES ('c1','t',0,0,0,NULL,NULL)");
+         const ins = db.prepare("INSERT INTO messages VALUES (?, 'c1', 'user', ?, NULL, 0)");
+         let i = 0; process.stdout.write('go\\n');
+         for (;;) { db.exec('BEGIN'); for (let k = 0; k < 10; k++, i++) ins.run('m' + i, 'text ' + i); db.exec('COMMIT'); }`,
+        join(dir, 'orquel.db'),
+      ],
+      { stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+    await new Promise<void>((resolve) => child.stdout.once('data', () => resolve()));
+    await new Promise((r) => setTimeout(r, 400));
+    child.kill('SIGKILL');
+    await new Promise((r) => child.once('exit', r));
+
+    const core = new Core(dir);
+    expect(core.start().state).toBe('recovered');
+    core.close();
+    const rows = count(dir, 'messages');
+    expect(rows).toBeGreaterThan(0);
+    expect(rows % 10).toBe(0);
+    const db = dbOf(dir);
+    expect(isIntact(db)).toBe(true);
+    expect(searchMessages(db, 'text')).not.toHaveLength(0);
+    db.close();
+  });
+});
+
+describe('start fresh and summary', () => {
+  it('starts a new database only when the old one is damaged, keeping the damaged file', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    core.start();
+    expect(() => core.handle({ cmd: 'app.startFresh' })).toThrow('not-ready');
+    core.close();
+    writeFileSync(join(dir, 'orquel.db'), Buffer.alloc(8192, 7));
+    const after = new Core(dir);
+    expect(after.start().state).toBe('corrupt');
+    after.handle({ cmd: 'app.startFresh' });
+    expect(after.handle({ cmd: 'app.recoveryStatus' })).toEqual({ state: 'ok' });
+    expect(readdirSync(dir).some((f) => f.startsWith('orquel.db.damaged-'))).toBe(true);
+    expect(count(dir, 'activity_log')).toBe(1);
+    after.close();
+  });
+
+  it('reports sizes of the database and the backups', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    core.start();
+    const s = core.handle({ cmd: 'storage.summary' });
+    expect(s.dataDir).toBe(dir);
+    expect(s.databaseBytes).toBeGreaterThan(0);
+    expect(s.backupsBytes).toBe(listBackups(dir).reduce((n, b) => n + b.bytes, 0));
+    core.close();
+  });
+});
+
+describe('activity log', () => {
+  it('keeps 90 days', () => {
+    const db = openDb(':memory:');
+    migrate(db);
+    const now = Date.UTC(2026, 11, 1);
+    logActivity(db, { kind: 'x', actor: 'app', summary: 'old' }, now - 91 * 86_400_000);
+    logActivity(
+      db,
+      { kind: 'x', actor: 'app', summary: 'new', data: { n: 1 } },
+      now - 89 * 86_400_000,
+    );
+    expect(pruneActivity(db, undefined, now)).toBe(1);
+    expect(db.prepare('SELECT summary, data FROM activity_log').all()).toEqual([
+      { summary: 'new', data: '{"n":1}' },
+    ]);
+  });
+});
+
+it('does not leave a crash marker after a clean close', () => {
+  const dir = tmp();
+  const core = new Core(dir);
+  core.start();
+  core.close();
+  expect(existsSync(join(dir, 'core.running'))).toBe(false);
+});
