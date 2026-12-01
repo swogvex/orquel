@@ -89,7 +89,7 @@
       "create": "crear copia ahora",
       "creating": "creando copia…",
       "created": "copia creada",
-      "createDisabled": "no disponible mientras los datos estén dañados",
+      "createDisabled": "no disponible mientras los datos no se puedan abrir",
       "listTitle": "copias",
       "loading": "cargando copias…",
       "error": "no se pudieron leer las copias.",
@@ -102,8 +102,8 @@
         "migration": "antes de actualizar",
         "restore": "antes de restaurar"
       },
-      "secretsNote": "las claves de api nunca entran en una copia",
-      "secretsNoteBody": "al restaurar en otro pc tendrás que pegarlas de nuevo. es a propósito.",
+      "secretsNote": "tus datos y copias van cifrados",
+      "secretsNoteBody": "solo se abren en este pc, con tu usuario de windows. las claves de api nunca van en una copia.",
       "autoTitle": "automáticas",
       "frequency": "frecuencia",
       "frequencyValue": "una vez al día",
@@ -115,9 +115,17 @@
       "backups": "copias",
       "total": "total",
       "openError": "no se pudo abrir la carpeta.",
-      "keepHint": "las copias manuales se quedan hasta que las borres",
+      "keepHint": "las copias manuales se quedan hasta que las borres aquí",
       "tooSoon": "espera unos segundos antes de otra copia.",
-      "createFailed": "no se pudo crear la copia."
+      "createFailed": "no se pudo crear la copia.",
+      "delete": "borrar",
+      "deleteLabel": "borrar la copia de {when}",
+      "deleted": "copia borrada",
+      "deleteDialog": {
+        "title": "¿borrar esta copia?",
+        "body": "su carpeta se elimina del disco. no se puede deshacer.",
+        "confirm": "borrar copia"
+      }
     }
   },
   "recovery": {
@@ -145,6 +153,8 @@
       "confirmFresh": "empezar de cero y reiniciar",
       "working": "trabajando…",
       "failed": "no ha funcionado. tus datos no han cambiado."
-    }
+    },
+    "lockedTitle": "tus datos están bloqueados",
+    "lockedBody": "orquel cifra tus datos con una clave que solo puede abrir el usuario de windows que los creó. entra en windows con ese usuario para verlos. no se ha cambiado ni borrado nada."
   }
 }

@@ -5,6 +5,8 @@ import { logActivity, pruneActivity } from './log/activity';
 import {
   createBackup,
   DB_FILE,
+  deleteBackup,
+  encryptPlainBackups,
   listBackups,
   pruneBackups,
   restoreBackup,
@@ -13,7 +15,15 @@ import {
   storageBytes,
   writeFileAtomic,
 } from './storage/backup';
-import { isIntact, migrate, openDb, pendingMigrations, schemaVersion, type Db } from './storage/db';
+import {
+  encryptIfPlain,
+  isIntact,
+  migrate,
+  openDb,
+  pendingMigrations,
+  schemaVersion,
+  type Db,
+} from './storage/db';
 import { MIGRATIONS, type Migration } from './storage/migrations';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -31,13 +41,17 @@ export class CoreError extends Error {
   }
 }
 
-/** Owns the database for one data directory: startup checks, migrations, backups and restore. */
+/**
+ * Owns the encrypted database for one data directory: startup checks, migrations, backups and
+ * restore. `key` is the 256-bit database key (hex); main keeps it in the OS-protected secrets file.
+ */
 export class Core {
   private db: Db | undefined;
   private status: RecoveryStatus = { state: 'ok' };
 
   constructor(
     private readonly dataDir: string,
+    private readonly key: string,
     private readonly migrations: readonly Migration[] = MIGRATIONS,
   ) {}
 
@@ -48,9 +62,12 @@ export class Core {
     const crashed = existsSync(this.marker);
     writeFileAtomic(this.marker, String(process.pid));
 
+    encryptPlainBackups(this.dataDir, this.key);
     let db: Db | undefined;
     try {
-      db = openDb(file);
+      // Data from before encryption is encrypted in place, once (backups just below).
+      if (existed) encryptIfPlain(file, this.key);
+      db = openDb(file, this.key);
       if (existed && crashed && !isIntact(db)) throw new CoreError('damaged');
       const pending = pendingMigrations(db, this.migrations);
       if (pending.length && schemaVersion(db) > 0) createBackup(db, this.dataDir, 'migration', now);
@@ -101,6 +118,16 @@ export class Core {
         logActivity(db, { kind: 'backup.created', actor: 'user', summary: `Backup ${info.id}` });
         return info;
       }
+      case 'backup.delete': {
+        if (!deleteBackup(this.dataDir, request.id)) throw new CoreError('not-found');
+        if (this.db)
+          logActivity(this.db, {
+            kind: 'backup.deleted',
+            actor: 'user',
+            summary: `Deleted ${request.id}`,
+          });
+        return null;
+      }
       case 'backup.restore':
         this.restore(request.id);
         return null;
@@ -137,7 +164,7 @@ export class Core {
     const liveIsCorrupt = this.status.state === 'corrupt';
     // Check first, so a bad backup is refused without leaving an extra safety copy behind.
     try {
-      verifyBackup(this.dataDir, id);
+      verifyBackup(this.dataDir, id, this.key);
     } catch {
       throw new CoreError('damaged');
     }
@@ -145,7 +172,7 @@ export class Core {
     if (this.db) createBackup(this.db, this.dataDir, 'restore');
     this.close();
     try {
-      restoreBackup(this.dataDir, id, { liveIsCorrupt });
+      restoreBackup(this.dataDir, id, this.key, { liveIsCorrupt });
     } catch {
       this.start();
       throw new CoreError('damaged');

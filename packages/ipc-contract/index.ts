@@ -19,11 +19,13 @@ export const BackupInfo = z.strictObject({
 });
 export type BackupInfo = z.infer<typeof BackupInfo>;
 
-/** How the last session ended: clean, crashed but the database is intact, or the database is damaged. */
+/** How the last session ended: clean, crashed but intact, damaged, or locked (key unreadable). */
 export const RecoveryStatus = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('ok') }),
   z.strictObject({ state: z.literal('recovered') }),
   z.strictObject({ state: z.literal('corrupt'), latestBackup: BackupId.nullable() }),
+  // The database key cannot be read (e.g. another Windows user): nothing is opened or changed.
+  z.strictObject({ state: z.literal('locked') }),
 ]);
 export type RecoveryStatus = z.infer<typeof RecoveryStatus>;
 
@@ -40,6 +42,7 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('backup.list') }),
   z.strictObject({ cmd: z.literal('backup.create') }),
   z.strictObject({ cmd: z.literal('backup.restore'), id: BackupId }),
+  z.strictObject({ cmd: z.literal('backup.delete'), id: BackupId }),
   z.strictObject({ cmd: z.literal('app.recoveryStatus') }),
   z.strictObject({ cmd: z.literal('app.startFresh') }),
   z.strictObject({ cmd: z.literal('storage.summary') }),
@@ -51,6 +54,7 @@ export const CoreResult = {
   'backup.list': z.array(BackupInfo),
   'backup.create': BackupInfo,
   'backup.restore': z.null(),
+  'backup.delete': z.null(),
   'app.recoveryStatus': RecoveryStatus,
   'app.startFresh': z.null(),
   'storage.summary': StorageSummary,
@@ -66,4 +70,11 @@ export const CoreReply = z.union([
 ]);
 
 /** First message main sends to the core: where its data lives. */
-export const CoreInit = z.strictObject({ dataDir: z.string().min(1).max(1024) });
+/** `dbKey` is null when main could not read the database key; the core then stays locked. */
+export const CoreInit = z.strictObject({
+  dataDir: z.string().min(1).max(1024),
+  dbKey: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable(),
+});

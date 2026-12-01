@@ -4,12 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./files": "./src/storage/files.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@orquel/ipc-contract": "workspace:*"
+    "@orquel/ipc-contract": "workspace:*",
+    "better-sqlite3-multiple-ciphers": "13.2.0"
   }
 }
