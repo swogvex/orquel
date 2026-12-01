@@ -449,3 +449,19 @@ h1 {
   color: var(--mute);
   font-size: var(--text-11);
 }
+
+/* ── Windows high contrast (forced colors) ────────────────
+   Backgrounds are dropped in this mode, which would hide the current section and the chosen
+   option. State is essential information, so these few marks keep system colours explicitly. */
+@media (forced-colors: active) {
+  .rail-button[aria-current='page']::before,
+  .list-item[aria-current='page']::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .segment:has(:checked) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

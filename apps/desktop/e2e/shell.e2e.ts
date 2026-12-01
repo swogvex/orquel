@@ -147,13 +147,13 @@ test('screen reader tree: landmarks, names and states', async () => {
 test('close button hover in night and day', async () => {
   const { app, page } = await launch(freshDir());
   const close = page.getByRole('button', { name: 'close', exact: true });
-  const clip = { x: 1280 - 200, y: 0, width: 200, height: 40 };
+  const controls = page.locator('.window-controls');
   await close.hover();
-  await page.screenshot({ path: join(SHOTS, 'close-hover-night.png'), clip });
+  await controls.screenshot({ path: join(SHOTS, 'close-hover-night.png') });
   await page.getByRole('button', { name: 'settings' }).click();
   await page.getByRole('radiogroup', { name: 'theme' }).getByText('day').click();
   await close.hover();
-  await page.screenshot({ path: join(SHOTS, 'close-hover-day.png'), clip });
+  await controls.screenshot({ path: join(SHOTS, 'close-hover-day.png') });
   await app.close();
 });
 
@@ -198,5 +198,22 @@ test('app:// answers 404 for missing files and path escapes', async () => {
     ),
   );
   expect(statuses).toEqual([404, 404, 200]);
+  await app.close();
+});
+
+test('windows high contrast keeps current section and chosen option visible', async () => {
+  const { app, page } = await launch(freshDir());
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.getByRole('button', { name: 'settings' }).click();
+  const bg = (selector: string, pseudo?: string) =>
+    page.evaluate(
+      ([s, p]) => getComputedStyle(document.querySelector(s) as Element, p).backgroundColor,
+      [selector, pseudo ?? null] as const,
+    );
+  const canvas = await bg('body');
+  expect(await bg(".rail-button[aria-current='page']", '::before')).not.toBe(canvas);
+  expect(await bg(".list-item[aria-current='page']", '::before')).not.toBe(canvas);
+  expect(await bg('.segment:has(:checked)')).not.toBe(await bg('.segment:not(:has(:checked))'));
+  await page.screenshot({ path: join(SHOTS, 'forced-colors-settings.png') });
   await app.close();
 });

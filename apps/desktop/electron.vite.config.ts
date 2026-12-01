@@ -14,9 +14,10 @@ const devCsp = (): Plugin => ({
 
 export default defineConfig({
   // Workspace packages ship TypeScript sources, so main bundles them instead of requiring them.
-  main: { build: { externalizeDeps: { exclude: ['@orquel/i18n'] } } },
-  preload: {},
+  main: { build: { minify: true, externalizeDeps: { exclude: ['@orquel/i18n'] } } },
+  preload: { build: { minify: true } },
   renderer: {
     plugins: [react(), devCsp()],
+    build: { minify: true },
   },
 });
