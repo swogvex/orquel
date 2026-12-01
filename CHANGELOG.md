@@ -6,3 +6,9 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 ## [Unreleased]
 ### Added
 - Project specification, design system and brand.
+- Desktop app shell: own title bar and window buttons, section rail, status bar and empty states.
+- Settings › appearance: night/day/system theme, density, text size, reduced motion, provider colours
+  and language (English/Spanish), applied at once and remembered.
+- The window remembers its size, position and last section, and comes back on screen if a monitor is
+  gone.
+- Windows high contrast and keyboard-only use; every control has a screen-reader label.
