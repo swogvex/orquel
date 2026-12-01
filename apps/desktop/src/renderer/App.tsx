@@ -140,7 +140,9 @@ export function App({ initial }: { initial: Settings }) {
     <p className="empty-body">{t('providers.unavailable')}</p>
   ) : accounts.state === 'error' ? (
     <p className="danger">{t('providers.loadFailed')}</p>
-  ) : accounts.state === 'loading' ? null : accountList.length ? (
+  ) : accounts.state === 'loading' ? (
+    <Preparing />
+  ) : accountList.length ? (
     <ProvidersView accounts={accountList} reload={reloadAccounts} onConnect={openConnect} />
   ) : (
     <NoProviders onConnect={openConnect} />
@@ -182,7 +184,9 @@ export function App({ initial }: { initial: Settings }) {
           />
         ) : section === 'conversations' && accounts.state === 'ok' ? (
           !accountList.length && <NoProviders onConnect={openConnect} />
-        ) : section === 'conversations' && accounts.state === 'loading' ? null : (
+        ) : section === 'conversations' && accounts.state === 'loading' ? (
+          <Preparing />
+        ) : (
           <EmptySection section={section} />
         )}
         {/* Always mounted once a provider exists: a running answer survives switching sections. */}
@@ -241,6 +245,22 @@ function Rail({ current, onSelect }: { current: Section; onSelect: (s: Section) 
       <div className="rail-group">{SECTIONS.filter((s) => !BOTTOM.includes(s)).map(button)}</div>
       <div className="rail-group">{BOTTOM.map(button)}</div>
     </nav>
+  );
+}
+
+/** First start waits a few seconds for Windows to keep the encryption key safe: say so. */
+function Preparing() {
+  const { t } = useTranslation();
+  return (
+    <section className="empty" aria-busy="true">
+      <p className="empty-title" role="status">
+        <span aria-hidden="true" className="live dot-waiting">
+          ●
+        </span>{' '}
+        {t('app.preparing')}
+      </p>
+      <p className="empty-body">{t('app.preparingBody')}</p>
+    </section>
   );
 }
 

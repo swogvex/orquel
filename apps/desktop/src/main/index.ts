@@ -68,6 +68,8 @@ const windowFile = () => join(app.getPath('userData'), 'window-state.json');
 let settings: Settings;
 let core: ReturnType<typeof startCore>;
 let secrets: ReturnType<typeof createSecretStore>;
+/** The database key once read (null when unreadable); only compared against, never sent anywhere. */
+let dbKeyReady: Promise<string | null> = Promise.resolve(null);
 /** Which page started each chat stream, so its output goes back to that page only. */
 const streamOwners = new Map<string, WebContents>();
 /** Largest renderer payload main accepts (a whole conversation sent with chat.send). */
@@ -202,6 +204,9 @@ async function keyFor(accountId: string): Promise<string | null> {
   const key = await secrets.get(secretId(accountId));
   // Missing or no longer readable (another Windows user): the UI asks for the key again.
   if (!key) throw new Error('key-missing');
+  // Slots in secrets.json are not bound to their names: never let the database key leave as an API
+  // key, even if someone copied its sealed value into an account's slot.
+  if (key === (await dbKeyReady)) throw new Error('key-missing');
   return key;
 }
 
@@ -300,6 +305,15 @@ function registerProviderIpc(
   });
 }
 
+/** A page that crashed (or reloaded) no longer reads its streams: stop them in the core. */
+function cancelStreamsOf(owner: WebContents) {
+  for (const [streamId, wc] of streamOwners)
+    if (wc === owner) {
+      streamOwners.delete(streamId);
+      void core.request({ cmd: 'chat.cancel', streamId }).catch(() => undefined);
+    }
+}
+
 function forwardChat(event: ChatEvent) {
   const owner = streamOwners.get(event.streamId);
   if (event.type === 'done') streamOwners.delete(event.streamId);
@@ -335,6 +349,11 @@ async function createWindow() {
   });
   if (state.maximized) win.maximize();
   win.once('ready-to-show', () => win.show());
+  // If the page dies (e.g. out of memory), its answers are stopped and the window comes back.
+  win.webContents.on('render-process-gone', (_e, details) => {
+    cancelStreamsOf(win.webContents);
+    if (details.reason !== 'clean-exit' && !win.isDestroyed()) win.webContents.reload();
+  });
 
   const sendMaximized = () => win.webContents.send(CH.maximized, win.isMaximized());
   win.on('maximize', sendMaximized);
@@ -406,6 +425,7 @@ void app.whenReady().then(async () => {
     console.error('database key unavailable', error);
     return null;
   });
+  dbKeyReady = dbKey;
   core = startCore(userData, dbKey, forwardChat);
   registerIpc();
   // The "system" theme follows Windows; keep the resize background in step with it.

@@ -47,6 +47,8 @@ export function toModelInfo(m: Anthropic.ModelInfo): ModelInfo {
 /** Turns SDK errors into ProviderError; aborts pass through untouched. */
 function mapError(error: unknown): unknown {
   if (error instanceof Anthropic.APIUserAbortError) return error;
+  if (error instanceof Anthropic.APIConnectionError && error.cause instanceof ProviderError)
+    return error.cause;
   if (error instanceof Anthropic.APIConnectionTimeoutError) return ProviderError.of('timeout');
   if (error instanceof Anthropic.APIConnectionError) return ProviderError.of('network');
   if (error instanceof Anthropic.APIError && typeof error.status === 'number')

@@ -21,6 +21,9 @@ const limits = (headers: Headers) =>
 /** SDK errors (shared by every OpenAI-SDK adapter) → ProviderError; aborts pass through. */
 export function mapError(error: unknown): unknown {
   if (error instanceof OpenAI.APIUserAbortError) return error;
+  // Our own refusals (size cap, redirects) arrive wrapped as a connection error: keep the reason.
+  if (error instanceof OpenAI.APIConnectionError && error.cause instanceof ProviderError)
+    return error.cause;
   if (error instanceof OpenAI.APIConnectionTimeoutError) return ProviderError.of('timeout');
   if (error instanceof OpenAI.APIConnectionError) return ProviderError.of('network');
   if (error instanceof OpenAI.APIError && typeof error.status === 'number')

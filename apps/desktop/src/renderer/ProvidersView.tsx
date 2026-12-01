@@ -338,7 +338,15 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
           {account.baseUrl && (
             <div className="fact-card">
               <dt className="mute">{t('providers.detail.address')}</dt>
-              <dd className="path">{account.baseUrl}</dd>
+              <dd className="address">
+                {/* Breaks only after "/" or ":", never inside a host or a port number. */}
+                {account.baseUrl.split(/(?<=[/:])/).map((part, i) => (
+                  <span key={i}>
+                    {part}
+                    <wbr />
+                  </span>
+                ))}
+              </dd>
               <dd className="mute small">{t('providers.detail.addressNote')}</dd>
             </div>
           )}

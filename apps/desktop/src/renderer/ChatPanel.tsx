@@ -12,6 +12,8 @@ type Turn =
       content: string;
       reasoning: string;
       model: string;
+      /** The model id, to tell a shared free model apart (":free"). */
+      modelId: string;
       provider: AccountInfo['provider'];
       state: 'streaming' | 'done' | 'cancelled' | 'max_tokens' | 'error';
       error?: ProviderErrorInfo | undefined;
@@ -147,6 +149,7 @@ export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = fal
         content: '',
         reasoning: '',
         model: usable.name,
+        modelId: usable.model,
         provider: account.provider,
         state: 'streaming',
       },
@@ -343,6 +346,7 @@ export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = fal
                 {turn.state === 'error' && turn.error && (
                   <ErrorBox
                     error={turn.error}
+                    freeModel={turn.modelId.endsWith(':free') || turn.modelId === 'openrouter/free'}
                     provider={turn.provider}
                     onAction={onAction}
                     hasLocal={accounts.some((a) => providerOf(a.provider).local)}
@@ -445,6 +449,7 @@ function ErrorBox({
   onAction,
   onRetry,
   hasLocal,
+  freeModel,
 }: {
   error: ProviderErrorInfo;
   provider: AccountInfo['provider'];
@@ -453,6 +458,8 @@ function ErrorBox({
   onRetry: (() => void) | null;
   /** A local runtime is connected: offer it as the free way out of "no credit". */
   hasLocal: boolean;
+  /** A shared free model (OpenRouter ":free"): busy often, and the fix is another free model. */
+  freeModel: boolean;
 }) {
   const { t } = useTranslation();
   const meta = providerOf(provider);
@@ -462,6 +469,8 @@ function ErrorBox({
     </button>
   );
   const keyIssue = error.kind === 'auth' || error.kind === 'entitlement';
+  // Busy (429) or overloaded (503): another model usually answers right away.
+  const busy = error.kind === 'rate_limit' || error.kind === 'server';
   // Retrying cannot help a bad key, an empty account or a missing model.
   const retryHelps = !keyIssue && error.kind !== 'credit' && error.kind !== 'not_found';
   return (
@@ -470,7 +479,11 @@ function ErrorBox({
         <span aria-hidden="true">× </span>
         {errorText(t, error)}
       </p>
-      <p className="mute">{t(`providers.hint.${error.kind}`)}</p>
+      <p className="mute">
+        {freeModel && error.kind === 'rate_limit'
+          ? t('chat.freeBusy')
+          : t(`providers.hint.${error.kind}`)}
+      </p>
       <div className="error-actions">
         {onRetry && retryHelps && button(t('common.retry'), onRetry)}
         {keyIssue && button(t('chat.fixKey'), () => onAction('providers'))}
@@ -482,7 +495,8 @@ function ErrorBox({
           button(t('chat.addCredit', { host: meta.keyHost }), () => {
             if (meta.billingLink) void window.orquel.links.open(meta.billingLink);
           })}
-        {error.kind === 'not_found' && button(t('chat.pickModel'), () => onAction('pickModel'))}
+        {(error.kind === 'not_found' || busy) &&
+          button(t('chat.pickModel'), () => onAction('pickModel'))}
       </div>
     </div>
   );

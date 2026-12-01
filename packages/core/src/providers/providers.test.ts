@@ -7,7 +7,7 @@ import { Core } from '../core';
 import { anthropicAdapter } from './anthropic';
 import { ollamaAdapter } from './ollama';
 import { openaiAdapter } from './openai';
-import { createAdapters, MAX_STREAMS } from './service';
+import { createAdapters, MAX_ANSWER_CHARS, MAX_STREAMS, noRedirects } from './service';
 import { ProviderError, unknownModel, type StreamPart } from './types';
 
 // Recorded response shapes from each provider's API reference (checked 2026-12-01). No network.
@@ -623,6 +623,83 @@ describe('provider service (through the core)', () => {
     });
     expect(core.handle({ cmd: 'accounts.list' })).toEqual([]);
     core.close();
+  });
+
+  it('stops an endless answer at the size cap, as "cut short"', async () => {
+    const { core, events } = setup([]);
+    const big = 'x'.repeat(100_000);
+    (core as unknown as { providers: { adapters: Record<string, unknown> } }).providers.adapters[
+      'ollama'
+    ] = {
+      listModels: async () => ({ models: [], limits: null }),
+      async *send() {
+        for (;;) yield { type: 'text', delta: big };
+      },
+    };
+    core.handle({
+      cmd: 'accounts.add',
+      id: ids.a,
+      provider: 'ollama',
+      alias: 'l',
+      keyHint: null,
+      preferred: true,
+      baseUrl: null,
+    });
+    core.handle({
+      cmd: 'chat.send',
+      streamId: stream(5),
+      accountId: ids.a,
+      key: null,
+      model: 'm',
+      messages: msgs,
+      effort: null,
+    });
+    await until(() => events.some((e) => e.type === 'done'));
+    const text = events.filter((e) => e.type === 'text').length * big.length;
+    expect(text).toBeLessThanOrEqual(MAX_ANSWER_CHARS);
+    expect(events.at(-1)).toMatchObject({ type: 'done', stopReason: 'max_tokens' });
+    core.close();
+  });
+
+  it('refuses a non-streamed answer bigger than the cap, streams pass through', async () => {
+    const big = noRedirects(
+      async () =>
+        new Response('x'.repeat(2000), { headers: { 'content-type': 'application/json' } }),
+      1000,
+    );
+    expect(await kindOf(big('https://example.test/v1/models'))).toMatchObject({
+      kind: 'bad_request',
+    });
+    const declared = noRedirects(
+      async () =>
+        new Response('{}', {
+          headers: { 'content-type': 'application/json', 'content-length': '999999999' },
+        }),
+      1000,
+    );
+    expect(await kindOf(declared('https://example.test/v1/models'))).toMatchObject({
+      kind: 'bad_request',
+    });
+    const stream = await noRedirects(
+      async () =>
+        new Response('x'.repeat(2000), { headers: { 'content-type': 'text/event-stream' } }),
+      1000,
+    )('https://example.test/v1/chat');
+    expect((await stream.text()).length).toBe(2000);
+    const small = await noRedirects(
+      async () => json({ ok: 1 }),
+      1000,
+    )('https://example.test/v1/models');
+    expect(await small.json()).toEqual({ ok: 1 });
+  });
+
+  it('never follows redirects on provider calls', async () => {
+    let seen: RequestInit | undefined;
+    await noRedirects(async (_input, init) => {
+      seen = init;
+      return json({});
+    })('https://example.test/v1/models', { method: 'GET' });
+    expect(seen).toMatchObject({ method: 'GET', redirect: 'error' });
   });
 
   it('streams with one done event, cancels, and caps parallel streams', async () => {

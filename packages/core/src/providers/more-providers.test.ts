@@ -402,5 +402,15 @@ describe('account addresses', () => {
     expect(checkBaseUrl('custom', 'http://192.168.1.10:8080/v1')).toBe(false);
     expect(checkBaseUrl('custom', 'https://user:pass@host/v1')).toBe(false);
     expect(checkBaseUrl('custom', null)).toBe(false);
+    // https to the local network or cloud metadata is refused; https on this PC is fine.
+    for (const bad of [
+      'https://169.254.169.254/v1',
+      'https://10.0.0.5/v1',
+      'https://192.168.1.2/v1',
+      'https://172.20.0.1/v1',
+      'https://[fd00::1]/v1',
+    ])
+      expect(checkBaseUrl('custom', bad)).toBe(false);
+    expect(checkBaseUrl('custom', 'https://127.0.0.1:8443/v1')).toBe(true);
   });
 });

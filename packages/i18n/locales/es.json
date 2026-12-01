@@ -328,7 +328,7 @@
       "localFound": "en marcha en este pc",
       "localHint": "modelos locales, sin clave",
       "keyAt": "{family} · clave en {host}",
-      "more": "más proveedores llegan en la próxima beta.",
+      "more": "¿no está el tuyo? conéctalo como «openai-compatible» con su dirección.",
       "localRunning": "{provider} está en marcha en este pc"
     },
     "keyRejectedShort": "clave rechazada",
@@ -421,6 +421,11 @@
     "fixKey": "cambiar la clave",
     "addCredit": "añadir saldo en {host}",
     "useLocal": "usar un modelo local gratis",
-    "thinking": "pensando…"
+    "thinking": "pensando…",
+    "freeBusy": "los modelos gratis se comparten y a menudo están saturados. elige otro modelo gratis, u «openrouter/free», que te lleva a uno libre en ese momento."
+  },
+  "app": {
+    "preparing": "preparando el almacenamiento cifrado…",
+    "preparingBody": "el primer arranque tarda unos segundos mientras windows guarda la clave de cifrado de forma segura."
   }
 }
