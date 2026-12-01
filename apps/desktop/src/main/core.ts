@@ -1,5 +1,11 @@
-import { CoreReply, CoreResult, type CoreRequest } from '@orquel/ipc-contract';
-import { MessageChannelMain, utilityProcess } from 'electron';
+import {
+  CoreEvent,
+  CoreReply,
+  CoreResult,
+  type ChatEvent,
+  type CoreRequest,
+} from '@orquel/ipc-contract';
+import { app, MessageChannelMain, utilityProcess } from 'electron';
 import { join } from 'node:path';
 
 const TIMEOUT_MS = 30_000;
@@ -7,17 +13,30 @@ const TIMEOUT_MS = 30_000;
 /**
  * Starts the core utility process for `dataDir` and returns a typed, validated request function.
  * `dbKey` goes over the private message port only (never argv or env); null keeps the core locked.
+ * `onChat` receives streamed chat output, already validated.
  */
-export function startCore(dataDir: string, dbKey: Promise<string | null>) {
+export function startCore(
+  dataDir: string,
+  dbKey: Promise<string | null>,
+  onChat: (event: ChatEvent) => void,
+) {
   const child = utilityProcess.fork(join(__dirname, 'core-host.js'), [], {
     serviceName: 'orquel-core',
+    // The core's log (stderr) joins main's, so its error causes are visible when diagnosing.
+    stdio: ['ignore', 'inherit', 'pipe'],
     // The core needs no secrets or user environment; Windows still needs its system folders.
     env: {
       SystemRoot: process.env['SystemRoot'] ?? '',
       TEMP: process.env['TEMP'] ?? '',
       TMP: process.env['TMP'] ?? '',
+      // Tests only: a fake Ollama on another local port. Ignored in packaged builds.
+      ...(!app.isPackaged &&
+      /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(process.env['ORQUEL_OLLAMA_URL'] ?? '')
+        ? { ORQUEL_OLLAMA_URL: process.env['ORQUEL_OLLAMA_URL'] }
+        : {}),
     },
   });
+  child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(`[core] ${chunk.toString()}`));
   const { port1, port2 } = new MessageChannelMain();
   // Requests sent before the key is ready wait in the port's queue.
   void dbKey.then((key) => child.postMessage({ dataDir, dbKey: key }, [port2]));
@@ -37,6 +56,8 @@ export function startCore(dataDir: string, dbKey: Promise<string | null>) {
   };
 
   port1.on('message', ({ data }) => {
+    const event = CoreEvent.safeParse(data);
+    if (event.success) return onChat(event.data.data);
     const reply = CoreReply.safeParse(data);
     if (!reply.success) return;
     const r = reply.data;

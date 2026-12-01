@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BackupId, CoreEnvelope, CoreRequest } from './index';
+import {
+  ApiKey,
+  BackupId,
+  ChatSendInput,
+  ConnectInput,
+  CoreEnvelope,
+  CoreRequest,
+  ExternalLink,
+} from './index';
 
 describe('ipc contract', () => {
   it('accepts only generated backup ids', () => {
@@ -17,5 +25,29 @@ describe('ipc contract', () => {
     expect(CoreEnvelope.safeParse({ id: 1, request: { cmd: 'backup.list' }, x: 1 }).success).toBe(
       false,
     );
+  });
+
+  it('accepts only key-shaped keys, fixed links and bounded chat input', () => {
+    expect(ApiKey.safeParse('sk-ant-api03-abcdef').success).toBe(true);
+    for (const bad of ['short', 'sk ant with spaces', 'sk-ñññññññ', 'x'.repeat(513)])
+      expect(ApiKey.safeParse(bad).success).toBe(false);
+    expect(ExternalLink.safeParse('openai-keys').success).toBe(true);
+    expect(ExternalLink.safeParse('https://example.com').success).toBe(false);
+    expect(
+      ConnectInput.safeParse({ provider: 'gemini', alias: 'x', key: null, preferred: true })
+        .success,
+    ).toBe(false);
+    const send = {
+      streamId: '10000000-0000-4000-8000-000000000001',
+      accountId: '00000000-0000-4000-8000-000000000001',
+      model: 'm',
+      messages: [{ role: 'user', content: 'hola' }],
+      effort: null,
+    };
+    expect(ChatSendInput.safeParse(send).success).toBe(true);
+    expect(ChatSendInput.safeParse({ ...send, key: 'sk-smuggled-key' }).success).toBe(false);
+    expect(
+      ChatSendInput.safeParse({ ...send, messages: [{ role: 'system', content: 'x' }] }).success,
+    ).toBe(false);
   });
 });

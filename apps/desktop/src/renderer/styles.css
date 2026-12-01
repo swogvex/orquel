@@ -49,7 +49,7 @@ body {
   font-size: var(--text-13);
   line-height: 1.5;
   overflow: hidden;
-  accent-color: var(--live);
+  accent-color: var(--control);
   user-select: none; /* app chrome; text content opts back in */
 }
 
@@ -98,8 +98,13 @@ button {
   cursor: pointer;
 }
 
+/* Soft focus ring: clearly visible (well over 3:1 on both themes) without a bright colour box. */
+:root {
+  --focus: color-mix(in srgb, var(--ink) 72%, var(--bg));
+  --control: color-mix(in srgb, var(--ink) 88%, var(--bg));
+}
 :focus-visible {
-  outline: 2px solid var(--live);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 
@@ -113,6 +118,24 @@ h1 {
 }
 .tint-claude {
   color: var(--tint-claude);
+}
+.tint-openai {
+  color: var(--tint-openai);
+}
+.tint-other {
+  color: var(--tint-other);
+}
+.small {
+  font-size: var(--text-11);
+}
+/* Read by screen readers, not drawn. */
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* ── shell ─────────────────────────────────────────────── */
@@ -311,9 +334,15 @@ h1 {
 
 /* ── settings ──────────────────────────────────────────── */
 
+/* Each pane scrolls on its own: the section list never moves with the page content. */
+.main > .settings {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
 .settings {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
+  overflow: hidden;
 }
 
 .context-list {
@@ -322,6 +351,7 @@ h1 {
   gap: var(--space-1);
   padding: var(--space-4) var(--space-3);
   border-inline-end: 1px solid var(--line);
+  overflow-y: auto;
 }
 
 .list-item {
@@ -347,7 +377,9 @@ h1 {
 
 .settings-page {
   container-type: inline-size;
+  min-block-size: 0;
   padding: var(--space-9);
+  overflow-y: auto;
 }
 
 /* Fluid column, centred, so wide windows never leave a dead strip on one side. */
@@ -412,7 +444,7 @@ h1 {
   font-weight: 700;
 }
 .segment:has(:focus-visible) {
-  outline: 2px solid var(--live);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 /* Native radio stays in the accessibility tree and keeps arrow-key behaviour; only its dot is hidden. */
@@ -591,6 +623,7 @@ h1 {
   margin: 0;
 }
 .status-line {
+  min-block-size: 1lh;
   color: var(--live);
   font-size: var(--text-11);
 }
@@ -627,7 +660,11 @@ h1 {
   color: var(--mute);
 }
 
+/* Manual backups are never pruned, so the list scrolls in its own block instead of growing the page. */
 .backup-list {
+  max-block-size: min(28rem, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -740,16 +777,778 @@ h1 {
   gap: var(--space-4);
   margin-block-start: var(--space-4);
 }
-.dialog-status {
-  min-block-size: calc(1lh + var(--space-4));
-  padding-block: var(--space-2);
-  color: var(--mute);
-}
+/* Buttons at the end; the status message takes the free space at the start of the same row. */
 .dialog-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
+  margin-block-start: var(--space-6);
+}
+.dialog-status {
+  flex: 1 1 16ch;
+  min-inline-size: 0;
+  color: var(--mute);
+  font-size: var(--text-11);
+}
+
+/* ── forms and small controls ──────────────────────────── */
+
+.field {
+  inline-size: 100%;
+  min-block-size: 36px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  user-select: text;
+}
+.field::placeholder {
+  color: var(--mute);
+}
+/* Text fields show focus with their own border, one pixel, in the soft focus colour. */
+.field:focus-visible {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+.field-bare:focus-visible {
+  outline: 0;
+}
+.field[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.field-bare {
+  border: 0;
+  background: transparent;
+}
+.field-label {
+  color: var(--mute);
+}
+/* Text-like button: underlined; it lights up on hover like every other button. */
+.link {
+  padding: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link:hover {
+  color: var(--ink);
+  text-decoration-thickness: 2px;
+}
+.button-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.button-danger:hover:not(:disabled) {
+  color: var(--ink);
+}
+.check {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+}
+.check input {
+  margin: 0.2em 0 0;
+}
+.error-box {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--danger);
+}
+.note-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-13);
+}
+
+/* ── connect dialog ────────────────────────────────────── */
+
+.connect {
+  inline-size: min(560px, calc(100vw - 2 * var(--space-6)));
+}
+.connect-form {
+  display: grid;
+  gap: var(--space-3);
+}
+.connect-step {
+  font-size: var(--text-11);
+}
+.choice-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 40px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.choice:has(:checked) {
+  border-color: var(--ink);
+}
+.choice:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.choice input {
+  margin: 0;
+}
+.choice-note {
+  font-size: var(--text-11);
+  text-align: end;
+}
+.key-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+.key-field .field {
+  font-variant-ligatures: none;
+}
+
+/* ── no providers ──────────────────────────────────────── */
+
+/* Two columns that share one centre line; they stack when the window is narrow. */
+.no-providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  align-content: center;
+  align-items: center;
+  gap: var(--space-9);
+  inline-size: 100%;
+  max-inline-size: 1200px;
+  margin-inline: auto;
+  padding: var(--space-9);
+}
+.no-providers-intro,
+.no-providers-list {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+.hero-title {
+  font-size: var(--text-26);
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.provider-rows {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  list-style: none;
+}
+.provider-row {
+  display: grid;
+  grid-template-columns: 9ch minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+}
+.provider-row + .provider-row {
+  border-block-start: 1px solid var(--line);
+}
+.provider-row-note {
+  font-size: var(--text-11);
+  overflow-wrap: anywhere;
+}
+
+/* ── settings › providers ──────────────────────────────── */
+
+.providers-grid {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  gap: var(--space-6);
+  margin-block-start: var(--space-6);
+}
+.account-list {
+  position: sticky;
+  inset-block-start: 0;
+  align-self: start;
+  max-block-size: calc(100vh - 200px);
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+.account-group {
+  display: grid;
+  gap: var(--space-1);
+}
+.account-group-name {
+  font-size: var(--text-11);
+}
+.account-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.account-item[aria-current='true'] {
+  color: var(--ink);
+  background: var(--panel);
+}
+.account-item[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--live);
+}
+.account-detail {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+.detail-title {
+  margin: 0;
+  font-size: var(--text-22);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.inline-form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 24ch) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.fact-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  margin: 0;
+  border: 1px solid var(--line);
+}
+.fact-card {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-inline-end: 1px solid var(--line);
+}
+.fact-card:last-child {
+  border-inline-end: 0;
+}
+.fact-card dd {
+  margin: 0;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.models-scroll {
+  max-block-size: min(26rem, 52vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+}
+.models-scroll thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+.models-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+.models-table th,
+.models-table td {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.models-table thead th {
+  color: var(--mute);
+}
+.models-table .cap {
+  inline-size: 3.5rem;
+  text-align: center;
+}
+.models-table abbr {
+  text-decoration: none;
+}
+.models-table .num {
+  text-align: end;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+/* The settings page is the container: the account list moves above the detail when narrow. */
+@container (inline-size < 720px) {
+  .providers-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── model palette ─────────────────────────────────────── */
+
+/* Fixed height: the box never grows or shrinks while lists load or the selection changes. */
+.palette {
+  inline-size: min(780px, calc(100vw - 2 * var(--space-6)));
+  block-size: min(640px, calc(100vh - 2 * var(--space-9)));
+  margin-block-start: var(--space-9);
+  padding: 0;
+  overflow: hidden;
+}
+.palette[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+.palette-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-inline: var(--space-4) var(--space-2);
+  border-block-end: 1px solid var(--line);
+}
+.palette-input .field {
+  flex: 1;
+  min-block-size: 52px;
+  font-size: var(--text-16);
+}
+.palette-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block-end: var(--space-2);
+}
+/* One grid for the header and every row: name · five capability columns · context. */
+.palette-row {
+  position: relative;
+  display: grid;
+  /* Fixed rem widths, never ch/em: the header uses a smaller font than the rows, and ch would make
+     its columns narrower than the cells below. */
+  grid-template-columns: minmax(0, 1fr) repeat(5, 2.75rem) 4.5rem;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 34px;
+  padding-inline: var(--space-4);
+  cursor: pointer;
+}
+.palette-row:hover {
+  background: color-mix(in srgb, var(--panel) 60%, transparent);
+}
+.palette-row[aria-selected='true'] {
+  background: var(--panel);
+}
+.palette-row[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--live);
+}
+/* The header row stays on top while the list scrolls under it. */
+.palette-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  min-block-size: 30px;
+  border-block-end: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--mute);
+  font-size: var(--text-11);
+  cursor: default;
+}
+.palette-head:hover {
+  background: var(--panel);
+}
+.palette-cap {
+  text-align: center;
+  white-space: nowrap;
+}
+abbr.palette-cap {
+  text-decoration: none;
+}
+.palette-row .num {
+  text-align: end;
+}
+.palette-group {
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  font-size: var(--text-11);
+}
+.palette-note {
+  padding: var(--space-1) var(--space-4) var(--space-2);
+}
+.palette-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.palette-mark {
+  flex: none;
+  inline-size: 1.5ch;
+}
+/* Always one line, always the same height, whatever the selected model offers. */
+.palette-effort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  block-size: 52px;
+  padding-inline: var(--space-4);
+  border-block-start: 1px solid var(--line);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.palette-effort-label {
+  flex: none;
+}
+.effort-options {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.effort-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  color: var(--mute);
+  white-space: nowrap;
+}
+.effort-option input {
+  margin: 0;
+}
+.effort-option:hover,
+.effort-option:has(:checked) {
+  color: var(--ink);
+}
+.effort-option:has(:checked) {
+  font-weight: 700;
+}
+.effort-option:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* Two lines of help on the left; the buttons sit on the vertical centre of both. */
+.palette-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-block-start: 1px solid var(--line);
+}
+.palette-help {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+.palette-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.palette-params {
+  flex: none;
+  font-size: var(--text-11);
+}
+
+/* ── chat panel ────────────────────────────────────────── */
+
+/* The panel fills the main area exactly; only the message log scrolls. */
+.main > .chat {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+.chat {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+.chat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-6);
+  border-block-end: 1px solid var(--line);
+}
+.chat-title {
+  font-size: var(--text-13);
+  font-weight: 700;
+}
+.chat-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: 40ch;
+}
+.chat-log {
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  overflow-y: auto;
+}
+.chat-log > * {
+  inline-size: 100%;
+  max-inline-size: 880px;
+  margin-inline: auto;
+}
+.chat-log:has(> .chat-empty) {
+  align-content: center;
+}
+.turn {
+  display: grid;
+  gap: var(--space-2);
+}
+.turn-who {
+  font-size: var(--text-11);
+}
+.turn-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.turn-user .turn-text {
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 2px solid var(--line-strong);
+  background: var(--panel);
+}
+.reasoning {
+  margin-block-end: var(--space-2);
+}
+.reasoning summary {
+  cursor: pointer;
+  font-size: var(--text-11);
+}
+.reasoning .turn-text {
+  margin-block-start: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--line);
+}
+.chat-status {
+  min-block-size: 1lh;
+  padding-inline: var(--space-6);
+  text-align: center;
+}
+/* Compact: one line that grows with the text (up to 12), the button beside it. */
+.composer {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-6);
+  border-block-start: 1px solid var(--line);
+}
+.composer > * {
+  inline-size: 100%;
+  max-inline-size: 880px;
+  margin-inline: auto;
+}
+.composer-box {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+.composer-input {
+  resize: none;
+  field-sizing: content;
+  min-block-size: 40px;
+  max-block-size: 12lh;
+  padding-block: var(--space-2);
+  line-height: 1.5;
+}
+.composer-button {
+  min-block-size: 40px;
+}
+.composer-hint {
+  min-block-size: 1lh;
+}
+
+/* ── status dots ───────────────────────────────────────── */
+
+/* The hidden attribute always wins, even over components that set their own display. */
+[hidden] {
+  display: none !important;
+}
+.status-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 100%;
+  padding-inline: var(--space-1);
+  color: inherit;
+  font-size: inherit;
+}
+.status-button:hover {
+  color: var(--ink);
+}
+.dot {
+  font-size: 0.75em;
+  line-height: 1;
+}
+/* Motion carries meaning: slow breath = ready, 1.6 s pulse (the design's running glyph) = working. */
+.dot-ready {
+  color: var(--live);
+  animation: dot-breathe 3.2s ease-in-out infinite;
+}
+.dot-waiting {
+  color: var(--attention);
+  animation: dot-pulse 1.6s ease-in-out infinite;
+}
+.dot-streaming {
+  color: var(--live);
+  animation: dot-pulse 1.6s ease-in-out infinite;
+}
+.dot-error {
+  color: var(--danger);
+}
+@keyframes dot-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ── small shared pieces ───────────────────────────────── */
+
+/* Short labels, keys and badges never break inside ("ctrl k" stays on one line). */
+.nowrap,
+.kbd {
+  white-space: nowrap;
+}
+.kbd {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line-strong);
+  color: var(--mute);
+  font: inherit;
+  font-size: var(--text-11);
+}
+.truncate {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code {
+  padding: 1px var(--space-1);
+  border: 1px solid var(--line);
+  font: inherit;
+  white-space: nowrap;
+  user-select: all;
+}
+/* Square close button for dialogs: text lights up on hover like every other button. */
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  color: var(--mute);
+  font-size: var(--text-16);
+}
+.icon-button:hover {
+  color: var(--ink);
+}
+.dialog-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block: calc(-1 * var(--space-2)) 0;
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.attention-box {
+  border-color: var(--attention);
+}
+.section-head {
+  align-items: center;
+}
+.section-tools {
+  margin-inline-start: auto;
+}
+.source-note {
+  inline-size: 100%;
+  text-align: end;
+}
+
+/* ── chat commands ─────────────────────────────────────── */
+
+.composer-box {
+  position: relative;
+}
+/* Opens above the message box, so it never pushes the composer or the log. */
+.command-menu {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(100% + var(--space-1));
+  z-index: 2;
+  max-block-size: 18rem;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  list-style: none;
+}
+.command-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 14ch minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 32px;
+  padding-inline: var(--space-4);
+  cursor: pointer;
+}
+.command-row:hover {
+  background: color-mix(in srgb, var(--bg) 40%, transparent);
+}
+.command-row[aria-selected='true'] {
+  background: var(--bg);
+}
+.command-row[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--live);
+}
+.command-name {
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 /* ── Windows high contrast (forced colors) ────────────────
@@ -760,6 +1559,15 @@ h1 {
   .list-item[aria-current='page']::before {
     forced-color-adjust: none;
     background: Highlight;
+  }
+  .account-item[aria-current='true']::before,
+  .palette-row[aria-selected='true']::before,
+  .command-row[aria-selected='true']::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .choice:has(:checked) {
+    border-color: Highlight;
   }
   .segment:has(:checked) {
     forced-color-adjust: none;

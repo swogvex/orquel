@@ -1,4 +1,18 @@
-import type { BackupId, BackupInfo, RecoveryStatus, StorageSummary } from '@orquel/ipc-contract';
+import type {
+  AccountId,
+  AccountInfo,
+  BackupId,
+  BackupInfo,
+  ChatEvent,
+  ChatSendInput,
+  ConnectInput,
+  ExternalLink,
+  ModelInfo,
+  RecoveryStatus,
+  StorageSummary,
+  TestInput,
+  TestResult,
+} from '@orquel/ipc-contract';
 import type { Settings, SettingsPatch } from './settings';
 
 /** IPC channel names; the only messages main accepts from the renderer. */
@@ -17,6 +31,18 @@ export const CH = {
   startFresh: 'app:start-fresh',
   openBackupsFolder: 'backup:open-folder',
   storageSummary: 'storage:summary',
+  listAccounts: 'accounts:list',
+  testAccount: 'accounts:test',
+  connectAccount: 'accounts:connect',
+  renameAccount: 'accounts:rename',
+  updateKey: 'accounts:update-key',
+  setPreferredAccount: 'accounts:set-preferred',
+  disconnectAccount: 'accounts:disconnect',
+  listModels: 'models:list',
+  chatSend: 'chat:send',
+  chatCancel: 'chat:cancel',
+  chatEvent: 'chat:event',
+  openLink: 'links:open',
 } as const;
 
 /** The API the preload exposes as `window.orquel`. */
@@ -46,6 +72,34 @@ export interface OrquelApi {
   };
   storage: {
     summary(): Promise<StorageSummary>;
+  };
+  accounts: {
+    list(): Promise<AccountInfo[]>;
+    /** Checks a new key (or a saved account) by listing models; saves nothing for a new key. */
+    test(input: TestInput): Promise<TestResult>;
+    /** Saves the key in the OS-protected store and the account in the database. */
+    connect(input: ConnectInput): Promise<AccountInfo>;
+    rename(id: AccountId, alias: string): Promise<void>;
+    /** Replaces the saved key (expired or rotated); test it first with `test`. */
+    updateKey(id: AccountId, key: string): Promise<void>;
+    setPreferred(id: AccountId): Promise<void>;
+    /** Removes the account and its key. Conversations stay. */
+    disconnect(id: AccountId): Promise<void>;
+  };
+  models: {
+    /** Cached for an hour unless `refresh`. */
+    list(accountId: AccountId, refresh?: boolean): Promise<ModelInfo[]>;
+  };
+  chat: {
+    /** Starts a stream; output arrives through onEvent with the same streamId. */
+    send(input: ChatSendInput): Promise<void>;
+    cancel(streamId: string): Promise<void>;
+    /** Returns an unsubscribe. */
+    onEvent(cb: (event: ChatEvent) => void): () => void;
+  };
+  links: {
+    /** Opens one of the fixed external pages in the default browser. */
+    open(link: ExternalLink): Promise<void>;
   };
   app: {
     /** How the previous session ended, so the UI can show the recovery screen or notice. */

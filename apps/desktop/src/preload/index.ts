@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type { ChatEvent } from '@orquel/ipc-contract';
 import { CH, type OrquelApi } from '../shared/ipc';
 
 // Narrow, typed API only: the renderer never gets ipcRenderer itself.
@@ -31,6 +32,33 @@ const api: OrquelApi = {
   },
   storage: {
     summary: () => ipcRenderer.invoke(CH.storageSummary),
+  },
+  accounts: {
+    list: () => ipcRenderer.invoke(CH.listAccounts),
+    test: (input) => ipcRenderer.invoke(CH.testAccount, input),
+    connect: (input) => ipcRenderer.invoke(CH.connectAccount, input),
+    rename: (id, alias) => ipcRenderer.invoke(CH.renameAccount, { id, alias }),
+    updateKey: (id, key) => ipcRenderer.invoke(CH.updateKey, { id, key }),
+    setPreferred: (id) => ipcRenderer.invoke(CH.setPreferredAccount, id),
+    disconnect: (id) => ipcRenderer.invoke(CH.disconnectAccount, id),
+  },
+  models: {
+    list: (accountId, refresh = false) => ipcRenderer.invoke(CH.listModels, { accountId, refresh }),
+  },
+  chat: {
+    send: (input) => ipcRenderer.invoke(CH.chatSend, input),
+    cancel: (streamId) => ipcRenderer.invoke(CH.chatCancel, streamId),
+    onEvent: (cb) => {
+      if (typeof cb !== 'function') throw new TypeError('callback required');
+      const listener = (_e: IpcRendererEvent, event: ChatEvent) => cb(event);
+      ipcRenderer.on(CH.chatEvent, listener);
+      return () => {
+        ipcRenderer.off(CH.chatEvent, listener);
+      };
+    },
+  },
+  links: {
+    open: (link) => ipcRenderer.invoke(CH.openLink, link),
   },
   app: {
     recoveryStatus: () => ipcRenderer.invoke(CH.recoveryStatus),

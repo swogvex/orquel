@@ -12,6 +12,8 @@ import { listBackups, setAsideDamaged } from './storage/backup';
 import { hasEncryptedData } from './storage/files';
 import { isIntact, migrate, openDb, schemaVersion } from './storage/db';
 import { MIGRATIONS, type Migration } from './storage/migrations';
+
+const LATEST = MIGRATIONS.at(-1)?.version ?? 0;
 import { searchMessages, toFtsQuery } from './storage/search';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'orquel-core-'));
@@ -53,9 +55,9 @@ describe('migrations', () => {
     expect(core.start()).toEqual({ state: 'ok' });
     core.close();
     expect(count(dir, 'messages')).toBe(1);
-    expect(listBackups(dir).some((b) => b.reason === 'migration' && b.schemaVersion === 1)).toBe(
-      true,
-    );
+    expect(
+      listBackups(dir).some((b) => b.reason === 'migration' && b.schemaVersion === LATEST),
+    ).toBe(true);
     const db = dbOf(dir);
     expect(schemaVersion(db)).toBe(99);
     db.close();
@@ -66,12 +68,12 @@ describe('migrations', () => {
     new Core(dir, KEY).start();
     const broken = [
       ...MIGRATIONS,
-      { version: 2, name: 'bad', sql: 'CREATE TABLE t(x); SELECT nope FROM missing;' },
+      { version: LATEST + 1, name: 'bad', sql: 'CREATE TABLE t(x); SELECT nope FROM missing;' },
     ];
     expect(() => migrate(dbOf(dir), broken)).toThrow();
     const db = dbOf(dir);
     expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 't'").get()).toBeUndefined();
-    expect(schemaVersion(db)).toBe(1);
+    expect(schemaVersion(db)).toBe(LATEST);
     db.close();
     expect(() => new Core(dir, KEY, []).start()).toThrow(CoreError);
   });

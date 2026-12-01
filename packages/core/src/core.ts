@@ -1,4 +1,4 @@
-import type { CoreRequest, CoreResult, RecoveryStatus } from '@orquel/ipc-contract';
+import type { ChatEvent, CoreRequest, CoreResult, RecoveryStatus } from '@orquel/ipc-contract';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { logActivity, pruneActivity } from './log/activity';
@@ -25,21 +25,18 @@ import {
   type Db,
 } from './storage/db';
 import { MIGRATIONS, type Migration } from './storage/migrations';
+import { CoreError } from './errors';
+import { ProviderService, type Adapters } from './providers/service';
 
 const DAY = 24 * 60 * 60 * 1000;
+/** Commands that talk to a provider and so answer with a promise. */
+type AsyncCommand = 'accounts.test' | 'models.list';
 /** Manual backups are full copies that are never pruned, so a burst of clicks (or a script) is capped. */
 export const MANUAL_BACKUP_INTERVAL_MS = 10_000;
 /** Present while the core runs; still there at the next start means the last session crashed. */
 const RUNNING_MARKER = 'core.running';
 
-/** Error with a stable code that may cross the process boundary (no paths, no details). */
-export class CoreError extends Error {
-  constructor(
-    readonly code: 'not-ready' | 'not-found' | 'damaged' | 'newer-version' | 'too-soon' | 'failed',
-  ) {
-    super(code);
-  }
-}
+export { CoreError };
 
 /**
  * Owns the encrypted database for one data directory: startup checks, migrations, backups and
@@ -48,12 +45,17 @@ export class CoreError extends Error {
 export class Core {
   private db: Db | undefined;
   private status: RecoveryStatus = { state: 'ok' };
+  private readonly providers: ProviderService;
 
   constructor(
     private readonly dataDir: string,
     private readonly key: string,
     private readonly migrations: readonly Migration[] = MIGRATIONS,
-  ) {}
+    emit: (event: ChatEvent) => void = () => undefined,
+    adapters?: Adapters,
+  ) {
+    this.providers = new ProviderService(() => this.requireDb(), emit, adapters);
+  }
 
   start(now = new Date()): RecoveryStatus {
     mkdirSync(this.dataDir, { recursive: true });
@@ -108,9 +110,37 @@ export class Core {
     pruneBackups(this.dataDir);
   }
 
-  handle<C extends CoreRequest['cmd']>(request: CoreRequest & { cmd: C }): CoreResult<C>;
+  handle<C extends CoreRequest['cmd']>(
+    request: CoreRequest & { cmd: C },
+  ): C extends AsyncCommand ? Promise<CoreResult<C>> : CoreResult<C>;
   handle(request: CoreRequest): unknown {
     switch (request.cmd) {
+      case 'accounts.list':
+        return this.providers.listAccounts();
+      case 'accounts.test':
+        return this.providers.test(request.provider, request.key, request.accountId);
+      case 'accounts.add':
+        return this.providers.addAccount(request);
+      case 'accounts.keyChanged':
+        this.providers.keyChanged(request.id, request.keyHint);
+        return null;
+      case 'accounts.rename':
+        this.providers.renameAccount(request.id, request.alias);
+        return null;
+      case 'accounts.setPreferred':
+        this.providers.setPreferred(request.id);
+        return null;
+      case 'accounts.remove':
+        this.providers.removeAccount(request.id);
+        return null;
+      case 'models.list':
+        return this.providers.listModels(request.accountId, request.key, request.refresh);
+      case 'chat.send':
+        this.providers.send(request);
+        return null;
+      case 'chat.cancel':
+        this.providers.cancel(request.streamId);
+        return null;
       case 'app.recoveryStatus':
         return this.status;
       case 'backup.list':
@@ -160,6 +190,7 @@ export class Core {
 
   /** Closes the database and clears the crash marker (a clean exit). */
   close(): void {
+    this.providers.cancelAll();
     this.db?.close();
     this.db = undefined;
     rmSync(this.marker, { force: true });

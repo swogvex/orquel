@@ -5,7 +5,8 @@
     "cancel": "cancelar",
     "retry": "reintentar",
     "today": "hoy",
-    "yesterday": "ayer"
+    "yesterday": "ayer",
+    "close": "cerrar"
   },
   "language": {
     "en": "english",
@@ -35,7 +36,11 @@
     "notYet": "esta parte de orquel todavía no está hecha. llega en una beta posterior."
   },
   "status": {
-    "noProviders": "sin proveedores conectados"
+    "noProviders": "sin proveedores conectados",
+    "ready": "listo",
+    "waiting": "esperando la respuesta",
+    "streaming": "escribiendo la respuesta",
+    "keyRejected": "el proveedor rechazó la clave"
   },
   "settings": {
     "navLabel": "secciones de ajustes",
@@ -126,6 +131,9 @@
         "body": "su carpeta se elimina del disco. no se puede deshacer.",
         "confirm": "borrar copia"
       }
+    },
+    "providers": {
+      "title": "proveedores"
     }
   },
   "recovery": {
@@ -156,5 +164,229 @@
     },
     "lockedTitle": "tus datos están bloqueados",
     "lockedBody": "orquel no puede leer la clave que abre tus datos. solo funciona con el usuario de windows que los creó y se guarda en secrets.json, en la carpeta de datos. no se ha cambiado ni borrado nada."
+  },
+  "providers": {
+    "title": "proveedores y cuentas",
+    "counts": "{providers, plural, one {# proveedor} other {# proveedores}} · {accounts, plural, one {# cuenta} other {# cuentas}}",
+    "search": "buscar proveedor",
+    "noMatch": "ningún proveedor coincide",
+    "local": "en este pc, sin clave",
+    "connectShort": "conectar",
+    "connectTo": "conectar {provider}",
+    "connectProvider": "conectar proveedor",
+    "accountsLabel": "cuentas",
+    "preferredShort": "preferida",
+    "unavailable": "los proveedores no están disponibles mientras no se puedan abrir los datos.",
+    "loadFailed": "no se pudieron leer las cuentas. reinicia orquel; si sigue pasando, mira ajustes › almacenamiento.",
+    "models": "{count, plural, =0 {ningún modelo} one {# modelo} other {# modelos}}",
+    "limits": {
+      "requests": "{n} peticiones",
+      "tokens": "{n} tokens",
+      "fromApi": "según la api",
+      "unknown": "límites desconocidos: la api aún no los ha enviado",
+      "unknownShort": "desconocidos"
+    },
+    "error": {
+      "auth": "la clave no es válida",
+      "credit": "la cuenta no tiene saldo",
+      "entitlement": "esta clave no puede usar ese modelo o función",
+      "not_found": "el modelo ya no está disponible",
+      "rate_limit": "demasiadas peticiones ahora mismo",
+      "rate_limit_wait": "demasiadas peticiones: espera {seconds} s",
+      "timeout": "el proveedor tardó demasiado en responder",
+      "server": "el proveedor tuvo un problema",
+      "network": "sin conexión con el proveedor",
+      "bad_request": "el proveedor rechazó la petición",
+      "unavailable": "ollama no está en marcha en este pc"
+    },
+    "hint": {
+      "auth": "puede haber caducado, estar revocada o mal copiada. pégala de nuevo o cámbiala en ajustes › proveedores.",
+      "credit": "la clave funciona pero la cuenta no tiene saldo. la api de este proveedor es de prepago: añade saldo o usa modelos locales gratis.",
+      "entitlement": "puede que la clave sea restringida o de solo lectura (lista modelos pero no puede chatear), o que tu plan no incluya este modelo. crea una clave con acceso completo o de escritura.",
+      "not_found": "elige otro modelo con ctrl k.",
+      "rate_limit": "el proveedor limita la velocidad de envío. inténtalo en un momento.",
+      "timeout": "inténtalo de nuevo; si se repite, revisa tu conexión.",
+      "server": "suele ser pasajero. inténtalo en un momento.",
+      "network": "comprueba que tienes internet. un proxy de empresa también puede bloquearlo.",
+      "bad_request": "puede que el mensaje sea demasiado largo para este modelo.",
+      "unavailable": "instala o abre ollama y vuelve a intentarlo:"
+    },
+    "support": {
+      "supported": "soportado",
+      "partial": "parcial o con configuración",
+      "unsupported": "no soportado",
+      "unknown": "sin verificar"
+    },
+    "col": {
+      "model": "modelo",
+      "context": "contexto",
+      "imageIn": "imagen",
+      "files": "archivos",
+      "tools": "herramientas",
+      "reasoning": "razonamiento",
+      "webSearch": "web"
+    },
+    "connect": {
+      "step": "{n} de {total}",
+      "stepName": {
+        "provider": "proveedor",
+        "key": "clave",
+        "done": "listo"
+      },
+      "whoTitle": "¿a quién conectas?",
+      "keyTitle": "pega tu clave de {provider}",
+      "keyLabel": "clave de api",
+      "showKey": "mostrar",
+      "hideKey": "ocultar",
+      "formatOk": "formato correcto",
+      "formatWaiting": "esperando una clave",
+      "testing": "probando la conexión y leyendo los modelos…",
+      "testingShort": "probando…",
+      "getKey": "consíguela en",
+      "keyPrivacy": "orquel solo la envía a ese proveedor.",
+      "localTitle": "conectar {provider}",
+      "detecting": "buscando ollama en este pc…",
+      "doneTitle": "{provider} conectado",
+      "aliasLabel": "nombre de la cuenta",
+      "defaultAlias": "personal",
+      "localAlias": "local",
+      "preferred": "usar como cuenta preferida de {provider}",
+      "stored": "la clave se guarda cifrada en este pc, ligada a tu usuario de windows.",
+      "saveFailed": "no se pudo guardar la cuenta. inténtalo de nuevo.",
+      "back": "atrás",
+      "another": "conectar otro",
+      "start": "empezar",
+      "test": "probar y seguir",
+      "next": "siguiente",
+      "noLocalModels": "ollama aún no tiene modelos instalados.",
+      "pullHint": "instala uno desde una terminal, por ejemplo:",
+      "browseModels": "ver modelos de ollama",
+      "balanceNote": "listar modelos es gratis, así que el saldo se comprueba al enviar tu primer mensaje.",
+      "keys": "↑↓ elegir · enter seguir · esc cerrar"
+    },
+    "detail": {
+      "testOk": "la conexión funciona · {count, plural, one {# modelo} other {# modelos}}",
+      "renameFailed": "no se pudo renombrar la cuenta.",
+      "preferred": "preferida para conversaciones nuevas",
+      "connected": "conectada {when}",
+      "test": "probar conexión",
+      "makePreferred": "hacer preferida",
+      "rename": "renombrar",
+      "disconnect": "desconectar",
+      "save": "guardar",
+      "key": "clave",
+      "noKey": "sin clave",
+      "keyStored": "cifrada en este pc",
+      "limits": "límites",
+      "readAt": "leídos {when}",
+      "models": "modelos y capacidades",
+      "sourceLive": "comprobado en vivo con la api",
+      "sourceRegistry": "documentación del proveedor, revisada el {date}",
+      "loadingModels": "leyendo los modelos…",
+      "modelsFailed": "no se pudieron leer los modelos.",
+      "noModels": "esta cuenta no tiene modelos de chat.",
+      "where": "dónde se ejecuta",
+      "localWhere": "en este pc",
+      "localNote": "sin clave ni límites de api: usa la memoria y el procesador de este pc",
+      "balanceNote": "el saldo solo se comprueba al enviar un mensaje",
+      "keyReplaced": "clave cambiada y probada",
+      "changeKey": "cambiar clave",
+      "keyRejected": "el proveedor rechazó esta clave en el último intento.",
+      "keyRejectedHint": "puede haber caducado, haberse revocado o ser restringida / de solo lectura. cámbiala aquí; la cuenta, su nombre y tus conversaciones se quedan.",
+      "newKey": "clave nueva",
+      "testAndSave": "probar y guardar"
+    },
+    "disconnect": {
+      "title": "¿desconectar {name}?",
+      "body": "la clave se borra de este pc. tus conversaciones se quedan."
+    },
+    "none": {
+      "status": "ningún proveedor conectado",
+      "title": "orquel necesita al menos una clave para hablar con un modelo.",
+      "body": "conecta un proveedor con su propia clave de api, o usa modelos locales gratis con ollama. los modelos gratuitos de cada proveedor también funcionan.",
+      "ollamaFound": "ollama está en marcha en este pc",
+      "useLocal": "usar modelos locales",
+      "noAccount": "orquel no tiene cuenta propia: no hay usuario ni contraseña de orquel. cada proveedor se conecta con su propia clave de api, guardada cifrada en este pc.",
+      "listTitle": "conectar un proveedor",
+      "localFound": "en marcha en este pc",
+      "localHint": "modelos locales, sin clave",
+      "keyAt": "{family} · clave en {host}",
+      "more": "más proveedores llegan en la próxima beta."
+    },
+    "keyRejectedShort": "clave rechazada"
+  },
+  "palette": {
+    "title": "modelo",
+    "placeholder": "buscar un modelo",
+    "capShort": {
+      "imageIn": "img",
+      "files": "arch",
+      "tools": "herr",
+      "reasoning": "raz",
+      "webSearch": "web"
+    },
+    "loading": "leyendo modelos…",
+    "failed": "no se pudieron leer los modelos de esta cuenta",
+    "noMatch": "ningún modelo coincide",
+    "effort": "esfuerzo",
+    "effortNote": "solo los niveles que admite este modelo",
+    "levels": {
+      "default": "predeterminado",
+      "none": "ninguno",
+      "minimal": "mínimo",
+      "low": "bajo",
+      "medium": "medio",
+      "high": "alto",
+      "xhigh": "muy alto",
+      "max": "máximo",
+      "off": "no",
+      "on": "sí"
+    },
+    "keys": "↑↓ o clic elegir · ←→ esfuerzo · enter o doble clic usar · esc cerrar",
+    "noLocalModels": "ningún modelo instalado · ejecuta «ollama pull gemma3» en una terminal",
+    "noEffort": "este modelo no tiene ajuste de esfuerzo",
+    "showAll": "mostrar todos ({count} más)",
+    "showMain": "mostrar solo los principales",
+    "use": "usar",
+    "noCaps": "solo texto"
+  },
+  "chat": {
+    "newConversation": "conversación nueva",
+    "pickModel": "elegir modelo",
+    "noModel": "sin modelo",
+    "new": "nueva",
+    "messages": "mensajes",
+    "emptyTitle": "hablando con {model}",
+    "emptyBody": "escribe abajo. esta conversación aún no se guarda: al cerrar orquel se borra.",
+    "chooseTitle": "elige un modelo para empezar",
+    "chooseBody": "pulsa ctrl k para elegir un modelo",
+    "you": "tú",
+    "answering": "respondiendo…",
+    "reasoning": "razonamiento",
+    "stopped": "detenido",
+    "cutShort": "cortada: la respuesta llegó al límite de longitud del modelo",
+    "message": "mensaje",
+    "placeholder": "escribe un mensaje · / para comandos",
+    "keys": "enter envía · shift enter nueva línea · / comandos",
+    "stop": "detener",
+    "send": "enviar",
+    "keyMissing": "la clave de esta cuenta no se puede leer en este pc. conéctala de nuevo en ajustes › proveedores.",
+    "sendFailed": "no se pudo enviar el mensaje. inténtalo de nuevo.",
+    "commands": "comandos",
+    "command": {
+      "model": "elegir otro modelo (ctrl k)",
+      "effort": "cambiar el esfuerzo del modelo",
+      "new": "empezar una conversación nueva",
+      "retry": "volver a hacer la última pregunta",
+      "stop": "detener la respuesta (esc)",
+      "connect": "conectar un proveedor",
+      "providers": "abrir ajustes › proveedores",
+      "settings": "abrir ajustes"
+    },
+    "keysStreaming": "esc detiene la respuesta",
+    "fixKey": "cambiar la clave",
+    "addCredit": "añadir saldo en {host}",
+    "useLocal": "usar un modelo local gratis",
+    "thinking": "pensando…"
   }
 }

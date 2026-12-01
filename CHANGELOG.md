@@ -5,6 +5,22 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 
 ## [Unreleased]
 ### Added
+- Connect AI providers with your own API key: Anthropic (Claude), OpenAI (GPT) and local models with
+  Ollama (found automatically, no key). The key is tested before saving and kept encrypted on this PC.
+- Settings › providers: accounts per provider, preferred account, rename, test connection, disconnect,
+  and each model's real capabilities (from the provider's API or its dated documentation; "?" when not
+  verified) and the rate limits the API reports.
+- Model palette (Ctrl K) with capabilities, context size and the effort levels each model accepts.
+- Chat in one panel with live streaming, stop (button or Esc) and retry, and clear messages for every
+  provider error (invalid or restricted key, no credit with a link to add it, rate limit with wait time,
+  offline, Ollama not running…). Type "/" for commands: model, effort, new, retry, stop, connect,
+  providers, settings.
+- Change an expired or rotated key without disconnecting; accounts whose key was refused are marked.
+- Model lists show each provider's current models first, the rest behind "show all"; local models show
+  their size, and reasoning can be switched off or on for local models that support it.
+- Live status dots per provider in the status bar: ready, waiting, writing or failed (with the reason).
+- The whole flow works from the keyboard: arrow keys in every list, Ctrl K, Ctrl , and "/" commands.
+- A running answer keeps going while you visit another section.
 - Project specification, design system and brand.
 - Desktop app shell: own title bar and window buttons, section rail, status bar and empty states.
 - Settings › appearance: night/day/system theme, density, text size, reduced motion, provider colours

@@ -1,6 +1,7 @@
 import type { BackupInfo } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isBackdropClick } from './dialog';
 import { formatBytes, formatWhen } from './format';
 
 type Props = {
@@ -37,6 +38,8 @@ export function ConfirmDialog({ open, title, confirmLabel, onConfirm, onClose, c
       className="dialog"
       aria-labelledby={`${id}-title`}
       onCancel={(e) => state === 'busy' && e.preventDefault()}
+      // A click outside counts as "cancel" (never while the action runs).
+      onClick={(e) => isBackdropClick(e) && state !== 'busy' && ref.current?.close()}
       onClose={() => {
         setState('idle');
         onClose();
@@ -46,12 +49,12 @@ export function ConfirmDialog({ open, title, confirmLabel, onConfirm, onClose, c
         {title}
       </h1>
       <div className="dialog-body">{children}</div>
-      {/* Space is reserved so the buttons never move under the pointer when the message appears. */}
-      <p role="status" className={state === 'failed' ? 'dialog-status danger' : 'dialog-status'}>
-        {state === 'busy' && t('recovery.dialog.working')}
-        {state === 'failed' && t('recovery.dialog.failed')}
-      </p>
+      {/* The message shares the buttons' row: nothing moves when it appears, and no empty line. */}
       <div className="dialog-actions">
+        <p role="status" className={state === 'failed' ? 'dialog-status danger' : 'dialog-status'}>
+          {state === 'busy' && t('recovery.dialog.working')}
+          {state === 'failed' && t('recovery.dialog.failed')}
+        </p>
         <button
           type="button"
           className="button"
