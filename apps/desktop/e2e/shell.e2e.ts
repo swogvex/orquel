@@ -147,13 +147,13 @@ test('screen reader tree: landmarks, names and states', async () => {
 test('close button hover in night and day', async () => {
   const { app, page } = await launch(freshDir());
   const close = page.getByRole('button', { name: 'close', exact: true });
-  const clip = { x: 1280 - 200, y: 0, width: 200, height: 40 };
+  const controls = page.locator('.window-controls');
   await close.hover();
-  await page.screenshot({ path: join(SHOTS, 'close-hover-night.png'), clip });
+  await controls.screenshot({ path: join(SHOTS, 'close-hover-night.png') });
   await page.getByRole('button', { name: 'settings' }).click();
   await page.getByRole('radiogroup', { name: 'theme' }).getByText('day').click();
   await close.hover();
-  await page.screenshot({ path: join(SHOTS, 'close-hover-day.png'), clip });
+  await controls.screenshot({ path: join(SHOTS, 'close-hover-day.png') });
   await app.close();
 });
 
