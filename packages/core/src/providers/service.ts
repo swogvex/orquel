@@ -26,10 +26,49 @@ const MODELS_TTL_MS = 60 * 60 * 1000;
 /** Parallel streams across all panels; more is a bug or a runaway renderer, not a user. */
 export const MAX_STREAMS = 8;
 const TEST_TIMEOUT_MS = 15_000;
+/** Longest answer kept (text + reasoning); an endless stream from a bad server stops here. */
+export const MAX_ANSWER_CHARS = 2_000_000;
+
+/** Largest non-streamed answer read (a model list); a bigger one is refused before parsing. */
+export const MAX_BODY_BYTES = 20 * 1024 * 1024;
+
+/** Reads at most `limit` bytes of a body, or fails: a bad server cannot fill the core's memory. */
+async function capped(res: Response, limit: number): Promise<Response> {
+  const declared = Number(res.headers.get('content-length'));
+  if (declared > limit)
+    throw ProviderError.of('bad_request', res.status, null, 'response too large');
+  if (!res.body) return res;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > limit) throw ProviderError.of('bad_request', res.status, null, 'response too large');
+    chunks.push(chunk);
+  }
+  return new Response(new Blob(chunks as BlobPart[]), {
+    status: res.status,
+    statusText: res.statusText,
+    headers: res.headers,
+  });
+}
+
+/**
+ * Every provider call: never follows redirects (no provider API redirects, and following one could
+ * send the key or the conversation to another host, or from https down to http), and non-streamed
+ * answers are size-capped. Streams are capped by MAX_ANSWER_CHARS instead.
+ */
+export const noRedirects =
+  (fetchImpl: typeof fetch, limit = MAX_BODY_BYTES): typeof fetch =>
+  async (input, init) => {
+    const res = await fetchImpl(input, { ...init, redirect: 'error' });
+    const type = res.headers.get('content-type') ?? '';
+    return /event-stream|ndjson/.test(type) ? res : capped(res, limit);
+  };
 
 export type Adapters = Record<ProviderId, ProviderAdapter>;
 
-export function createAdapters(fetchImpl: typeof fetch = globalThis.fetch): Adapters {
+export function createAdapters(rawFetch: typeof fetch = globalThis.fetch): Adapters {
+  const fetchImpl = noRedirects(rawFetch);
   return {
     anthropic: anthropicAdapter(fetchImpl),
     openai: openaiAdapter(fetchImpl),
@@ -332,14 +371,22 @@ export class ProviderService {
         effort: input.effort,
         signal,
       });
+      let size = 0;
       for await (const part of parts) {
         if (signal.aborted) break;
+        if (part.type === 'text' || part.type === 'reasoning') {
+          size += part.delta.length;
+          if (size > MAX_ANSWER_CHARS) {
+            stopReason = 'max_tokens';
+            break;
+          }
+        }
         if (part.type === 'limits') this.saveLimits(input.accountId, part.limits);
         else if (part.type === 'done') stopReason = part.stopReason;
         else this.emit({ streamId, ...part });
       }
       if (signal.aborted) stopReason = 'cancelled';
-      else this.keyStates.set(input.accountId, 'ok');
+      else if (size <= MAX_ANSWER_CHARS) this.keyStates.set(input.accountId, 'ok');
     } catch (error) {
       if (isAbort(error, signal)) stopReason = 'cancelled';
       else {

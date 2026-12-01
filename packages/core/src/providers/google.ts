@@ -8,6 +8,7 @@ const NOT_CHAT = /(embedding|tts|transcribe|live|native-audio|image|imagen|veo|a
 
 function mapError(error: unknown): unknown {
   if (error instanceof Error && error.name === 'AbortError') return error;
+  if (error instanceof ProviderError) return error;
   if (error instanceof ApiError)
     return errorFromStatus(error.status, undefined, undefined, error.message);
   // fetch itself failed: offline, DNS, proxy.

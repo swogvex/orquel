@@ -962,9 +962,15 @@ h1 {
   align-items: center;
   gap: var(--space-9);
   inline-size: 100%;
-  max-inline-size: 1200px;
+  max-inline-size: 1400px;
   margin-inline: auto;
   padding: var(--space-9);
+}
+/* Wide windows: the provider list gets the larger share, so every note fits on one line. */
+@media (width > 1300px) {
+  .no-providers {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  }
 }
 .no-providers-intro,
 .no-providers-list {
@@ -1065,7 +1071,8 @@ h1 {
 }
 .fact-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  /* Up to three cards stay on one row down to the minimum window, instead of leaving one alone. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   margin: 0;
   border: 1px solid var(--line);
 }
@@ -1080,6 +1087,10 @@ h1 {
 }
 .fact-card dd {
   margin: 0;
+}
+.address {
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 .table-scroll {
   overflow-x: auto;

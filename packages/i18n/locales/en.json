@@ -328,7 +328,7 @@
       "localFound": "running on this pc",
       "localHint": "local models, no key",
       "keyAt": "{family} · key at {host}",
-      "more": "more providers arrive in the next beta.",
+      "more": "missing yours? connect it as \"openai-compatible\" with its address.",
       "localRunning": "{provider} is running on this pc"
     },
     "keyRejectedShort": "key rejected",
@@ -421,6 +421,11 @@
     "fixKey": "change the key",
     "addCredit": "add credit at {host}",
     "useLocal": "use a free local model",
-    "thinking": "thinking…"
+    "thinking": "thinking…",
+    "freeBusy": "free models are shared and often busy. pick another free model, or \"openrouter/free\", which routes to one that is free right now."
+  },
+  "app": {
+    "preparing": "preparing encrypted storage…",
+    "preparingBody": "the first start takes a few seconds while windows keeps the encryption key safe."
   }
 }

@@ -91,7 +91,13 @@ export function checkBaseUrl(provider: ProviderId, url: string | null): boolean 
       (Object.values(QWEN_REGIONS) as string[]).includes(url) ||
       (u.protocol === 'https:' && u.hostname.endsWith('.aliyuncs.com'))
     );
-  return u.protocol === 'https:' || local;
+  // A page could otherwise use a custom endpoint to probe the local network (routers, cloud metadata).
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  const privateIp =
+    /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
+    /^(::1?|f[cd][0-9a-f]{2}:|fe80:)/i.test(host);
+  const loopbackTls = u.protocol === 'https:' && (host === '127.0.0.1' || host === 'localhost');
+  return (u.protocol === 'https:' && !privateIp) || local || loopbackTls;
 }
 export const BaseUrl = z.string().max(300).nullable();
 

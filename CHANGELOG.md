@@ -24,6 +24,9 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 - New providers: Google Gemini (free tier marked), xAI Grok, DeepSeek, Mistral, Perplexity, Alibaba Qwen
   (choose your key's region), Moonshot Kimi, OpenRouter (Claude, GPT, Gemini and more with one key; free
   models marked), LM Studio, and any OpenAI-compatible server by address (key optional).
+- When a free model is busy, the error offers another model and explains that free models are shared.
+- Safer provider calls: redirects are never followed, very large answers and model lists are capped,
+  https custom endpoints cannot point at the local network, and the window recovers if it crashes.
 - The chat has a quiet living background (the website's ASCII field) with a plain lane behind messages.
 - Project specification, design system and brand.
 - Desktop app shell: own title bar and window buttons, section rail, status bar and empty states.

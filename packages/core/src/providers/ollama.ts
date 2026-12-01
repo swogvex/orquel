@@ -55,7 +55,7 @@ export function ollamaAdapter(fetchImpl: typeof fetch, base = OLLAMA_URL): Provi
     try {
       res = await fetchImpl(`${base}${path}`, init);
     } catch (error) {
-      if ((error as Error).name === 'AbortError') throw error;
+      if ((error as Error).name === 'AbortError' || error instanceof ProviderError) throw error;
       // Nothing listening: Ollama is not installed or not running.
       throw ProviderError.of('unavailable');
     }
