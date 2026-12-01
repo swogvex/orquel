@@ -1,3 +1,6 @@
+import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { readJson, writeJson } from './store';
 
 /** The part of Electron's safeStorage we use (DPAPI on Windows: tied to the signed-in Windows user). */
@@ -67,4 +70,39 @@ export function createSecretStore(file: string, cipher: Cipher) {
       });
     },
   };
+}
+
+const DB_KEY_ID = 'core:database-key';
+
+/**
+ * The database key, created on first run. Returns null when a stored key cannot be decrypted while
+ * encrypted data exists (another Windows user, broken DPAPI): replacing it would lose that data.
+ * A new key is only handed out once `durable` resolves, so no data is encrypted with a key that a
+ * crash could still lose.
+ */
+export async function databaseKey(
+  store: ReturnType<typeof createSecretStore>,
+  { hasEncryptedData, durable }: { hasEncryptedData: boolean; durable: () => Promise<void> },
+): Promise<string | null> {
+  const key = await store.get(DB_KEY_ID);
+  if (key) return key;
+  if (hasEncryptedData && (await store.has(DB_KEY_ID))) return null;
+  const fresh = randomBytes(32).toString('hex');
+  await store.set(DB_KEY_ID, fresh);
+  await durable();
+  return fresh;
+}
+
+/**
+ * On Windows, safeStorage seals values with a key Chromium keeps in "Local State", which it writes
+ * ~10 s after creating it. A crash before that loses it, and every value sealed with it. Waits for
+ * that file to hold the key (up to `limitMs`, then carries on; the next clean exit writes it too).
+ */
+export async function chromiumKeySaved(userData: string, limitMs = 20_000): Promise<void> {
+  const file = join(userData, 'Local State');
+  for (const end = Date.now() + limitMs; Date.now() < end;) {
+    const text = await readFile(file, 'utf8').catch(() => '');
+    if (text.includes('"os_crypt"')) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
 }

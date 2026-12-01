@@ -7,7 +7,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { OrquelApi } from '../src/shared/ipc';
@@ -22,6 +22,8 @@ async function launch(userData: string) {
   });
   const page = await app.firstWindow();
   await page.locator('.shell').waitFor();
+  // First run: storage starts once the new database key is safe on disk (~10 s, see chromiumKeySaved).
+  await page.evaluate('window.orquel.app.recoveryStatus()');
   return { app, page };
 }
 const api = <T>(page: Page, fn: (o: OrquelApi) => Promise<T>) =>
@@ -76,6 +78,11 @@ test('creates the database and a daily backup, and exits cleanly', async () => {
     .poll(() => api(page, (o) => o.backup.list()).then((l) => l.map((b) => b.reason)))
     .toEqual(['daily']);
   expect(existsSync(join(dir, 'orquel.db'))).toBe(true);
+  // Encrypted at rest: no plain SQLite header; the key lives sealed in secrets.json.
+  expect(readFileSync(join(dir, 'orquel.db')).subarray(0, 15).toString()).not.toBe(
+    'SQLite format 3',
+  );
+  expect(readFileSync(join(dir, 'secrets.json'), 'utf8')).toContain('core:database-key');
   expect(existsSync(join(dir, 'core.running'))).toBe(true);
   await app.close();
   expect(existsSync(join(dir, 'core.running'))).toBe(false);
@@ -84,9 +91,15 @@ test('creates the database and a daily backup, and exits cleanly', async () => {
 test('rejects malformed backup commands from the page', async () => {
   const { app, page } = await launch(freshDir());
   for (const bad of ['../orquel.db', '20261201-000000-daily/../../x', 42, { id: 'x' }])
-    await expect(
-      page.evaluate(`window.orquel.backup.restore(${JSON.stringify(bad)})`),
-    ).rejects.toThrow();
+    for (const cmd of ['restore', 'delete'])
+      await expect(
+        page.evaluate(`window.orquel.backup.${cmd}(${JSON.stringify(bad)})`),
+      ).rejects.toThrow();
+  // Automatic backups cannot be deleted from the page, only rotated by the app.
+  const [daily] = await api(page, (o) => o.backup.list());
+  await expect(
+    page.evaluate(`window.orquel.backup.delete(${JSON.stringify(daily?.id)})`),
+  ).rejects.toThrow();
   // start fresh is refused while the database is healthy
   await expect(page.evaluate('window.orquel.app.startFresh()')).rejects.toThrow();
   await app.close();
@@ -133,7 +146,46 @@ test('storage page lists backups, creates one and confirms before restoring', as
   await axe(page);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+
+  // Only the manual backup offers delete; it asks first, then the row goes away.
+  await expect(list.getByRole('button', { name: /^delete the backup/ })).toHaveCount(1);
+  await list.getByRole('button', { name: /^delete the backup from today/ }).click();
+  const confirm = page.getByRole('dialog', { name: 'delete this backup?' });
+  await expect(confirm.getByRole('button', { name: 'cancel' })).toBeFocused();
+  await axe(page);
+  await confirm.getByRole('button', { name: 'delete backup' }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByRole('status').getByText('backup deleted')).toBeVisible();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(list.getByText('manual')).toBeHidden();
   await app.close();
+});
+
+test('a database key this windows user cannot open locks the app without touching the data', async () => {
+  const dir = freshDir();
+  const first = await launch(dir);
+  await expect.poll(() => existsSync(join(dir, 'backups'))).toBe(true);
+  await first.app.close();
+  const secrets = join(dir, 'secrets.json');
+  const sealed = JSON.parse(readFileSync(secrets, 'utf8')) as { entries: Record<string, string> };
+  sealed.entries['core:database-key'] = Buffer.from('sealed by someone else').toString('base64');
+  writeFileSync(secrets, JSON.stringify(sealed));
+  const before = readFileSync(join(dir, 'orquel.db'));
+
+  const { app, page } = await launch(dir);
+  await expect(page.getByRole('heading', { name: 'your data is locked' })).toBeVisible();
+  expect(await api(page, (o) => o.app.recoveryStatus())).toEqual({ state: 'locked' });
+  await resize(app, 1280, 800);
+  await page.screenshot({ path: join(SHOTS, 'locked-1280.png') });
+  await axe(page);
+  await openStorage(page);
+  await expect(page.locator('.backup-list').getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^restore the backup/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'back up now' })).toBeDisabled();
+  await app.close();
+  expect(readFileSync(join(dir, 'orquel.db')).equals(before)).toBe(true);
+  // The unreadable key is kept, never replaced by a new one.
+  expect(readFileSync(secrets, 'utf8')).toContain(sealed.entries['core:database-key']);
 });
 
 test('a crash with intact data shows a notice that can be dismissed', async () => {
