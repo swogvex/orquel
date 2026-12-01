@@ -72,6 +72,14 @@ export class Core {
       const pending = pendingMigrations(db, this.migrations);
       if (pending.length && schemaVersion(db) > 0) createBackup(db, this.dataDir, 'migration', now);
       migrate(db, this.migrations);
+      if (existed && crashed)
+        logActivity(db, {
+          kind: 'app.recovered',
+          actor: 'app',
+          summary: 'Recovered after an unexpected exit',
+        });
+      // A file that opens but lacks our tables fails here, and counts as damaged too.
+      pruneActivity(db, undefined, now.getTime());
     } catch (error) {
       db?.close();
       if (error instanceof Error && error.message === 'database is newer than this app')
@@ -82,14 +90,12 @@ export class Core {
 
     this.db = db;
     this.status = existed && crashed ? { state: 'recovered' } : { state: 'ok' };
-    if (this.status.state === 'recovered')
-      logActivity(db, {
-        kind: 'app.recovered',
-        actor: 'app',
-        summary: 'Recovered after an unexpected exit',
-      });
-    pruneActivity(db, undefined, now.getTime());
-    this.dailyBackup(now);
+    try {
+      this.dailyBackup(now);
+    } catch (error) {
+      // A failed backup must not keep the app from opening; the hourly check tries again.
+      console.error('daily backup failed', error);
+    }
     return this.status;
   }
 
@@ -169,7 +175,7 @@ export class Core {
       throw new CoreError('damaged');
     }
     // Undo point: the current data becomes a backup of its own before it is replaced.
-    if (this.db) createBackup(this.db, this.dataDir, 'restore');
+    const safety = this.db ? createBackup(this.db, this.dataDir, 'restore') : undefined;
     this.close();
     try {
       restoreBackup(this.dataDir, id, this.key, { liveIsCorrupt });
@@ -178,6 +184,13 @@ export class Core {
       throw new CoreError('damaged');
     }
     this.start();
+    if (this.status.state === 'corrupt' && safety) {
+      // The backup passed the checks but the app cannot run on it: put back the data from just before.
+      this.close();
+      restoreBackup(this.dataDir, safety.id, this.key, { liveIsCorrupt: true });
+      this.start();
+      throw new CoreError('damaged');
+    }
     if (this.db)
       logActivity(this.db, { kind: 'backup.restored', actor: 'user', summary: `Restored ${id}` });
   }

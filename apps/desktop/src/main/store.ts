@@ -1,4 +1,4 @@
-import { open, readFile, rename } from 'node:fs/promises';
+import { open, readFile, rename, rm } from 'node:fs/promises';
 
 /** Parsed JSON from `file`, or undefined when it is missing or unreadable. */
 export async function readJson(file: string): Promise<unknown> {
@@ -16,7 +16,9 @@ export function writeJson(file: string, data: unknown): Promise<void> {
   const write = async () => {
     const tmp = `${file}.tmp`;
     // fsync before rename, so after a power cut the file is the old or the new version, never empty.
-    const handle = await open(tmp, 'w');
+    // A fresh file, never an existing one: a planted hardlink at .tmp must not be written through.
+    await rm(tmp, { force: true });
+    const handle = await open(tmp, 'wx');
     try {
       await handle.writeFile(JSON.stringify(data, null, 2), 'utf8');
       await handle.sync();

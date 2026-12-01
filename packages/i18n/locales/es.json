@@ -155,6 +155,6 @@
       "failed": "no ha funcionado. tus datos no han cambiado."
     },
     "lockedTitle": "tus datos están bloqueados",
-    "lockedBody": "orquel cifra tus datos con una clave que solo puede abrir el usuario de windows que los creó. entra en windows con ese usuario para verlos. no se ha cambiado ni borrado nada."
+    "lockedBody": "orquel no puede leer la clave que abre tus datos. solo funciona con el usuario de windows que los creó y se guarda en secrets.json, en la carpeta de datos. no se ha cambiado ni borrado nada."
   }
 }
