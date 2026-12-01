@@ -1,5 +1,6 @@
 import {
   AccountInfo,
+  checkBaseUrl,
   LOCAL_PROVIDERS,
   ApiLimits,
   ModelInfo,
@@ -15,7 +16,9 @@ import { logActivity } from '../log/activity';
 import type { Db } from '../storage/db';
 import { anthropicAdapter } from './anthropic';
 import { ollamaAdapter } from './ollama';
-import { openaiAdapter } from './openai';
+import { compatAdapter, mistralModels, openRouterModels } from './compat';
+import { googleAdapter } from './google';
+import { openaiAdapter, responsesAdapter } from './openai';
 import { ProviderError, type ProviderAdapter } from './types';
 
 /** Model lists change rarely; refresh at most hourly unless the user asks. */
@@ -30,8 +33,50 @@ export function createAdapters(fetchImpl: typeof fetch = globalThis.fetch): Adap
   return {
     anthropic: anthropicAdapter(fetchImpl),
     openai: openaiAdapter(fetchImpl),
+    google: googleAdapter(fetchImpl),
+    xai: responsesAdapter(fetchImpl, { provider: 'xai', baseURL: 'https://api.x.ai/v1' }),
+    // Perplexity's Agent API speaks the Responses format on /v1/agent and has no models endpoint.
+    perplexity: responsesAdapter(fetchImpl, {
+      provider: 'perplexity',
+      baseURL: 'https://api.perplexity.ai/v1',
+      path: '/agent',
+      staticFallback: true,
+    }),
+    deepseek: compatAdapter(fetchImpl, {
+      provider: 'deepseek',
+      baseURL: 'https://api.deepseek.com',
+      usage: true,
+      effort: (level) => ({ reasoning_effort: level }),
+    }),
+    mistral: compatAdapter(fetchImpl, {
+      provider: 'mistral',
+      baseURL: 'https://api.mistral.ai/v1',
+      models: mistralModels,
+    }),
+    qwen: compatAdapter(fetchImpl, { provider: 'qwen', baseURL: null, usage: true }),
+    moonshot: compatAdapter(fetchImpl, {
+      provider: 'moonshot',
+      baseURL: 'https://api.moonshot.ai/v1',
+      usage: true,
+    }),
+    openrouter: compatAdapter(fetchImpl, {
+      provider: 'openrouter',
+      baseURL: 'https://openrouter.ai/api/v1',
+      usage: true,
+      effort: (level) => ({ reasoning: { effort: level } }),
+      models: (raw) => openRouterModels(raw),
+      // Its model list is public, so the key is checked on its own endpoint.
+      verifyPath: '/key',
+    }),
     // Main only passes ORQUEL_OLLAMA_URL in unpackaged builds (tests), always a 127.0.0.1 address.
     ollama: ollamaAdapter(fetchImpl, process.env['ORQUEL_OLLAMA_URL'] || undefined),
+    lmstudio: compatAdapter(fetchImpl, {
+      provider: 'lmstudio',
+      baseURL: 'http://127.0.0.1:1234/v1',
+      local: true,
+      usage: true,
+    }),
+    custom: compatAdapter(fetchImpl, { provider: 'custom', baseURL: null, usage: true }),
   };
 }
 
@@ -52,6 +97,7 @@ interface AccountRow {
   key_hint: string | null;
   created_at: number;
   limits: string | null;
+  base_url: string | null;
 }
 
 const parseJson = <T>(schema: z.ZodType<T>, raw: string | null): T | null => {
@@ -94,6 +140,7 @@ export class ProviderService {
         createdAt: r.created_at,
         limits: parseJson(ApiLimits, r.limits),
         keyState: this.keyStates.get(r.id) ?? 'unknown',
+        baseUrl: r.base_url,
       });
       return parsed.success ? [parsed.data] : [];
     });
@@ -105,7 +152,10 @@ export class ProviderService {
     alias: string;
     keyHint: string | null;
     preferred: boolean;
+    baseUrl: string | null;
   }): AccountInfo {
+    // Checked again here: the address decides where the key is sent.
+    if (!checkBaseUrl(input.provider, input.baseUrl)) throw new CoreError('failed');
     const db = this.db();
     const now = Date.now();
     db.transaction(() => {
@@ -115,8 +165,16 @@ export class ProviderService {
       if (preferred)
         db.prepare('UPDATE accounts SET preferred = 0 WHERE provider = ?').run(input.provider);
       db.prepare(
-        'INSERT INTO accounts (id, provider, alias, preferred, key_hint, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      ).run(input.id, input.provider, input.alias, preferred ? 1 : 0, input.keyHint, now);
+        'INSERT INTO accounts (id, provider, alias, preferred, key_hint, created_at, base_url) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).run(
+        input.id,
+        input.provider,
+        input.alias,
+        preferred ? 1 : 0,
+        input.keyHint,
+        now,
+        input.baseUrl,
+      );
       logActivity(db, {
         kind: 'account.connected',
         actor: 'user',
@@ -179,13 +237,17 @@ export class ProviderService {
   async test(
     provider: ProviderId,
     key: string | null,
+    baseUrl: string | null,
     accountId: string | null,
   ): Promise<TestResult> {
-    if (accountId) this.account(accountId);
+    const url = accountId ? this.account(accountId).baseUrl : baseUrl;
+    if (!checkBaseUrl(provider, url))
+      return { ok: false, error: { kind: 'bad_request', status: null, retryAfterMs: null } };
     try {
       const { models, limits } = await this.adapters[provider].listModels(
         key,
         AbortSignal.timeout(TEST_TIMEOUT_MS),
+        url,
       );
       if (accountId) {
         this.saveModels(accountId, models);
@@ -204,13 +266,13 @@ export class ProviderService {
 
   /** Cached list when fresh; otherwise asks the provider (and falls back to the cache if it fails). */
   async listModels(accountId: string, key: string | null, refresh: boolean): Promise<ModelInfo[]> {
-    const { provider } = this.account(accountId);
+    const { provider, baseUrl } = this.account(accountId);
     const cached = this.cachedModels(accountId);
     // Local runtimes answer instantly and change when the user installs a model: always ask them.
     const live = refresh || LOCAL_PROVIDERS.includes(provider);
     if (cached && !live && Date.now() - cached.fetchedAt < MODELS_TTL_MS) return cached.models;
     try {
-      const { models, limits } = await this.adapters[provider].listModels(key);
+      const { models, limits } = await this.adapters[provider].listModels(key, undefined, baseUrl);
       this.saveModels(accountId, models);
       if (limits) this.saveLimits(accountId, limits);
       return models;
@@ -232,13 +294,13 @@ export class ProviderService {
     messages: ChatMessage[];
     effort: string | null;
   }): void {
-    const { provider } = this.account(input.accountId);
+    const { provider, baseUrl } = this.account(input.accountId);
     if (this.streams.has(input.streamId) || this.streams.size >= MAX_STREAMS)
       throw new CoreError('busy');
     const controller = new AbortController();
     this.streams.set(input.streamId, controller);
     const info = this.cachedModels(input.accountId)?.models.find((m) => m.id === input.model);
-    void this.run(provider, input, info, controller.signal).finally(() =>
+    void this.run(provider, { ...input, baseUrl }, info, controller.signal).finally(() =>
       this.streams.delete(input.streamId),
     );
   }
@@ -254,7 +316,7 @@ export class ProviderService {
 
   private async run(
     provider: ProviderId,
-    input: Parameters<ProviderService['send']>[0],
+    input: Parameters<ProviderService['send']>[0] & { baseUrl: string | null },
     info: ModelInfo | undefined,
     signal: AbortSignal,
   ) {
@@ -263,6 +325,7 @@ export class ProviderService {
     try {
       const parts = this.adapters[provider].send({
         key: input.key,
+        baseUrl: input.baseUrl,
         model: input.model,
         info,
         messages: input.messages,

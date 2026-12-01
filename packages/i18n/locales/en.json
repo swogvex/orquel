@@ -197,7 +197,7 @@
       "server": "the provider had a problem",
       "network": "no connection to the provider",
       "bad_request": "the provider rejected the request",
-      "unavailable": "ollama is not running on this pc"
+      "unavailable": "the local app is not running on this pc"
     },
     "hint": {
       "auth": "it may have expired, been revoked or been copied incompletely. paste it again or change it in settings › providers.",
@@ -209,7 +209,7 @@
       "server": "usually temporary. try again in a moment.",
       "network": "check that you are online. a company proxy can also block it.",
       "bad_request": "the message may be too long for this model.",
-      "unavailable": "install or start ollama, then try again:"
+      "unavailable": "install or open it (and start its server), then try again:"
     },
     "support": {
       "supported": "supported",
@@ -245,7 +245,7 @@
       "getKey": "get one at",
       "keyPrivacy": "orquel only sends it to that provider.",
       "localTitle": "connect {provider}",
-      "detecting": "looking for ollama on this pc…",
+      "detecting": "looking for {provider} on this pc…",
       "doneTitle": "{provider} connected",
       "aliasLabel": "account name",
       "defaultAlias": "personal",
@@ -258,11 +258,26 @@
       "start": "start",
       "test": "test and continue",
       "next": "next",
-      "noLocalModels": "ollama has no models installed yet.",
+      "noLocalModels": "{provider} has no models yet.",
       "pullHint": "install one from a terminal, for example:",
       "browseModels": "browse ollama models",
       "balanceNote": "listing models is free, so the balance is checked when you send your first message.",
-      "keys": "↑↓ choose · enter next · esc close"
+      "keys": "↑↓ choose · enter next · esc close",
+      "customTitle": "connect an openai-compatible server",
+      "region": "region of your key",
+      "regions": {
+        "singapore": "singapore · international",
+        "us": "united states (virginia)",
+        "beijing": "china (beijing)",
+        "workspace": "my workspace address"
+      },
+      "workspaceUrl": "workspace address",
+      "regionHint": "alibaba keys only work in the region where you created them; the console shows it.",
+      "endpoint": "server address",
+      "endpointHint": "https, or http only on this pc (127.0.0.1 / localhost). usually ends in /v1.",
+      "keyOptional": "api key (optional)",
+      "customPrivacy": "the key, if any, is only sent to that address.",
+      "lmstudioHint": "download a model in lm studio, load it and start the local server (developer tab)."
     },
     "detail": {
       "testOk": "connection works · {count, plural, one {# model} other {# models}}",
@@ -294,7 +309,10 @@
       "keyRejected": "the provider rejected this key on the last try.",
       "keyRejectedHint": "it may have expired, been revoked, or be restricted / read-only. change it here; the account, its name and your conversations stay.",
       "newKey": "new key",
-      "testAndSave": "test and save"
+      "testAndSave": "test and save",
+      "noKeyNeeded": "none needed",
+      "address": "address",
+      "addressNote": "the key is only sent here"
     },
     "disconnect": {
       "title": "disconnect {name}?",
@@ -304,16 +322,31 @@
       "status": "no provider connected",
       "title": "orquel needs at least one key to talk to a model.",
       "body": "connect a provider with its own api key, or use free local models with ollama. free models of each provider work too.",
-      "ollamaFound": "ollama is running on this pc",
       "useLocal": "use local models",
       "noAccount": "orquel has no account of its own: no orquel user or password. each provider connects with its own api key, kept encrypted on this pc.",
       "listTitle": "connect a provider",
       "localFound": "running on this pc",
       "localHint": "local models, no key",
       "keyAt": "{family} · key at {host}",
-      "more": "more providers arrive in the next beta."
+      "more": "more providers arrive in the next beta.",
+      "localRunning": "{provider} is running on this pc"
     },
-    "keyRejectedShort": "key rejected"
+    "keyRejectedShort": "key rejected",
+    "family": {
+      "anthropic": "claude",
+      "openai": "gpt",
+      "google": "gemini · free tier",
+      "xai": "grok",
+      "deepseek": "deepseek",
+      "mistral": "mistral · europe",
+      "perplexity": "sonar · web search",
+      "qwen": "qwen · alibaba",
+      "moonshot": "kimi",
+      "openrouter": "claude, gpt, gemini… one key · free models",
+      "ollama": "llama, qwen, gemma…",
+      "lmstudio": "any downloaded model",
+      "custom": "any openai-compatible server (groq, llama.cpp, vllm…)"
+    }
   },
   "palette": {
     "title": "model",
@@ -348,7 +381,8 @@
     "showAll": "show all ({count} more)",
     "showMain": "show main only",
     "use": "use",
-    "noCaps": "text only"
+    "noCaps": "text only",
+    "free": "free"
   },
   "chat": {
     "newConversation": "new conversation",

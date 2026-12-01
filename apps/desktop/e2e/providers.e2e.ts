@@ -197,7 +197,7 @@ test('connect local models, choose one with ctrl k, stream an answer and stop on
     const connect = page.getByRole('dialog', { name: 'who do you want to connect?' });
     await expect(connect.getByRole('searchbox')).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(connect.getByRole('radio', { name: /openai/ })).toBeChecked();
+    await expect(connect.getByRole('radio', { name: 'openai gpt' })).toBeChecked();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog', { name: 'paste your openai key' })).toBeVisible();
     await page.keyboard.press('Escape');
@@ -226,6 +226,7 @@ test('keys stay in main, encrypted; bad inputs and unknown links are refused', a
         alias: 'work',
         key: 'sk-test-e2e-1234567890abcdef',
         preferred: true,
+        baseUrl: null,
       }),
     );
     expect(account).toMatchObject({ provider: 'openai', alias: 'work', keyHint: 'cdef' });
@@ -238,10 +239,22 @@ test('keys stay in main, encrypted; bad inputs and unknown links are refused', a
       ).toBe('refused');
     // A local provider takes no key; a cloud one needs one.
     await refused((o) =>
-      o.accounts.connect({ provider: 'ollama', alias: 'x', key: 'sk-12345678', preferred: true }),
+      o.accounts.connect({
+        provider: 'ollama',
+        alias: 'x',
+        key: 'sk-12345678',
+        preferred: true,
+        baseUrl: null,
+      }),
     );
     await refused((o) =>
-      o.accounts.connect({ provider: 'openai', alias: 'x', key: null, preferred: true }),
+      o.accounts.connect({
+        provider: 'openai',
+        alias: 'x',
+        key: null,
+        preferred: true,
+        baseUrl: null,
+      }),
     );
     await refused((o) => o.links.open('https://example.com' as never));
     await refused((o) =>
@@ -272,7 +285,7 @@ test('no providers screen at 960 and connect dialog validation', async () => {
     await axe(page);
     await page.screenshot({ path: join(SHOTS, 'no-providers-960.png') });
 
-    await page.getByRole('button', { name: 'connect openai' }).click();
+    await page.getByRole('button', { name: 'connect openai', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'paste your openai key' });
     const next = dialog.getByRole('button', { name: 'test and continue' });
     await dialog.getByLabel('api key').fill('short');

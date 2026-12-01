@@ -64,7 +64,11 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
     // Searching looks through every model; otherwise only the main ones unless "show all".
     const list = q || showAll ? g.models : mainModels(g.models, current?.model);
     return list.filter(
-      (m) => !q || `${m.name} ${m.id} ${g.account.provider}`.toLowerCase().includes(q),
+      (m) =>
+        !q ||
+        `${m.name} ${m.id} ${g.account.provider} ${m.free ? `free ${t('palette.free')}` : ''}`
+          .toLowerCase()
+          .includes(q),
     );
   };
   const rows: Row[] = groups.flatMap((g) =>
@@ -116,7 +120,7 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
   const optionLabel = (m: ModelInfo) => {
     const yes = CAP_COLUMNS.filter((c) => m[c] === 'supported').map((c) => t(`providers.col.${c}`));
     return [
-      m.params ? `${m.name}, ${m.params}` : m.name,
+      [m.name, m.params, m.free ? t('palette.free') : null].filter(Boolean).join(', '),
       yes.length ? yes.join(', ') : t('palette.noCaps'),
       `${formatTokens(m.contextTokens)} ${t('providers.col.context')}`,
     ].join(' · ');
@@ -199,7 +203,9 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
             <div key={g.account.id} role="group" aria-label={`${meta.name} · ${g.account.alias}`}>
               <p className={`palette-group ${meta.tint}`} aria-hidden="true">
                 {meta.name}
-                {multi(g.account) && <span className="mute"> · {g.account.alias}</span>}
+                {(multi(g.account) || meta.address === 'custom') && (
+                  <span className="mute"> · {g.account.alias}</span>
+                )}
               </p>
               {g.models === 'loading' && (
                 <p className="palette-note mute">{t('palette.loading')}</p>
@@ -233,6 +239,7 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
                       </span>
                       <span className="truncate">{m.name}</span>
                       {m.params && <span className="mute palette-params">{m.params}</span>}
+                      {m.free && <span className="tag">{t('palette.free')}</span>}
                     </span>
                     {CAP_COLUMNS.map((c) => (
                       <span key={c} className="palette-cap">

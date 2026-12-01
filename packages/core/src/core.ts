@@ -118,7 +118,12 @@ export class Core {
       case 'accounts.list':
         return this.providers.listAccounts();
       case 'accounts.test':
-        return this.providers.test(request.provider, request.key, request.accountId);
+        return this.providers.test(
+          request.provider,
+          request.key,
+          request.baseUrl,
+          request.accountId,
+        );
       case 'accounts.add':
         return this.providers.addAccount(request);
       case 'accounts.keyChanged':

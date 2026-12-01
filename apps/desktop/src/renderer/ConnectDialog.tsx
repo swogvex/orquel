@@ -1,13 +1,16 @@
 import type { AccountInfo, ProviderId, TestResult } from '@orquel/ipc-contract';
+import { QWEN_REGION_URLS, type QwenRegion } from './providers';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isBackdropClick } from './dialog';
 import { wrap } from './keyboard';
-import { errorText, formatCount, PROVIDERS, providerOf } from './providers';
+import { errorText, formatCount, PROVIDERS, providerOf, searchText } from './providers';
 
 type Step = 'provider' | 'key' | 'done';
 /** Same rule as the contract's ApiKey (kept here so the page does not ship the schema library). */
 const KEY_SHAPE = /^[!-~]{8,512}$/;
+/** First check of an address (main and core check it for real): https, or plain http on this PC. */
+const URL_SHAPE = /^(https:\/\/[^\s/]+|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?)(\/\S*)?$/;
 type Test = { state: 'idle' } | { state: 'testing' } | { state: 'done'; result: TestResult };
 
 type Props = {
@@ -37,6 +40,9 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
   const [alias, setAlias] = useState(startsLocal ? t('providers.connect.localAlias') : '');
   const [preferred, setPreferred] = useState(true);
   const [saving, setSaving] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const [region, setRegion] = useState<QwenRegion | 'workspace'>('singapore');
+  const [workspaceUrl, setWorkspaceUrl] = useState('');
+  const [endpoint, setEndpoint] = useState('');
   // A test answered after "back" or close belongs to a previous attempt: ignore it.
   const attempt = useRef(0);
 
@@ -53,13 +59,28 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
     setAlias(providerOf(p).local ? t('providers.connect.localAlias') : '');
     setPreferred(true);
     setSaving('idle');
+    setEndpoint('');
   };
 
+  // Where this account talks to: Qwen's region (or workspace host), a custom endpoint, or fixed.
+  const baseUrl =
+    meta.address === 'region'
+      ? region === 'workspace'
+        ? workspaceUrl.trim()
+        : QWEN_REGION_URLS[region]
+      : meta.address === 'custom'
+        ? endpoint.trim()
+        : null;
+  const urlOk = baseUrl === null || URL_SHAPE.test(baseUrl);
+  const keyValue = key.trim() || null;
+  // An optional key may stay empty; a typed key always needs the right shape.
+  const keyOk = meta.keyNeed === 'optional' && !key.trim() ? true : KEY_SHAPE.test(key.trim());
+
   /** Asks the core to list models with this key; only the latest attempt's answer is used. */
-  const request = (p: ProviderId, k: string | null) => {
+  const request = (p: ProviderId, k: string | null, url: string | null = null) => {
     const mine = ++attempt.current;
     window.orquel.accounts
-      .test({ provider: p, key: k })
+      .test({ provider: p, key: k, baseUrl: url })
       .catch((): TestResult => ({
         ok: false,
         error: { kind: 'server', status: null, retryAfterMs: null },
@@ -70,9 +91,9 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
         if (result.ok) setStep('done');
       });
   };
-  const runTest = (p: ProviderId, k: string | null) => {
+  const runTest = (p: ProviderId, k: string | null, url: string | null = null) => {
     setTest({ state: 'testing' });
-    request(p, k);
+    request(p, k, url);
   };
 
   useEffect(() => {
@@ -88,15 +109,15 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
     if (step === 'provider') {
       reset('key');
       if (meta.local) runTest(provider, null);
-    } else if (step === 'key' && !meta.local && KEY_SHAPE.test(key.trim()))
-      runTest(provider, key.trim());
+    } else if (step === 'key' && !meta.local && keyOk && urlOk)
+      runTest(provider, keyValue, baseUrl);
   };
 
   const save = (then: 'close' | 'another') => {
     const name = alias.trim() || t('providers.connect.defaultAlias');
     setSaving('busy');
     window.orquel.accounts
-      .connect({ provider, alias: name, key: meta.local ? null : key.trim(), preferred })
+      .connect({ provider, alias: name, key: meta.local ? null : keyValue, preferred, baseUrl })
       .then(
         () => {
           onConnected();
@@ -107,10 +128,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
       );
   };
 
-  const filtered = PROVIDERS.filter((p) =>
-    `${p.name} ${p.family}`.includes(query.trim().toLowerCase()),
-  );
-  const keyOk = KEY_SHAPE.test(key.trim());
+  const filtered = PROVIDERS.filter((p) => searchText(p, t).includes(query.trim().toLowerCase()));
   const result = test.state === 'done' ? test.result : undefined;
   const stepNo = { provider: 1, key: 2, done: 3 }[step];
   const failed = result && !result.ok ? result.error : undefined;
@@ -125,7 +143,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
         onClose();
       }}
       // A click outside closes it, unless a key has been typed (it would be lost by accident).
-      onClick={(e) => isBackdropClick(e) && !key.trim() && ref.current?.close()}
+      onClick={(e) => isBackdropClick(e) && !key.trim() && !endpoint.trim() && ref.current?.close()}
     >
       <form
         className="connect-form"
@@ -168,7 +186,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
                 setQuery(e.target.value);
                 // Keep a visible choice selected while filtering.
                 const next = PROVIDERS.filter((p) =>
-                  `${p.name} ${p.family}`.includes(e.target.value.trim().toLowerCase()),
+                  searchText(p, t).includes(e.target.value.trim().toLowerCase()),
                 );
                 if (next.length && !next.some((p) => p.id === provider))
                   setProvider(next[0]?.id ?? provider);
@@ -193,7 +211,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
                   />
                   <span className={p.tint}>{p.name}</span>
                   <span className="mute choice-note">
-                    {p.local ? t('providers.local') : p.family}
+                    {p.local ? t('providers.local') : t(`providers.family.${p.id}`)}
                   </span>
                 </label>
               ))}
@@ -208,10 +226,70 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
         {step === 'key' && !meta.local && (
           <>
             <h1 id={`${id}-title`} className="dialog-title">
-              {t('providers.connect.keyTitle', { provider: meta.name })}
+              {meta.address === 'custom'
+                ? t('providers.connect.customTitle')
+                : t('providers.connect.keyTitle', { provider: meta.name })}
             </h1>
+            {meta.address === 'region' && (
+              <fieldset className="region-list">
+                <legend className="field-label">{t('providers.connect.region')}</legend>
+                {(['singapore', 'us', 'beijing', 'workspace'] as const).map((r) => (
+                  <label key={r} className="choice choice-compact">
+                    <input
+                      type="radio"
+                      name={`${id}-region`}
+                      checked={region === r}
+                      onChange={() => setRegion(r)}
+                    />
+                    <span>{t(`providers.connect.regions.${r}`)}</span>
+                  </label>
+                ))}
+                {region === 'workspace' && (
+                  <input
+                    className="field"
+                    type="url"
+                    aria-label={t('providers.connect.workspaceUrl')}
+                    placeholder="https://….aliyuncs.com/compatible-mode/v1"
+                    spellCheck={false}
+                    value={workspaceUrl}
+                    aria-invalid={workspaceUrl && !urlOk ? true : undefined}
+                    onChange={(e) => setWorkspaceUrl(e.target.value)}
+                  />
+                )}
+                <p className="mute small">{t('providers.connect.regionHint')}</p>
+              </fieldset>
+            )}
+            {meta.address === 'custom' && (
+              <>
+                <label className="field-label" htmlFor={`${id}-url`}>
+                  {t('providers.connect.endpoint')}
+                </label>
+                <input
+                  id={`${id}-url`}
+                  className="field"
+                  type="url"
+                  placeholder="https://api.example.com/v1 · http://127.0.0.1:8080/v1"
+                  spellCheck={false}
+                  autoFocus
+                  value={endpoint}
+                  aria-invalid={endpoint && !urlOk ? true : undefined}
+                  aria-describedby={`${id}-url-hint`}
+                  onChange={(e) => {
+                    setEndpoint(e.target.value);
+                    if (test.state === 'done') setTest({ state: 'idle' });
+                  }}
+                />
+                <p id={`${id}-url-hint`} className="mute small">
+                  {t('providers.connect.endpointHint')}
+                </p>
+              </>
+            )}
             <label className="field-label" htmlFor={`${id}-key`}>
-              {t('providers.connect.keyLabel')}
+              {t(
+                meta.keyNeed === 'optional'
+                  ? 'providers.connect.keyOptional'
+                  : 'providers.connect.keyLabel',
+              )}
             </label>
             <div className={failed ? 'key-field invalid' : 'key-field'}>
               <input
@@ -220,7 +298,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
                 type={showKey ? 'text' : 'password'}
                 autoComplete="off"
                 spellCheck={false}
-                autoFocus
+                autoFocus={meta.address !== 'custom'}
                 value={key}
                 aria-invalid={failed ? true : undefined}
                 aria-describedby={`${id}-checks`}
@@ -264,17 +342,21 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
                 <p className="mute">{t(`providers.hint.${failed.kind}`)}</p>
               </div>
             )}
-            <p className="mute">
-              {t('providers.connect.getKey')}{' '}
-              <button
-                type="button"
-                className="link"
-                onClick={() => void window.orquel.links.open(meta.keyLink)}
-              >
-                {meta.keyHost}
-              </button>
-              . {t('providers.connect.keyPrivacy')}
-            </p>
+            {meta.keyLink ? (
+              <p className="mute">
+                {t('providers.connect.getKey')}{' '}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => meta.keyLink && void window.orquel.links.open(meta.keyLink)}
+                >
+                  {meta.keyHost}
+                </button>
+                . {t('providers.connect.keyPrivacy')}
+              </p>
+            ) : (
+              <p className="mute">{t('providers.connect.customPrivacy')}</p>
+            )}
           </>
         )}
 
@@ -284,7 +366,8 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
               {t('providers.connect.localTitle', { provider: meta.name })}
             </h1>
             <p role="status" className={failed ? 'danger' : 'mute'}>
-              {test.state === 'testing' && t('providers.connect.detecting')}
+              {test.state === 'testing' &&
+                t('providers.connect.detecting', { provider: meta.name })}
               {failed && errorText(t, failed)}
             </p>
             {failed && (
@@ -293,7 +376,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
                 <button
                   type="button"
                   className="link"
-                  onClick={() => void window.orquel.links.open(meta.keyLink)}
+                  onClick={() => meta.keyLink && void window.orquel.links.open(meta.keyLink)}
                 >
                   {meta.keyHost}
                 </button>
@@ -343,19 +426,28 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
             )}
             {meta.local && result.models === 0 && (
               <div className="error-box attention-box">
-                <p className="attention">{t('providers.connect.noLocalModels')}</p>
-                <p className="mute">
-                  {t('providers.connect.pullHint')} <code className="code">ollama pull gemma3</code>
+                <p className="attention">
+                  {t('providers.connect.noLocalModels', { provider: meta.name })}
                 </p>
-                <p>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => void window.orquel.links.open('ollama-models')}
-                  >
-                    {t('providers.connect.browseModels')}
-                  </button>
-                </p>
+                {provider === 'ollama' ? (
+                  <>
+                    <p className="mute">
+                      {t('providers.connect.pullHint')}{' '}
+                      <code className="code">ollama pull qwen3:4b</code>
+                    </p>
+                    <p>
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => void window.orquel.links.open('ollama-models')}
+                      >
+                        {t('providers.connect.browseModels')}
+                      </button>
+                    </p>
+                  </>
+                ) : (
+                  <p className="mute">{t('providers.connect.lmstudioHint')}</p>
+                )}
               </div>
             )}
             {!meta.local && (
@@ -409,7 +501,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
               aria-busy={test.state === 'testing' || saving === 'busy'}
               disabled={
                 (step === 'provider' && !filtered.some((p) => p.id === provider)) ||
-                (step === 'key' && (!keyOk || test.state === 'testing')) ||
+                (step === 'key' && (!keyOk || !urlOk || test.state === 'testing')) ||
                 saving === 'busy'
               }
             >

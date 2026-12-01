@@ -197,7 +197,7 @@
       "server": "el proveedor tuvo un problema",
       "network": "sin conexión con el proveedor",
       "bad_request": "el proveedor rechazó la petición",
-      "unavailable": "ollama no está en marcha en este pc"
+      "unavailable": "la aplicación local no está en marcha en este pc"
     },
     "hint": {
       "auth": "puede haber caducado, estar revocada o mal copiada. pégala de nuevo o cámbiala en ajustes › proveedores.",
@@ -209,7 +209,7 @@
       "server": "suele ser pasajero. inténtalo en un momento.",
       "network": "comprueba que tienes internet. un proxy de empresa también puede bloquearlo.",
       "bad_request": "puede que el mensaje sea demasiado largo para este modelo.",
-      "unavailable": "instala o abre ollama y vuelve a intentarlo:"
+      "unavailable": "instálala o ábrela (y arranca su servidor) y vuelve a intentarlo:"
     },
     "support": {
       "supported": "soportado",
@@ -245,7 +245,7 @@
       "getKey": "consíguela en",
       "keyPrivacy": "orquel solo la envía a ese proveedor.",
       "localTitle": "conectar {provider}",
-      "detecting": "buscando ollama en este pc…",
+      "detecting": "buscando {provider} en este pc…",
       "doneTitle": "{provider} conectado",
       "aliasLabel": "nombre de la cuenta",
       "defaultAlias": "personal",
@@ -258,11 +258,26 @@
       "start": "empezar",
       "test": "probar y seguir",
       "next": "siguiente",
-      "noLocalModels": "ollama aún no tiene modelos instalados.",
+      "noLocalModels": "{provider} aún no tiene modelos.",
       "pullHint": "instala uno desde una terminal, por ejemplo:",
       "browseModels": "ver modelos de ollama",
       "balanceNote": "listar modelos es gratis, así que el saldo se comprueba al enviar tu primer mensaje.",
-      "keys": "↑↓ elegir · enter seguir · esc cerrar"
+      "keys": "↑↓ elegir · enter seguir · esc cerrar",
+      "customTitle": "conectar un servidor compatible con openai",
+      "region": "región de tu clave",
+      "regions": {
+        "singapore": "singapur · internacional",
+        "us": "estados unidos (virginia)",
+        "beijing": "china (pekín)",
+        "workspace": "la dirección de mi espacio de trabajo"
+      },
+      "workspaceUrl": "dirección del espacio de trabajo",
+      "regionHint": "las claves de alibaba solo funcionan en la región donde las creaste; la consola lo indica.",
+      "endpoint": "dirección del servidor",
+      "endpointHint": "https, o http solo en este pc (127.0.0.1 / localhost). suele terminar en /v1.",
+      "keyOptional": "clave de api (opcional)",
+      "customPrivacy": "la clave, si la hay, solo se envía a esa dirección.",
+      "lmstudioHint": "descarga un modelo en lm studio, cárgalo y arranca el servidor local (pestaña developer)."
     },
     "detail": {
       "testOk": "la conexión funciona · {count, plural, one {# modelo} other {# modelos}}",
@@ -294,7 +309,10 @@
       "keyRejected": "el proveedor rechazó esta clave en el último intento.",
       "keyRejectedHint": "puede haber caducado, haberse revocado o ser restringida / de solo lectura. cámbiala aquí; la cuenta, su nombre y tus conversaciones se quedan.",
       "newKey": "clave nueva",
-      "testAndSave": "probar y guardar"
+      "testAndSave": "probar y guardar",
+      "noKeyNeeded": "no hace falta",
+      "address": "dirección",
+      "addressNote": "la clave solo se envía aquí"
     },
     "disconnect": {
       "title": "¿desconectar {name}?",
@@ -304,16 +322,31 @@
       "status": "ningún proveedor conectado",
       "title": "orquel necesita al menos una clave para hablar con un modelo.",
       "body": "conecta un proveedor con su propia clave de api, o usa modelos locales gratis con ollama. los modelos gratuitos de cada proveedor también funcionan.",
-      "ollamaFound": "ollama está en marcha en este pc",
       "useLocal": "usar modelos locales",
       "noAccount": "orquel no tiene cuenta propia: no hay usuario ni contraseña de orquel. cada proveedor se conecta con su propia clave de api, guardada cifrada en este pc.",
       "listTitle": "conectar un proveedor",
       "localFound": "en marcha en este pc",
       "localHint": "modelos locales, sin clave",
       "keyAt": "{family} · clave en {host}",
-      "more": "más proveedores llegan en la próxima beta."
+      "more": "más proveedores llegan en la próxima beta.",
+      "localRunning": "{provider} está en marcha en este pc"
     },
-    "keyRejectedShort": "clave rechazada"
+    "keyRejectedShort": "clave rechazada",
+    "family": {
+      "anthropic": "claude",
+      "openai": "gpt",
+      "google": "gemini · capa gratuita",
+      "xai": "grok",
+      "deepseek": "deepseek",
+      "mistral": "mistral · europa",
+      "perplexity": "sonar · búsqueda web",
+      "qwen": "qwen · alibaba",
+      "moonshot": "kimi",
+      "openrouter": "claude, gpt, gemini… una clave · modelos gratis",
+      "ollama": "llama, qwen, gemma…",
+      "lmstudio": "cualquier modelo descargado",
+      "custom": "cualquier servidor compatible con openai (groq, llama.cpp, vllm…)"
+    }
   },
   "palette": {
     "title": "modelo",
@@ -348,7 +381,8 @@
     "showAll": "mostrar todos ({count} más)",
     "showMain": "mostrar solo los principales",
     "use": "usar",
-    "noCaps": "solo texto"
+    "noCaps": "solo texto",
+    "free": "gratis"
   },
   "chat": {
     "newConversation": "conversación nueva",

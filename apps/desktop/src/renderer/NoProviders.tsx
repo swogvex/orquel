@@ -2,32 +2,33 @@ import type { ProviderId } from '@orquel/ipc-contract';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { arrowFocus } from './keyboard';
-import { PROVIDERS } from './providers';
+import { PROVIDERS, searchText } from './providers';
 
 /**
  * Shown instead of the chat while no account exists: why a key is needed, and the provider list.
- * Ollama is looked for once, so "use local models" is offered only when it is really running.
+ * Local runtimes are looked for once, so "use local models" is offered only when one really runs.
  */
 export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void }) {
   const { t } = useTranslation();
   const id = useId();
   const [query, setQuery] = useState('');
-  const [ollama, setOllama] = useState<'checking' | 'found' | 'absent'>('checking');
+  // Local runtimes found running on this PC (Ollama, LM Studio).
+  const [running, setRunning] = useState<ProviderId[]>([]);
 
   useEffect(() => {
     let live = true;
-    window.orquel.accounts.test({ provider: 'ollama', key: null }).then(
-      (r) => live && setOllama(r.ok ? 'found' : 'absent'),
-      () => live && setOllama('absent'),
-    );
+    for (const p of PROVIDERS.filter((x) => x.local))
+      window.orquel.accounts.test({ provider: p.id, key: null, baseUrl: null }).then(
+        (r) => live && r.ok && setRunning((ids) => [...ids, p.id]),
+        () => undefined,
+      );
     return () => {
       live = false;
     };
   }, []);
+  const firstLocal = PROVIDERS.find((p) => running.includes(p.id));
 
-  const filtered = PROVIDERS.filter((p) =>
-    `${p.name} ${p.family}`.includes(query.trim().toLowerCase()),
-  );
+  const filtered = PROVIDERS.filter((p) => searchText(p, t).includes(query.trim().toLowerCase()));
 
   return (
     <div className="no-providers">
@@ -40,10 +41,10 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
           {t('providers.none.title')}
         </h1>
         <p className="mute">{t('providers.none.body')}</p>
-        {ollama === 'found' && (
+        {firstLocal && (
           <div className="note note-row">
-            <span>{t('providers.none.ollamaFound')}</span>
-            <button type="button" className="link" onClick={() => onConnect('ollama')}>
+            <span>{t('providers.none.localRunning', { provider: firstLocal.name })}</span>
+            <button type="button" className="link" onClick={() => onConnect(firstLocal.id)}>
               {t('providers.none.useLocal')}
             </button>
           </div>
@@ -75,8 +76,17 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
               <span className={p.tint}>{p.name}</span>
               <span className="mute provider-row-note">
                 {p.local
-                  ? t(ollama === 'found' ? 'providers.none.localFound' : 'providers.none.localHint')
-                  : t('providers.none.keyAt', { family: p.family, host: p.keyHost })}
+                  ? t(
+                      running.includes(p.id)
+                        ? 'providers.none.localFound'
+                        : 'providers.none.localHint',
+                    )
+                  : p.keyNeed === 'optional'
+                    ? t('providers.family.custom')
+                    : t('providers.none.keyAt', {
+                        family: t(`providers.family.${p.id}`),
+                        host: p.keyHost,
+                      })}
               </span>
               <button
                 type="button"

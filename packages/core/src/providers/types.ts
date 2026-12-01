@@ -16,6 +16,8 @@ export type StreamPart =
 
 export interface SendRequest {
   key: string | null;
+  /** The account's own address (Qwen region, custom endpoint); null = the provider's fixed one. */
+  baseUrl: string | null;
   model: string;
   /** Cached info for `model`, when we have it (max output, effort levels). */
   info: ModelInfo | undefined;
@@ -29,7 +31,7 @@ export interface SendRequest {
  * report or document is `unknown`.
  */
 export interface ProviderAdapter {
-  listModels(key: string | null, signal?: AbortSignal): Promise<ModelList>;
+  listModels(key: string | null, signal?: AbortSignal, baseUrl?: string | null): Promise<ModelList>;
   send(req: SendRequest): AsyncIterable<StreamPart>;
 }
 
@@ -67,6 +69,12 @@ type HeaderBag = Pick<Headers, 'get'> | undefined;
 /** Maps an HTTP status (plus the provider's error code and message, if any) to an error kind. */
 export function errorFromStatus(status: number, headers?: HeaderBag, code?: unknown, detail = '') {
   // Anthropic answers 400 with "credit balance is too low"; OpenAI 429 with insufficient_quota.
+  // Gemini and xAI answer a wrong key with 400 ("API key not valid", "Incorrect API key").
+  if (
+    status === 400 &&
+    /api[ _-]?key[ _-]?(not valid|invalid)|incorrect api key|invalid api key/i.test(detail)
+  )
+    return ProviderError.of('auth', status, null, detail);
   // Restricted or read-only keys (e.g. OpenAI "Missing scopes") can list models but not chat.
   if ((status === 401 || status === 403) && /insufficient permissions|missing scope/i.test(detail))
     return ProviderError.of('entitlement', status, null, detail);
@@ -135,5 +143,6 @@ export function unknownModel(id: string, name = id): ModelInfo {
     checkedAt: null,
     tier: 'main',
     params: null,
+    free: null,
   };
 }

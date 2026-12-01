@@ -1,6 +1,7 @@
 import type { AccountInfo, ChatMessage, ProviderErrorInfo } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChatField } from './ChatField';
 import type { ModelChoice } from './ModelPalette';
 import { errorText, providerOf } from './providers';
 
@@ -275,75 +276,83 @@ export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = fal
         </div>
       </header>
 
-      <div
-        ref={log}
-        className="chat-log"
-        role="log"
-        aria-label={t('chat.messages')}
-        tabIndex={0}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-        }}
-      >
-        {!turns.length && (
-          <div className="empty chat-empty">
-            <p className="empty-title">
-              {usable ? t('chat.emptyTitle', { model: usable.name }) : t('chat.chooseTitle')}
-            </p>
-            <p className="empty-body">{usable ? t('chat.emptyBody') : t('chat.chooseBody')}</p>
-            {!usable && (
-              <button
-                type="button"
-                className="button button-primary"
-                onClick={() => onAction('pickModel')}
-              >
-                {t('chat.pickModel')}
-              </button>
-            )}
-          </div>
-        )}
-        {turns.map((turn, i) =>
-          turn.role === 'user' ? (
-            <article key={i} className="turn turn-user">
-              <p className="turn-who mute">{t('chat.you')}</p>
-              <p className="turn-text">{turn.content}</p>
-            </article>
-          ) : (
-            <article key={i} className="turn turn-assistant" aria-busy={turn.state === 'streaming'}>
-              <p className="turn-who">
-                <span className={providerOf(turn.provider).tint}>{turn.model}</span>
-                {turn.state === 'streaming' && (
-                  <span className="live">
-                    {' '}
-                    <span aria-hidden="true">▶</span>{' '}
-                    {t(turn.reasoning && !turn.content ? 'chat.thinking' : 'chat.answering')}
-                  </span>
-                )}
+      {/* The field lives behind the log; with messages, a plain lane keeps them easy to read. */}
+      <div className="chat-stage">
+        <ChatField active={!hidden} />
+        <div
+          ref={log}
+          className={turns.length ? 'chat-log has-turns' : 'chat-log'}
+          role="log"
+          aria-label={t('chat.messages')}
+          tabIndex={0}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          }}
+        >
+          {!turns.length && (
+            <div className="empty chat-empty">
+              <p className="empty-title">
+                {usable ? t('chat.emptyTitle', { model: usable.name }) : t('chat.chooseTitle')}
               </p>
-              {turn.reasoning && (
-                <details className="reasoning">
-                  <summary className="mute">{t('chat.reasoning')}</summary>
-                  <p className="turn-text mute">{turn.reasoning}</p>
-                </details>
+              <p className="empty-body">{usable ? t('chat.emptyBody') : t('chat.chooseBody')}</p>
+              {!usable && (
+                <button
+                  type="button"
+                  className="button button-primary"
+                  onClick={() => onAction('pickModel')}
+                >
+                  {t('chat.pickModel')}
+                </button>
               )}
-              {turn.content && <p className="turn-text">{turn.content}</p>}
-              {turn.state === 'cancelled' && <p className="mute small">{t('chat.stopped')}</p>}
-              {turn.state === 'max_tokens' && (
-                <p className="attention small">{t('chat.cutShort')}</p>
-              )}
-              {turn.state === 'error' && turn.error && (
-                <ErrorBox
-                  error={turn.error}
-                  provider={turn.provider}
-                  onAction={onAction}
-                  hasLocal={accounts.some((a) => providerOf(a.provider).local)}
-                  onRetry={i === turns.length - 1 && !streamId ? retry : null}
-                />
-              )}
-            </article>
-          ),
-        )}
+            </div>
+          )}
+          {turns.map((turn, i) =>
+            turn.role === 'user' ? (
+              <article key={i} className="turn turn-user">
+                <p className="turn-who mute">{t('chat.you')}</p>
+                <p className="turn-text">{turn.content}</p>
+              </article>
+            ) : (
+              <article
+                key={i}
+                className="turn turn-assistant"
+                aria-busy={turn.state === 'streaming'}
+              >
+                <p className="turn-who">
+                  <span className={providerOf(turn.provider).tint}>{turn.model}</span>
+                  {turn.state === 'streaming' && (
+                    <span className="live">
+                      {' '}
+                      <span aria-hidden="true">▶</span>{' '}
+                      {t(turn.reasoning && !turn.content ? 'chat.thinking' : 'chat.answering')}
+                    </span>
+                  )}
+                </p>
+                {turn.reasoning && (
+                  <details className="reasoning">
+                    <summary className="mute">{t('chat.reasoning')}</summary>
+                    <p className="turn-text mute">{turn.reasoning}</p>
+                  </details>
+                )}
+                {turn.content && <p className="turn-text">{turn.content}</p>}
+                {turn.state === 'cancelled' && <p className="mute small">{t('chat.stopped')}</p>}
+                {turn.state === 'max_tokens' && (
+                  <p className="attention small">{t('chat.cutShort')}</p>
+                )}
+                {turn.state === 'error' && turn.error && (
+                  <ErrorBox
+                    error={turn.error}
+                    provider={turn.provider}
+                    onAction={onAction}
+                    hasLocal={accounts.some((a) => providerOf(a.provider).local)}
+                    onRetry={i === turns.length - 1 && !streamId ? retry : null}
+                  />
+                )}
+              </article>
+            ),
+          )}
+        </div>
       </div>
 
       {/* One line kept even when empty, so the composer never jumps when a message appears. */}

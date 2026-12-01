@@ -21,6 +21,10 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 - Live status dots per provider in the status bar: ready, waiting, writing or failed (with the reason).
 - The whole flow works from the keyboard: arrow keys in every list, Ctrl K, Ctrl , and "/" commands.
 - A running answer keeps going while you visit another section.
+- New providers: Google Gemini (free tier marked), xAI Grok, DeepSeek, Mistral, Perplexity, Alibaba Qwen
+  (choose your key's region), Moonshot Kimi, OpenRouter (Claude, GPT, Gemini and more with one key; free
+  models marked), LM Studio, and any OpenAI-compatible server by address (key optional).
+- The chat has a quiet living background (the website's ASCII field) with a plain lane behind messages.
 - Project specification, design system and brand.
 - Desktop app shell: own title bar and window buttons, section rail, status bar and empty states.
 - Settings › appearance: night/day/system theme, density, text size, reduced motion, provider colours
