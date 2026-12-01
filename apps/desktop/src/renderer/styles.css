@@ -644,6 +644,12 @@ h1 {
 .backup-reason {
   color: var(--mute);
 }
+/* Restore is always last, so it lines up on every row whether or not delete is there. */
+.backup-actions {
+  display: flex;
+  justify-content: end;
+  gap: var(--space-2);
+}
 .backup-size {
   color: var(--mute);
 }
@@ -655,7 +661,7 @@ h1 {
   .backup-size {
     grid-column: 1;
   }
-  .backup-row .button {
+  .backup-actions {
     grid-row: 1 / span 3;
     grid-column: 2;
   }

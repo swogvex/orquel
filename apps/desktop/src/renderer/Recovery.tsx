@@ -111,3 +111,20 @@ export function RecoveryScreen({ onSeeAll }: { onSeeAll: () => void }) {
     </section>
   );
 }
+
+/** The database key cannot be read by this Windows user: nothing is opened, changed or offered. */
+export function LockedScreen() {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <section className="empty recovery" aria-labelledby={`${id}-title`}>
+      <p className="empty-glyph attention" aria-hidden="true">
+        [!]
+      </p>
+      <h1 id={`${id}-title`} className="empty-title">
+        {t('recovery.lockedTitle')}
+      </h1>
+      <p className="empty-body">{t('recovery.lockedBody')}</p>
+    </section>
+  );
+}

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createSecretStore, type Cipher } from './secrets';
+import { createSecretStore, databaseKey, type Cipher } from './secrets';
 
 // Reversible stand-in for DPAPI: enough to prove the file never holds the plain value.
 const fakeCipher = (available = true): Cipher => ({
@@ -57,5 +57,45 @@ describe('secret store', () => {
       },
     };
     expect(await createSecretStore(path, broken).get('k')).toBeUndefined();
+  });
+});
+
+const now = { hasEncryptedData: false, durable: () => Promise.resolve() };
+
+describe('database key', () => {
+  it('creates a random 256-bit key once and keeps returning it', async () => {
+    const path = file();
+    const key = await databaseKey(createSecretStore(path, fakeCipher()), now);
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(await databaseKey(createSecretStore(path, fakeCipher()), now)).toBe(key);
+    expect(await databaseKey(createSecretStore(file(), fakeCipher()), now)).not.toBe(key);
+  });
+
+  it('waits until a new key is durable before handing it out', async () => {
+    let saved = false;
+    const key = databaseKey(createSecretStore(file(), fakeCipher()), {
+      hasEncryptedData: false,
+      durable: () => new Promise<void>((r) => setTimeout(() => ((saved = true), r()), 50)),
+    });
+    expect(saved).toBe(false);
+    await key;
+    expect(saved).toBe(true);
+  });
+
+  it('never replaces a stored key it cannot decrypt while encrypted data exists', async () => {
+    const path = file();
+    await databaseKey(createSecretStore(path, fakeCipher()), now);
+    const before = readFileSync(path, 'utf8');
+    const otherUser: Cipher = {
+      ...fakeCipher(),
+      decryptString: () => {
+        throw new Error('wrong user');
+      },
+    };
+    const locked = { hasEncryptedData: true, durable: now.durable };
+    expect(await databaseKey(createSecretStore(path, otherUser), locked)).toBeNull();
+    expect(readFileSync(path, 'utf8')).toBe(before);
+    // A key lost before any data used it (crash in the first seconds) is simply replaced.
+    expect(await databaseKey(createSecretStore(path, otherUser), now)).toMatch(/^[0-9a-f]{64}$/);
   });
 });

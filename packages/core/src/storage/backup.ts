@@ -15,7 +15,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { isIntact, latestVersion, openDb, schemaVersion, type Db } from './db';
+import { encryptIfPlain, isIntact, latestVersion, openDb, schemaVersion, type Db } from './db';
 
 export const DB_FILE = 'orquel.db';
 export const SETTINGS_FILE = 'settings.json';
@@ -139,15 +139,29 @@ export function pruneBackups(dataDir: string): void {
   }
 }
 
-/**
- * Replaces the live database and settings with a backup. The database must be closed.
- * The backup is checked first (complete, intact, not from a newer app); a damaged live database is
- * moved aside instead of deleted, so nothing is lost for good.
- */
-/** Throws unless the backup is complete, intact and not from a newer app. Opens it read-only. */
-export function verifyBackup(dataDir: string, id: string): void {
+/** Encrypts backups made before the database was encrypted. A backup that fails stays as it was. */
+export function encryptPlainBackups(dataDir: string, key: string): void {
+  for (const b of listBackups(dataDir)) {
+    try {
+      encryptIfPlain(join(backupsDir(dataDir), b.id, DB_FILE), key);
+    } catch (error) {
+      console.error(`could not encrypt backup ${b.id}`, error);
+    }
+  }
+}
+
+/** Deletes one manual backup folder; automatic ones are rotated by the app. */
+export function deleteBackup(dataDir: string, id: string): boolean {
+  // readBackup only accepts a real folder of ours, so this never follows a link out of backups/.
+  if (readBackup(dataDir, id)?.reason !== 'manual') return false;
+  rmSync(join(backupsDir(dataDir), id), { recursive: true, force: true });
+  return true;
+}
+
+/** Throws unless the backup is complete, intact, opens with this key and is not from a newer app. */
+export function verifyBackup(dataDir: string, id: string, key: string): void {
   if (!readBackup(dataDir, id)) throw new Error('backup not found');
-  const check = openDb(join(backupsDir(dataDir), id, DB_FILE), { readOnly: true });
+  const check = openDb(join(backupsDir(dataDir), id, DB_FILE), key, { readOnly: true });
   try {
     if (!isIntact(check)) throw new Error('backup is damaged');
     if (schemaVersion(check) > latestVersion()) throw new Error('backup is from a newer app');
@@ -156,12 +170,17 @@ export function verifyBackup(dataDir: string, id: string): void {
   }
 }
 
+/**
+ * Replaces the live database and settings with a backup. The database must be closed.
+ * The backup is checked first; a damaged live database is moved aside instead of deleted.
+ */
 export function restoreBackup(
   dataDir: string,
   id: string,
+  key: string,
   options: { liveIsCorrupt: boolean },
 ): void {
-  verifyBackup(dataDir, id);
+  verifyBackup(dataDir, id, key);
   const source = join(backupsDir(dataDir), id);
 
   const live = join(dataDir, DB_FILE);

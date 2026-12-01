@@ -89,7 +89,7 @@
       "create": "back up now",
       "creating": "backing up…",
       "created": "backup created",
-      "createDisabled": "not available while the data is damaged",
+      "createDisabled": "not available while the data cannot be opened",
       "listTitle": "backups",
       "loading": "loading backups…",
       "error": "could not read the backups.",
@@ -102,8 +102,8 @@
         "migration": "before an update",
         "restore": "before a restore"
       },
-      "secretsNote": "api keys never go into a backup",
-      "secretsNoteBody": "if you restore on another pc you will paste them again. on purpose.",
+      "secretsNote": "your data and backups are encrypted",
+      "secretsNoteBody": "they only open on this pc, with your windows user. api keys never go into a backup.",
       "autoTitle": "automatic",
       "frequency": "frequency",
       "frequencyValue": "once a day",
@@ -115,9 +115,17 @@
       "backups": "backups",
       "total": "total",
       "openError": "could not open the folder.",
-      "keepHint": "manual backups stay until you delete them",
+      "keepHint": "manual backups stay until you delete them here",
       "tooSoon": "wait a few seconds before another backup.",
-      "createFailed": "the backup could not be created."
+      "createFailed": "the backup could not be created.",
+      "delete": "delete",
+      "deleteLabel": "delete the backup from {when}",
+      "deleted": "backup deleted",
+      "deleteDialog": {
+        "title": "delete this backup?",
+        "body": "its folder is removed from the disk. this cannot be undone.",
+        "confirm": "delete backup"
+      }
     }
   },
   "recovery": {
@@ -145,6 +153,8 @@
       "confirmFresh": "start from scratch and restart",
       "working": "working…",
       "failed": "it did not work. your data has not changed."
-    }
+    },
+    "lockedTitle": "your data is locked",
+    "lockedBody": "orquel encrypts your data with a key that only the windows user who created it can open. sign in to windows with that user to see it. nothing has been changed or deleted."
   }
 }

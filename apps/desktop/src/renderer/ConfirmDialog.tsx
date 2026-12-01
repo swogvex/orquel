@@ -7,7 +7,7 @@ type Props = {
   open: boolean;
   title: string;
   confirmLabel: string;
-  /** Resolves when done (the app then restarts); rejects to show the failure message. */
+  /** Resolves when done (the caller closes the dialog or the app restarts); rejects to show the failure. */
   onConfirm: () => Promise<void>;
   onClose: () => void;
   children: ReactNode;

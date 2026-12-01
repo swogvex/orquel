@@ -4,8 +4,11 @@ import { join } from 'node:path';
 
 const TIMEOUT_MS = 30_000;
 
-/** Starts the core utility process for `dataDir` and returns a typed, validated request function. */
-export function startCore(dataDir: string) {
+/**
+ * Starts the core utility process for `dataDir` and returns a typed, validated request function.
+ * `dbKey` goes over the private message port only (never argv or env); null keeps the core locked.
+ */
+export function startCore(dataDir: string, dbKey: Promise<string | null>) {
   const child = utilityProcess.fork(join(__dirname, 'core-host.js'), [], {
     serviceName: 'orquel-core',
     // The core needs no secrets or user environment; Windows still needs its system folders.
@@ -16,7 +19,8 @@ export function startCore(dataDir: string) {
     },
   });
   const { port1, port2 } = new MessageChannelMain();
-  child.postMessage({ dataDir }, [port2]);
+  // Requests sent before the key is ready wait in the port's queue.
+  void dbKey.then((key) => child.postMessage({ dataDir, dbKey: key }, [port2]));
 
   let nextId = 1;
   let alive = true;

@@ -7,6 +7,7 @@ import {
   net,
   protocol,
   screen,
+  safeStorage,
   session,
   shell,
   type IpcMainEvent,
@@ -15,12 +16,14 @@ import {
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { hasEncryptedData } from '@orquel/core/files';
 import { pickLanguage } from '@orquel/i18n';
 import { BackupId } from '@orquel/ipc-contract';
 import { CH } from '../shared/ipc';
 import { loadSettings, parsePatch, type Settings } from '../shared/settings';
 import { resolveAppPath } from './app-path';
 import { startCore } from './core';
+import { chromiumKeySaved, createSecretStore, databaseKey } from './secrets';
 import { readJson, writeJson } from './store';
 import { restoreWindowState } from './window-state';
 
@@ -116,6 +119,11 @@ function registerIpc() {
     if (!id.success) throw new Error('invalid input');
     await core.request({ cmd: 'backup.restore', id: id.data });
     restart();
+  });
+  onCore(CH.deleteBackup, async (input) => {
+    const id = BackupId.safeParse(input);
+    if (!id.success) throw new Error('invalid input');
+    await core.request({ cmd: 'backup.delete', id: id.data });
   });
   onCore(CH.startFresh, async (input) => {
     noInput(input);
@@ -226,7 +234,17 @@ void app.whenReady().then(async () => {
   });
 
   settings = loadSettings(await readJson(settingsFile()), pickLanguage(app.getLocale()));
-  core = startCore(app.getPath('userData'));
+  const userData = app.getPath('userData');
+  const secrets = createSecretStore(join(userData, 'secrets.json'), safeStorage);
+  // Not awaited: the window opens at once; on first run storage waits until the key is safe on disk.
+  const dbKey = databaseKey(secrets, {
+    hasEncryptedData: hasEncryptedData(userData),
+    durable: () => chromiumKeySaved(userData),
+  }).catch((error: unknown) => {
+    console.error('database key unavailable', error);
+    return null;
+  });
+  core = startCore(userData, dbKey);
   registerIpc();
   // The "system" theme follows Windows; keep the resize background in step with it.
   nativeTheme.on('updated', syncBackground);

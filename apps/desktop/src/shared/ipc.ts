@@ -12,6 +12,7 @@ export const CH = {
   listBackups: 'backup:list',
   createBackup: 'backup:create',
   restoreBackup: 'backup:restore',
+  deleteBackup: 'backup:delete',
   recoveryStatus: 'app:recovery-status',
   startFresh: 'app:start-fresh',
   openBackupsFolder: 'backup:open-folder',
@@ -38,6 +39,8 @@ export interface OrquelApi {
     create(): Promise<BackupInfo>;
     /** Replaces the data with the backup (current data is backed up first), then the app restarts. */
     restore(id: BackupId): Promise<void>;
+    /** Manual backups only; automatic ones are rotated by the app. */
+    delete(id: BackupId): Promise<void>;
     /** Opens the backups folder (and only that folder) in the file explorer. */
     openFolder(): Promise<void>;
   };

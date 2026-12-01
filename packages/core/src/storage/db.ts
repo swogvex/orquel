@@ -1,26 +1,56 @@
-import { DatabaseSync } from 'node:sqlite';
+import Database from 'better-sqlite3-multiple-ciphers';
 import { MIGRATIONS, type Migration } from './migrations';
+import { isPlain } from './files';
 
-export type Db = DatabaseSync;
+export type Db = Database.Database;
 
-/** Opens (or creates) the database with the pragmas every connection needs. */
-export function openDb(file: string, options: { readOnly?: boolean } = {}): Db {
-  const db = new DatabaseSync(file, {
-    readOnly: options.readOnly ?? false,
-    enableForeignKeyConstraints: true,
-  });
+/** 256-bit key as 64 lowercase hex chars; only this shape ever reaches a PRAGMA string. */
+export const DB_KEY = /^[0-9a-f]{64}$/;
+const checkKey = (key: string) => {
+  if (!DB_KEY.test(key)) throw new Error('invalid database key');
+};
+
+/**
+ * Opens (or creates) an encrypted database (SQLite3 Multiple Ciphers, ChaCha20-Poly1305) with the
+ * pragmas every connection needs. A wrong key or a damaged file throws here, not on first use.
+ */
+export function openDb(file: string, key: string, options: { readOnly?: boolean } = {}): Db {
+  checkKey(key);
+  const readOnly = options.readOnly ?? false;
+  const db = new Database(file, { readonly: readOnly, fileMustExist: readOnly });
   try {
-    db.exec('PRAGMA busy_timeout = 5000');
-    if (!options.readOnly) {
-      db.exec('PRAGMA journal_mode = WAL');
+    db.pragma(`hexkey = '${key}'`);
+    db.prepare('SELECT count(*) FROM sqlite_master').get(); // fails now if the key is wrong
+    db.pragma('foreign_keys = ON');
+    db.pragma('busy_timeout = 5000');
+    if (!readOnly) {
+      db.pragma('journal_mode = WAL');
       // FULL: a committed transaction survives a power cut too, not just a killed process.
-      db.exec('PRAGMA synchronous = FULL');
+      db.pragma('synchronous = FULL');
     }
   } catch (error) {
     db.close(); // a damaged file must not stay locked, or it cannot be moved aside on Windows
     throw error;
   }
   return db;
+}
+
+/**
+ * Encrypts a plain database in place (rekey runs as one SQLite transaction, so a crash leaves it
+ * plain and whole). Rekey does not work in WAL mode, so the WAL is folded back in first.
+ * Returns true when the file was plain.
+ */
+export function encryptIfPlain(file: string, key: string): boolean {
+  checkKey(key);
+  if (!isPlain(file)) return false;
+  const db = new Database(file, { fileMustExist: true });
+  try {
+    db.pragma('journal_mode = DELETE');
+    db.pragma(`hexrekey = '${key}'`);
+  } finally {
+    db.close();
+  }
+  return true;
 }
 
 /** Runs `fn` inside one write transaction; rolls back if it throws. */

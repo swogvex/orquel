@@ -16,6 +16,7 @@
     "@orquel/i18n": "workspace:*",
     "@orquel/ipc-contract": "workspace:*",
     "@orquel/tokens": "workspace:*",
+    "better-sqlite3-multiple-ciphers": "13.2.0",
     "i18next": "^27.2.6",
     "i18next-icu": "^2.7.1",
     "intl-messageformat": "^12.2.1",

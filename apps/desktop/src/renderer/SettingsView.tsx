@@ -12,9 +12,10 @@ type Props = {
   page: SettingsPage;
   onPage: (page: SettingsPage) => void;
   damaged: boolean;
+  locked: boolean;
 };
 
-export function SettingsView({ settings, update, page, onPage, damaged }: Props) {
+export function SettingsView({ settings, update, page, onPage, damaged, locked }: Props) {
   const { t } = useTranslation();
   const choice = <K extends keyof Settings>(
     key: K,
@@ -47,7 +48,7 @@ export function SettingsView({ settings, update, page, onPage, damaged }: Props)
       </nav>
       <div className="settings-page">
         {page === 'storage' ? (
-          <StorageView damaged={damaged} />
+          <StorageView damaged={damaged} locked={locked} />
         ) : (
           <div className="settings-column">
             <h1 className="page-title">{t('settings.appearance.title')}</h1>

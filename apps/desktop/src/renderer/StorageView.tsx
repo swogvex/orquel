@@ -1,7 +1,7 @@
 import type { BackupInfo, StorageSummary } from '@orquel/ipc-contract';
 import { Fragment, useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RestoreDialog } from './ConfirmDialog';
+import { ConfirmDialog, RestoreDialog } from './ConfirmDialog';
 import { formatBytes, formatWhen } from './format';
 
 /** A path that may wrap only after its backslashes. */
@@ -16,8 +16,11 @@ const Path = ({ path }: { path: string }) =>
 
 type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: T };
 
-/** Settings › storage and backups: real sizes, the backup list, restore and a manual backup. */
-export function StorageView({ damaged }: { damaged: boolean }) {
+/**
+ * Settings › storage and backups: real sizes, the backup list, restore, a manual backup and deleting
+ * manual backups. `locked`: the database key is unreadable, so only the list and sizes are shown.
+ */
+export function StorageView({ damaged, locked }: { damaged: boolean; locked: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const id = useId();
@@ -26,6 +29,7 @@ export function StorageView({ damaged }: { damaged: boolean }) {
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState({ text: '', error: false });
   const [toRestore, setToRestore] = useState<BackupInfo>();
+  const [toDelete, setToDelete] = useState<BackupInfo>();
 
   const load = useCallback(() => {
     window.orquel.backup.list().then(
@@ -62,6 +66,13 @@ export function StorageView({ damaged }: { damaged: boolean }) {
     window.orquel.backup
       .openFolder()
       .catch(() => setMessage({ text: t('settings.storage.openError'), error: true }));
+
+  const remove = (backup: BackupInfo) =>
+    window.orquel.backup.delete(backup.id).then(() => {
+      setToDelete(undefined);
+      setMessage({ text: t('settings.storage.deleted'), error: false });
+      load();
+    });
 
   const total = summary ? summary.databaseBytes + summary.backupsBytes : undefined;
   const backupsDir = summary ? `${summary.dataDir}\\backups` : undefined;
@@ -140,14 +151,28 @@ export function StorageView({ damaged }: { damaged: boolean }) {
                       {t(`settings.storage.reason.${b.reason}`)}
                     </span>
                     <span className="backup-size num">{formatBytes(b.bytes, lang)}</span>
-                    <button
-                      type="button"
-                      className="button button-small"
-                      aria-label={t('settings.storage.restoreLabel', { when })}
-                      onClick={() => setToRestore(b)}
-                    >
-                      {t('settings.storage.restore')}
-                    </button>
+                    {!locked && (
+                      <span className="backup-actions">
+                        {b.reason === 'manual' && (
+                          <button
+                            type="button"
+                            className="button button-small"
+                            aria-label={t('settings.storage.deleteLabel', { when })}
+                            onClick={() => setToDelete(b)}
+                          >
+                            {t('settings.storage.delete')}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="button button-small"
+                          aria-label={t('settings.storage.restoreLabel', { when })}
+                          onClick={() => setToRestore(b)}
+                        >
+                          {t('settings.storage.restore')}
+                        </button>
+                      </span>
+                    )}
                   </li>
                 );
               })}
@@ -205,6 +230,27 @@ export function StorageView({ damaged }: { damaged: boolean }) {
         </div>
       </div>
       <RestoreDialog backup={toRestore} onClose={() => setToRestore(undefined)} />
+      <ConfirmDialog
+        open={toDelete !== undefined}
+        title={t('settings.storage.deleteDialog.title')}
+        confirmLabel={t('settings.storage.deleteDialog.confirm')}
+        onConfirm={() => (toDelete ? remove(toDelete) : Promise.resolve())}
+        onClose={() => setToDelete(undefined)}
+      >
+        {toDelete && (
+          <dl className="facts">
+            <div className="fact">
+              <dt>{t('recovery.dialog.when')}</dt>
+              <dd>{formatWhen(toDelete.createdAt, lang, t)}</dd>
+            </div>
+            <div className="fact">
+              <dt>{t('recovery.dialog.size')}</dt>
+              <dd className="num">{formatBytes(toDelete.bytes, lang)}</dd>
+            </div>
+          </dl>
+        )}
+        <p>{t('settings.storage.deleteDialog.body')}</p>
+      </ConfirmDialog>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import i18n from 'i18next';
 import { SECTIONS, type Section, type Settings, type SettingsPatch } from '../shared/settings';
 import { applySettings, onSystemThemeChange } from './apply-settings';
 import type { RecoveryStatus } from '@orquel/ipc-contract';
-import { RecoveryNotice, RecoveryScreen } from './Recovery';
+import { LockedScreen, RecoveryNotice, RecoveryScreen } from './Recovery';
 import { SettingsView, type SettingsPage } from './SettingsView';
 import { TitleBar } from './TitleBar';
 
@@ -49,9 +49,13 @@ export function App({ initial }: { initial: Settings }) {
   };
 
   const section = settings.section;
-  const damaged = recovery === 'corrupt';
-  // The damaged-data screen replaces every section except storage, where backups can be restored.
-  const showRecoveryScreen = damaged && !(section === 'settings' && settingsPage === 'storage');
+  const locked = recovery === 'locked';
+  const damaged = recovery === 'corrupt' || locked;
+  // Damaged: the screen covers everything but storage, where backups are restored. Locked: it covers
+  // everything but settings, so language and theme still work and storage lists the backups.
+  const showRecoveryScreen = locked
+    ? section !== 'settings'
+    : damaged && !(section === 'settings' && settingsPage === 'storage');
   return (
     <div className="shell">
       <TitleBar
@@ -63,7 +67,9 @@ export function App({ initial }: { initial: Settings }) {
       <Rail current={section} onSelect={(s) => update({ section: s })} />
       <main className="main" aria-label={t(`section.${section}`)}>
         {recovery === 'recovered' && <RecoveryNotice onDismiss={() => setRecovery('ok')} />}
-        {showRecoveryScreen ? (
+        {showRecoveryScreen && locked ? (
+          <LockedScreen />
+        ) : showRecoveryScreen ? (
           <RecoveryScreen
             onSeeAll={() => {
               setSettingsPage('storage');
@@ -77,6 +83,7 @@ export function App({ initial }: { initial: Settings }) {
             page={settingsPage}
             onPage={setSettingsPage}
             damaged={damaged}
+            locked={locked}
           />
         ) : (
           <EmptySection section={section} />

@@ -1,4 +1,6 @@
+import Database from 'better-sqlite3-multiple-ciphers';
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { cpSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,7 +14,8 @@ import { MIGRATIONS, type Migration } from './storage/migrations';
 import { searchMessages, toFtsQuery } from './storage/search';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'orquel-core-'));
-const dbOf = (dir: string) => openDb(join(dir, 'orquel.db'));
+const KEY = 'a1'.repeat(32);
+const dbOf = (dir: string) => openDb(join(dir, 'orquel.db'), KEY);
 
 function addMessage(dir: string, content: string, id: string = crypto.randomUUID()) {
   const db = dbOf(dir);
@@ -29,7 +32,7 @@ const count = (dir: string, table: string) => {
 
 describe('migrations', () => {
   it('creates the schema once and is idempotent', () => {
-    const db = openDb(':memory:');
+    const db = dbOf(tmp());
     expect(migrate(db)).toBe(MIGRATIONS.length);
     expect(migrate(db)).toBe(0);
     expect(schemaVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
@@ -37,7 +40,7 @@ describe('migrations', () => {
 
   it('upgrades a database from the previous version, keeps its data and backs it up first', () => {
     const dir = tmp();
-    const old = new Core(dir); // today's schema = the "previous version" fixture
+    const old = new Core(dir, KEY); // today's schema = the "previous version" fixture
     old.start();
     addMessage(dir, 'kept across upgrades');
     old.close();
@@ -45,7 +48,7 @@ describe('migrations', () => {
       ...MIGRATIONS,
       { version: 99, name: 'add_tag', sql: 'ALTER TABLE messages ADD COLUMN tag TEXT' },
     ];
-    const core = new Core(dir, next);
+    const core = new Core(dir, KEY, next);
     expect(core.start()).toEqual({ state: 'ok' });
     core.close();
     expect(count(dir, 'messages')).toBe(1);
@@ -59,7 +62,7 @@ describe('migrations', () => {
 
   it('rolls back a failing migration and refuses databases from a newer app', () => {
     const dir = tmp();
-    new Core(dir).start();
+    new Core(dir, KEY).start();
     const broken = [
       ...MIGRATIONS,
       { version: 2, name: 'bad', sql: 'CREATE TABLE t(x); SELECT nope FROM missing;' },
@@ -69,14 +72,14 @@ describe('migrations', () => {
     expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 't'").get()).toBeUndefined();
     expect(schemaVersion(db)).toBe(1);
     db.close();
-    expect(() => new Core(dir, []).start()).toThrow(CoreError);
+    expect(() => new Core(dir, KEY, []).start()).toThrow(CoreError);
   });
 });
 
 describe('search', () => {
   it('finds words regardless of accents and keeps the index in step', () => {
     const dir = tmp();
-    new Core(dir).start();
+    new Core(dir, KEY).start();
     addMessage(dir, 'La acción terminó bien', 'm1');
     addMessage(dir, 'otra cosa', 'm2');
     let db = dbOf(dir);
@@ -95,7 +98,7 @@ describe('search', () => {
   it('treats query syntax typed by the user as plain words', () => {
     expect(toFtsQuery('a" OR NEAR(b) *')).toBe('"a"* "OR"* "NEAR"* "b"*');
     expect(toFtsQuery('  "*" ')).toBeUndefined();
-    const db = openDb(':memory:');
+    const db = dbOf(tmp());
     migrate(db);
     expect(() => searchMessages(db, 'x") OR content:*')).not.toThrow();
   });
@@ -106,7 +109,7 @@ describe('backups', () => {
     const dir = tmp();
     writeFileSync(join(dir, 'settings.json'), '{"theme":"night"}');
     writeFileSync(join(dir, 'secrets.json'), '{"entries":{"k":"cipher"}}');
-    const core = new Core(dir);
+    const core = new Core(dir, KEY);
     core.start();
     addMessage(dir, 'before');
     const backup = core.handle({ cmd: 'backup.create' });
@@ -128,7 +131,7 @@ describe('backups', () => {
 
   it('refuses unknown or damaged backups and leaves the live data alone', () => {
     const dir = tmp();
-    const core = new Core(dir);
+    const core = new Core(dir, KEY);
     core.start();
     addMessage(dir, 'live');
     expect(() => core.handle({ cmd: 'backup.restore', id: '20200101-000000-manual' })).toThrow(
@@ -143,7 +146,7 @@ describe('backups', () => {
 
   it('ignores backups reached through a junction, so pruning never deletes outside backups/', () => {
     const dir = tmp();
-    const core = new Core(dir);
+    const core = new Core(dir, KEY);
     const day = (n: number) => new Date(2026, 11, n, 9);
     core.start(day(1));
     // A real backup copied outside the data folder, plus a file that must survive.
@@ -181,7 +184,7 @@ describe('backups', () => {
 
   it.runIf(canSymlinkFiles)('ignores backups whose files are symlinks to elsewhere', () => {
     const dir = tmp();
-    const core = new Core(dir);
+    const core = new Core(dir, KEY);
     core.start();
     const elsewhere = tmp();
     writeFileSync(join(elsewhere, 'private.txt'), '{"theme":"day"}');
@@ -213,7 +216,7 @@ describe('backups', () => {
 
   it('caps manual backups to one every few seconds', () => {
     const dir = tmp();
-    const core = new Core(dir);
+    const core = new Core(dir, KEY);
     core.start();
     core.handle({ cmd: 'backup.create' });
     expect(() => core.handle({ cmd: 'backup.create' })).toThrow('too-soon');
@@ -223,7 +226,7 @@ describe('backups', () => {
 
   it('refuses a damaged backup without leaving a safety copy behind', () => {
     const dir = tmp();
-    const core = new Core(dir);
+    const core = new Core(dir, KEY);
     core.start();
     const backup = core.handle({ cmd: 'backup.create' });
     writeFileSync(join(dir, 'backups', backup.id, 'orquel.db'), 'not a database');
@@ -235,7 +238,7 @@ describe('backups', () => {
 
   it('takes one daily backup per day and keeps the newest 7', () => {
     const dir = tmp();
-    const core = new Core(dir);
+    const core = new Core(dir, KEY);
     const day = (n: number) => new Date(2026, 11, n, 9);
     core.start(day(1));
     core.dailyBackup(day(1));
@@ -251,16 +254,16 @@ describe('backups', () => {
 describe('crash recovery', () => {
   it('reports a crash with an intact database as recovered', () => {
     const dir = tmp();
-    new Core(dir).start(); // never closed: the crash marker stays
-    const core = new Core(dir);
+    new Core(dir, KEY).start(); // never closed: the crash marker stays
+    const core = new Core(dir, KEY);
     expect(core.start()).toEqual({ state: 'recovered' });
     core.close();
-    expect(new Core(dir).start()).toEqual({ state: 'ok' });
+    expect(new Core(dir, KEY).start()).toEqual({ state: 'ok' });
   });
 
   it('offers the latest backup when the database is damaged, and restoring it fixes the app', () => {
     const dir = tmp();
-    const core = new Core(dir);
+    const core = new Core(dir, KEY);
     core.start();
     addMessage(dir, 'saved');
     const backup = core.handle({ cmd: 'backup.create' });
@@ -268,7 +271,7 @@ describe('crash recovery', () => {
     writeFileSync(join(dir, 'orquel.db'), Buffer.alloc(8192, 7));
     writeFileSync(join(dir, 'core.running'), '1');
 
-    const after = new Core(dir);
+    const after = new Core(dir, KEY);
     expect(after.start()).toEqual({ state: 'corrupt', latestBackup: backup.id });
     expect(() => after.handle({ cmd: 'backup.create' })).toThrow('not-ready');
     after.handle({ cmd: 'backup.restore', id: backup.id });
@@ -280,20 +283,22 @@ describe('crash recovery', () => {
 
   it('survives the process being killed in the middle of writes', async () => {
     const dir = tmp();
-    new Core(dir).start();
+    new Core(dir, KEY).start();
     // Same pragmas as openDb; every transaction inserts 10 rows, so a torn write would break n % 10.
     const child = spawn(
       process.execPath,
       [
         '-e',
-        `const { DatabaseSync } = require('node:sqlite');
-         const db = new DatabaseSync(process.argv[1]);
+        `const Database = require(process.argv[2]);
+         const db = new Database(process.argv[1]);
+         db.pragma("hexkey = '${KEY}'");
          db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL');
          db.exec("INSERT OR IGNORE INTO conversations VALUES ('c1','t',0,0,0,NULL,NULL)");
          const ins = db.prepare("INSERT INTO messages VALUES (?, 'c1', 'user', ?, NULL, 0)");
          let i = 0; process.stdout.write('go\\n');
          for (;;) { db.exec('BEGIN'); for (let k = 0; k < 10; k++, i++) ins.run('m' + i, 'text ' + i); db.exec('COMMIT'); }`,
         join(dir, 'orquel.db'),
+        createRequire(import.meta.url).resolve('better-sqlite3-multiple-ciphers'),
       ],
       { stdio: ['ignore', 'pipe', 'ignore'] },
     );
@@ -302,7 +307,7 @@ describe('crash recovery', () => {
     child.kill('SIGKILL');
     await new Promise((r) => child.once('exit', r));
 
-    const core = new Core(dir);
+    const core = new Core(dir, KEY);
     expect(core.start().state).toBe('recovered');
     core.close();
     const rows = count(dir, 'messages');
@@ -318,12 +323,12 @@ describe('crash recovery', () => {
 describe('start fresh and summary', () => {
   it('starts a new database only when the old one is damaged, keeping the damaged file', () => {
     const dir = tmp();
-    const core = new Core(dir);
+    const core = new Core(dir, KEY);
     core.start();
     expect(() => core.handle({ cmd: 'app.startFresh' })).toThrow('not-ready');
     core.close();
     writeFileSync(join(dir, 'orquel.db'), Buffer.alloc(8192, 7));
-    const after = new Core(dir);
+    const after = new Core(dir, KEY);
     expect(after.start().state).toBe('corrupt');
     after.handle({ cmd: 'app.startFresh' });
     expect(after.handle({ cmd: 'app.recoveryStatus' })).toEqual({ state: 'ok' });
@@ -334,7 +339,7 @@ describe('start fresh and summary', () => {
 
   it('reports sizes of the database and the backups', () => {
     const dir = tmp();
-    const core = new Core(dir);
+    const core = new Core(dir, KEY);
     core.start();
     const s = core.handle({ cmd: 'storage.summary' });
     expect(s.dataDir).toBe(dir);
@@ -344,9 +349,82 @@ describe('start fresh and summary', () => {
   });
 });
 
+describe('encryption at rest', () => {
+  const plainHeader = (file: string) =>
+    readFileSync(file).subarray(0, 15).toString() === 'SQLite format 3';
+  const holds = (file: string, text: string) => readFileSync(file).includes(text);
+
+  it('keeps the database and its backups unreadable without the key', () => {
+    const dir = tmp();
+    const core = new Core(dir, KEY);
+    core.start();
+    addMessage(dir, 'secreto muy privado');
+    const backup = core.handle({ cmd: 'backup.create' });
+    core.close();
+    for (const file of [join(dir, 'orquel.db'), join(dir, 'backups', backup.id, 'orquel.db')]) {
+      expect(plainHeader(file)).toBe(false);
+      expect(holds(file, 'secreto muy privado')).toBe(false);
+    }
+    expect(() => openDb(join(dir, 'orquel.db'), 'b2'.repeat(32))).toThrow();
+    expect(() => openDb(join(dir, 'orquel.db'), "x' ; --")).toThrow('invalid database key');
+    // A different key reads as damaged; the file is not touched until the user decides.
+    expect(new Core(dir, 'b2'.repeat(32)).start().state).toBe('corrupt');
+    expect(count(dir, 'messages')).toBe(1);
+  });
+
+  it('encrypts data and backups made before encryption, keeping everything', () => {
+    const dir = tmp();
+    const core = new Core(dir, KEY);
+    core.start();
+    addMessage(dir, 'from the plain days');
+    const backup = core.handle({ cmd: 'backup.create' });
+    core.close();
+    // Turn both files back into plain SQLite, as an older build left them.
+    for (const file of [join(dir, 'orquel.db'), join(dir, 'backups', backup.id, 'orquel.db')]) {
+      const db = new Database(file);
+      db.pragma(`hexkey = '${KEY}'`);
+      db.pragma('journal_mode = DELETE');
+      db.pragma("hexrekey = ''");
+      db.close();
+      expect(plainHeader(file)).toBe(true);
+    }
+
+    const after = new Core(dir, KEY);
+    expect(after.start().state).toBe('ok');
+    expect(plainHeader(join(dir, 'orquel.db'))).toBe(false);
+    expect(plainHeader(join(dir, 'backups', backup.id, 'orquel.db'))).toBe(false);
+    expect(count(dir, 'messages')).toBe(1);
+    after.handle({ cmd: 'backup.restore', id: backup.id });
+    expect(count(dir, 'messages')).toBe(1);
+    after.close();
+  });
+});
+
+describe('deleting backups', () => {
+  it('deletes manual backups only', () => {
+    const dir = tmp();
+    const core = new Core(dir, KEY);
+    core.start();
+    const manual = core.handle({ cmd: 'backup.create' });
+    const daily = listBackups(dir).find((b) => b.reason === 'daily');
+    if (!daily) throw new Error('no daily backup');
+    // A link planted inside the folder is removed as a link; what it points to is kept.
+    const outside = tmp();
+    writeFileSync(join(outside, 'canary.txt'), 'keep me');
+    symlinkSync(outside, join(dir, 'backups', manual.id, 'link'), 'junction');
+    expect(core.handle({ cmd: 'backup.delete', id: manual.id })).toBeNull();
+    expect(existsSync(join(dir, 'backups', manual.id))).toBe(false);
+    expect(readFileSync(join(outside, 'canary.txt'), 'utf8')).toBe('keep me');
+    expect(() => core.handle({ cmd: 'backup.delete', id: manual.id })).toThrow('not-found');
+    expect(() => core.handle({ cmd: 'backup.delete', id: daily.id })).toThrow('not-found');
+    expect(existsSync(join(dir, 'backups', daily.id))).toBe(true);
+    core.close();
+  });
+});
+
 describe('activity log', () => {
   it('keeps 90 days', () => {
-    const db = openDb(':memory:');
+    const db = dbOf(tmp());
     migrate(db);
     const now = Date.UTC(2026, 11, 1);
     logActivity(db, { kind: 'x', actor: 'app', summary: 'old' }, now - 91 * 86_400_000);
@@ -364,7 +442,7 @@ describe('activity log', () => {
 
 it('does not leave a crash marker after a clean close', () => {
   const dir = tmp();
-  const core = new Core(dir);
+  const core = new Core(dir, KEY);
   core.start();
   core.close();
   expect(existsSync(join(dir, 'core.running'))).toBe(false);
