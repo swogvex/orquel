@@ -1,5 +1,81 @@
 {
-  "shell": {
-    "empty": "aquí no hay nada todavía."
+  "common": {
+    "yes": "sí",
+    "no": "no"
+  },
+  "language": {
+    "en": "english",
+    "es": "español"
+  },
+  "window": {
+    "minimize": "minimizar",
+    "maximize": "maximizar",
+    "restore": "restaurar",
+    "close": "cerrar"
+  },
+  "rail": {
+    "label": "secciones"
+  },
+  "section": {
+    "conversations": "conversaciones",
+    "projects": "proyectos",
+    "tasks": "tareas",
+    "browser": "navegador",
+    "files": "archivos",
+    "skills": "skills",
+    "usage": "uso y gasto",
+    "approvals": "aprobaciones",
+    "settings": "ajustes"
+  },
+  "empty": {
+    "notYet": "esta parte de orquel todavía no está hecha. llega en una beta posterior."
+  },
+  "status": {
+    "noProviders": "sin proveedores conectados"
+  },
+  "settings": {
+    "navLabel": "secciones de ajustes",
+    "appearance": {
+      "title": "apariencia",
+      "subtitle": "los cambios se aplican al momento",
+      "theme": {
+        "label": "tema",
+        "hint": "noche es el diseño base; día mantiene la misma rejilla",
+        "night": "noche",
+        "day": "día",
+        "system": "sistema"
+      },
+      "density": {
+        "label": "densidad",
+        "hint": "compacta muestra más filas y paneles",
+        "compact": "compacta",
+        "comfortable": "cómoda"
+      },
+      "textSize": {
+        "label": "tamaño de texto",
+        "hint": "se suma al escalado de pantalla de windows"
+      },
+      "motion": {
+        "label": "reducir movimiento",
+        "hint": "quita los puntos animados y el parpadeo",
+        "system": "sistema",
+        "reduce": "sí",
+        "full": "no"
+      },
+      "providerTint": {
+        "label": "color de los proveedores",
+        "hint": "tinte suave en el nombre de cada proveedor"
+      },
+      "language": {
+        "label": "idioma de la interfaz",
+        "hint": "inglés o español"
+      },
+      "preview": {
+        "label": "vista previa del tema",
+        "night": "vista previa · noche",
+        "day": "vista previa · día",
+        "sample": "correr pnpm test ..... 14/19"
+      }
+    }
   }
 }

@@ -1,6 +1,8 @@
 /* Design tokens, direction A "Partitura". Single source for the app and the website.
-   Night is the default; day applies with [data-theme='day'] on the root element. */
-:root {
+   Night is the default; day applies with [data-theme='day'] on the root element.
+   Either theme can also be scoped to any element (e.g. the theme preview in settings). */
+:root,
+[data-theme='night'] {
   color-scheme: dark;
 
   --bg: #0b0c0d;
@@ -17,6 +19,10 @@
   --tint-openai: #9ad0a0;
   --tint-gemini: #8fb4ff;
   --tint-other: #b9bbc0;
+
+  /* close caption hover: strong red with a white cross, like the OS, so it reads as "close window" */
+  --caption-close: #c42b1c;
+  --caption-close-ink: #ffffff;
 
   --font: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
   --text-11: 0.6875rem;
@@ -35,7 +41,8 @@
   --radius: 0;
 }
 
-:root[data-theme='day'] {
+:root[data-theme='day'],
+[data-theme='day'] {
   color-scheme: light;
 
   --bg: #f4f3ef;
@@ -44,13 +51,16 @@
   --line-strong: #bdbab2;
   --ink: #141516;
   --mute: #5e6066;
-  --live: #0f8f7d;
-  --attention: #b4561c;
+  /* live/attention darkened from the canvas values (#0f8f7d, #b4561c) to reach AA on --bg */
+  --live: #0b7568;
+  --attention: #a14c18;
   --danger: #b42323;
 
-  /* shortcut: provider tints reuse --mute until the AA day tints are picked with the app shell */
-  --tint-claude: #5e6066;
-  --tint-openai: #5e6066;
-  --tint-gemini: #5e6066;
+  --tint-claude: #9a5a2e;
+  --tint-openai: #3f7a48;
+  --tint-gemini: #3d64b8;
   --tint-other: #5e6066;
+
+  --caption-close: #c42b1c;
+  --caption-close-ink: #ffffff;
 }

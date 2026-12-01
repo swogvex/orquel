@@ -1,54 +1,167 @@
-import { app, BrowserWindow, net, protocol, session } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  net,
+  protocol,
+  screen,
+  session,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+} from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { pickLanguage } from '@orquel/i18n';
+import { CH } from '../shared/ipc';
+import { loadSettings, parsePatch, type Settings } from '../shared/settings';
 import { resolveAppPath } from './app-path';
+import { readJson, writeJson } from './store';
+import { restoreWindowState } from './window-state';
 
 // The renderer is served from app:// instead of file://, so page code cannot read arbitrary local files.
 const RENDERER_ROOT = join(__dirname, '../renderer');
+const APP_ORIGIN = 'app://orquel';
+const MIN = { x: 0, y: 0, width: 960, height: 640 };
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
-const createWindow = () => {
+const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
+const trustedOrigins = new Set([APP_ORIGIN, ...(devUrl ? [new URL(devUrl).origin] : [])]);
+
+const settingsFile = () => join(app.getPath('userData'), 'settings.json');
+const windowFile = () => join(app.getPath('userData'), 'window-state.json');
+let settings: Settings;
+
+// Night/day --bg, so the window never flashes another colour before the renderer paints.
+const backgroundFor = (theme: Settings['theme']) =>
+  theme === 'day' || (theme === 'system' && !nativeTheme.shouldUseDarkColors)
+    ? '#f4f3ef'
+    : '#0b0c0d';
+
+/** Only our own top-level page may use the IPC API (not iframes, not other origins). */
+function isTrusted(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+  const frame = event.senderFrame;
+  if (!frame || frame.parent !== null) return false;
+  try {
+    const url = new URL(frame.url);
+    return trustedOrigins.has(`${url.protocol}//${url.host}`);
+  } catch {
+    return false;
+  }
+}
+
+function registerIpc() {
+  const onWindow = (channel: string, act: (win: BrowserWindow) => void) =>
+    ipcMain.on(channel, (event) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (win && isTrusted(event)) act(win);
+    });
+  onWindow(CH.minimize, (win) => win.minimize());
+  onWindow(CH.toggleMaximize, (win) => (win.isMaximized() ? win.unmaximize() : win.maximize()));
+  onWindow(CH.close, (win) => win.close());
+  onWindow(CH.maximized, (win) => win.webContents.send(CH.maximized, win.isMaximized()));
+
+  ipcMain.handle(CH.getSettings, (event) => {
+    if (!isTrusted(event)) throw new Error('untrusted sender');
+    return settings;
+  });
+  ipcMain.handle(CH.setSettings, async (event, raw: unknown) => {
+    if (!isTrusted(event)) throw new Error('untrusted sender');
+    const patch = parsePatch(raw);
+    if (!patch) throw new Error('invalid settings');
+    settings = { ...settings, ...patch };
+    await writeJson(settingsFile(), settings);
+    if (patch.theme) {
+      for (const win of BrowserWindow.getAllWindows())
+        win.setBackgroundColor(backgroundFor(settings.theme));
+    }
+    return settings;
+  });
+}
+
+async function createWindow() {
+  const workAreas = screen.getAllDisplays().map((d) => d.workArea);
+  const state = restoreWindowState(await readJson(windowFile()), workAreas, MIN);
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 960,
-    minHeight: 640,
+    ...state.bounds,
+    minWidth: MIN.width,
+    minHeight: MIN.height,
     show: false,
-    backgroundColor: '#0b0c0d', // --bg night, avoids a white flash before the renderer paints
+    titleBarStyle: 'hidden', // own title bar; Windows keeps resize borders, snapping and Win+Z
+    backgroundColor: backgroundFor(settings.theme),
+    icon: join(__dirname, '../../resources/icon.png'),
     title: 'orquel',
     webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
     },
   });
+  if (state.maximized) win.maximize();
   win.once('ready-to-show', () => win.show());
 
-  const devUrl = process.env['ELECTRON_RENDERER_URL'];
-  if (!app.isPackaged && devUrl) void win.loadURL(devUrl);
-  else void win.loadURL('app://orquel/index.html');
-};
+  const sendMaximized = () => win.webContents.send(CH.maximized, win.isMaximized());
+  win.on('maximize', sendMaximized);
+  win.on('unmaximize', sendMaximized);
+
+  // Save the window state before it is destroyed; the async write would not survive the quit otherwise.
+  let saved = false;
+  win.on('close', (event) => {
+    if (saved) return;
+    event.preventDefault();
+    const bounds = win.getNormalBounds();
+    void writeJson(windowFile(), { ...bounds, maximized: win.isMaximized() })
+      .catch(() => undefined)
+      .finally(() => {
+        saved = true;
+        win.close();
+      });
+  });
+
+  if (devUrl) {
+    win.webContents.on('before-input-event', (_e, input) => {
+      if (input.type === 'keyDown' && input.key === 'F12') win.webContents.toggleDevTools();
+    });
+    void win.loadURL(devUrl);
+  } else void win.loadURL(`${APP_ORIGIN}/index.html`);
+}
 
 // Privileged windows never navigate away or open new windows; external links come later behind an allow list.
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-navigate', (event) => event.preventDefault());
+  contents.on('will-frame-navigate', (event) => event.preventDefault());
+  contents.on('will-redirect', (event) => event.preventDefault());
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 });
 
-void app.whenReady().then(() => {
+// No default File/Edit/View menu; Chromium still handles copy, paste and undo in text fields.
+Menu.setApplicationMenu(null);
+
+void app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
     callback(false),
   );
+  session.defaultSession.setPermissionCheckHandler(() => false);
   protocol.handle('app', (request) => {
     const file = resolveAppPath(RENDERER_ROOT, new URL(request.url).pathname);
-    return file ? net.fetch(pathToFileURL(file).toString()) : new Response(null, { status: 404 });
+    // Missing files answer 404 like path escapes do, instead of a generic network error.
+    return file
+      ? net.fetch(pathToFileURL(file).toString()).catch(() => new Response(null, { status: 404 }))
+      : new Response(null, { status: 404 });
   });
-  createWindow();
+
+  settings = loadSettings(await readJson(settingsFile()), pickLanguage(app.getLocale()));
+  registerIpc();
+  await createWindow();
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
   });
 });
 

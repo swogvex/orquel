@@ -1,0 +1,109 @@
+import { useId } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { Settings, SettingsPatch } from '../shared/settings';
+
+type Props = { settings: Settings; update: (patch: SettingsPatch) => void };
+
+export function SettingsView({ settings, update }: Props) {
+  const { t } = useTranslation();
+  const choice = <K extends keyof Settings>(
+    key: K,
+    values: Settings[K][],
+    label: (v: Settings[K]) => string,
+  ) => (
+    <Segmented
+      label={t(`settings.appearance.${String(key)}.label`)}
+      hint={t(`settings.appearance.${String(key)}.hint`)}
+      value={settings[key]}
+      options={values.map((v) => ({ value: v, label: label(v) }))}
+      onChange={(v) => update({ [key]: v } as SettingsPatch)}
+    />
+  );
+
+  return (
+    <div className="settings">
+      <nav className="context-list" aria-label={t('settings.navLabel')}>
+        <button type="button" className="list-item" aria-current="page">
+          {t('settings.appearance.title')}
+        </button>
+      </nav>
+      <div className="settings-page">
+        <div className="settings-column">
+          <h1 className="page-title">{t('settings.appearance.title')}</h1>
+          <p className="page-subtitle">{t('settings.appearance.subtitle')}</p>
+          {choice('theme', ['night', 'day', 'system'], (v) => t(`settings.appearance.theme.${v}`))}
+          {choice('density', ['compact', 'comfortable'], (v) =>
+            t(`settings.appearance.density.${v}`),
+          )}
+          {choice('textSize', [12, 13, 14, 16], String)}
+          {choice('motion', ['system', 'reduce', 'full'], (v) =>
+            t(`settings.appearance.motion.${v}`),
+          )}
+          {choice('providerTint', [true, false], (v) => t(v ? 'common.yes' : 'common.no'))}
+          {choice('language', ['en', 'es'], (v) => t(`language.${v}`))}
+          <ThemePreview />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type Option<V> = { value: V; label: string };
+
+/** A labelled radio group drawn as joined segments; native radios give arrow keys and screen-reader roles. */
+function Segmented<V extends string | number | boolean>(props: {
+  label: string;
+  hint: string;
+  value: V;
+  options: Option<V>[];
+  onChange: (v: V) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="setting">
+      <div className="setting-text">
+        <span id={`${id}-label`} className="setting-label">
+          {props.label}
+        </span>
+        <span id={`${id}-hint`} className="setting-hint">
+          {props.hint}
+        </span>
+      </div>
+      <div
+        role="radiogroup"
+        className="segmented"
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-hint`}
+      >
+        {props.options.map((o) => (
+          <label key={String(o.value)} className="segment">
+            <input
+              type="radio"
+              name={id}
+              checked={o.value === props.value}
+              onChange={() => props.onChange(o.value)}
+            />
+            <span>{o.label}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ThemePreview() {
+  const { t } = useTranslation();
+  return (
+    <section className="preview" aria-label={t('settings.appearance.preview.label')}>
+      {(['night', 'day'] as const).map((theme) => (
+        <div key={theme} className="preview-half" data-theme={theme}>
+          <p className="preview-caption">{t(`settings.appearance.preview.${theme}`)}</p>
+          <p className="preview-line">
+            <span className="tint-claude">claude</span> <span aria-hidden="true">›</span>{' '}
+            <span className="live">▶</span> {t('settings.appearance.preview.sample')}
+          </p>
+        </div>
+      ))}
+    </section>
+  );
+}

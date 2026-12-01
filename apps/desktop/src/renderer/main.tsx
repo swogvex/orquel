@@ -1,20 +1,30 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import i18n from 'i18next';
+import ICU from 'i18next-icu';
 import { initReactI18next } from 'react-i18next';
-import { pickLanguage, resources } from '@orquel/i18n';
+import { resources } from '@orquel/i18n';
+import '@fontsource/jetbrains-mono/latin-400.css';
+import '@fontsource/jetbrains-mono/latin-500.css';
+import '@fontsource/jetbrains-mono/latin-700.css';
 import '@orquel/tokens/tokens.css';
 import './styles.css';
 import { App } from './App';
-
-const lng = pickLanguage(navigator.language);
-document.documentElement.lang = lng;
-void i18n.use(initReactI18next).init({ resources, lng, fallbackLng: 'en' });
+import { applySettings } from './apply-settings';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+
+// Settings arrive before the first paint so theme, text size and language never flash.
+void window.orquel.settings.get().then(async (settings) => {
+  applySettings(settings);
+  await i18n
+    .use(ICU)
+    .use(initReactI18next)
+    .init({ resources, lng: settings.language, fallbackLng: 'en' });
+  createRoot(root).render(
+    <StrictMode>
+      <App initial={settings} />
+    </StrictMode>,
+  );
+});

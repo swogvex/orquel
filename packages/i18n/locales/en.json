@@ -1,5 +1,81 @@
 {
-  "shell": {
-    "empty": "nothing here yet."
+  "common": {
+    "yes": "yes",
+    "no": "no"
+  },
+  "language": {
+    "en": "english",
+    "es": "español"
+  },
+  "window": {
+    "minimize": "minimize",
+    "maximize": "maximize",
+    "restore": "restore",
+    "close": "close"
+  },
+  "rail": {
+    "label": "sections"
+  },
+  "section": {
+    "conversations": "conversations",
+    "projects": "projects",
+    "tasks": "tasks",
+    "browser": "browser",
+    "files": "files",
+    "skills": "skills",
+    "usage": "usage and spend",
+    "approvals": "approvals",
+    "settings": "settings"
+  },
+  "empty": {
+    "notYet": "this part of orquel is not built yet. it arrives in a later beta."
+  },
+  "status": {
+    "noProviders": "no providers connected"
+  },
+  "settings": {
+    "navLabel": "settings sections",
+    "appearance": {
+      "title": "appearance",
+      "subtitle": "changes apply right away",
+      "theme": {
+        "label": "theme",
+        "hint": "night is the base design; day keeps the same grid",
+        "night": "night",
+        "day": "day",
+        "system": "system"
+      },
+      "density": {
+        "label": "density",
+        "hint": "compact shows more rows and panels",
+        "compact": "compact",
+        "comfortable": "comfortable"
+      },
+      "textSize": {
+        "label": "text size",
+        "hint": "on top of the windows display scaling"
+      },
+      "motion": {
+        "label": "reduce motion",
+        "hint": "removes the animated dots and blinking",
+        "system": "system",
+        "reduce": "yes",
+        "full": "no"
+      },
+      "providerTint": {
+        "label": "provider colours",
+        "hint": "a soft tint on each provider name"
+      },
+      "language": {
+        "label": "interface language",
+        "hint": "english or spanish"
+      },
+      "preview": {
+        "label": "theme preview",
+        "night": "preview · night",
+        "day": "preview · day",
+        "sample": "running pnpm test ..... 14/19"
+      }
+    }
   }
 }
