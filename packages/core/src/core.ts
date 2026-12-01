@@ -8,6 +8,8 @@ import {
   listBackups,
   pruneBackups,
   restoreBackup,
+  setAsideDamaged,
+  storageBytes,
   writeFileAtomic,
 } from './storage/backup';
 import { isIntact, migrate, openDb, pendingMigrations, schemaVersion, type Db } from './storage/db';
@@ -93,6 +95,21 @@ export class Core {
       }
       case 'backup.restore':
         this.restore(request.id);
+        return null;
+      case 'storage.summary':
+        return { dataDir: this.dataDir, ...storageBytes(this.dataDir) };
+      case 'app.startFresh':
+        // Only offered for a damaged database: the old file is kept aside, never deleted.
+        if (this.status.state !== 'corrupt') throw new CoreError('not-ready');
+        this.close();
+        setAsideDamaged(this.dataDir);
+        this.start();
+        if (this.db)
+          logActivity(this.db, {
+            kind: 'app.startedFresh',
+            actor: 'user',
+            summary: 'New database after damage',
+          });
         return null;
       case 'shutdown':
         this.close();

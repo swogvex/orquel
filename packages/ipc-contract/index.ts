@@ -27,12 +27,22 @@ export const RecoveryStatus = z.discriminatedUnion('state', [
 ]);
 export type RecoveryStatus = z.infer<typeof RecoveryStatus>;
 
+/** Where the data lives and how much space it takes (bytes). */
+export const StorageSummary = z.strictObject({
+  dataDir: z.string().max(1024),
+  databaseBytes: z.number().int().nonnegative(),
+  backupsBytes: z.number().int().nonnegative(),
+});
+export type StorageSummary = z.infer<typeof StorageSummary>;
+
 /** Requests main sends to the core process, with the result type each one answers with. */
 export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('backup.list') }),
   z.strictObject({ cmd: z.literal('backup.create') }),
   z.strictObject({ cmd: z.literal('backup.restore'), id: BackupId }),
   z.strictObject({ cmd: z.literal('app.recoveryStatus') }),
+  z.strictObject({ cmd: z.literal('app.startFresh') }),
+  z.strictObject({ cmd: z.literal('storage.summary') }),
   z.strictObject({ cmd: z.literal('shutdown') }),
 ]);
 export type CoreRequest = z.infer<typeof CoreRequest>;
@@ -42,6 +52,8 @@ export const CoreResult = {
   'backup.create': BackupInfo,
   'backup.restore': z.null(),
   'app.recoveryStatus': RecoveryStatus,
+  'app.startFresh': z.null(),
+  'storage.summary': StorageSummary,
   shutdown: z.null(),
 } satisfies Record<CoreRequest['cmd'], z.ZodType>;
 export type CoreResult<C extends CoreRequest['cmd']> = z.infer<(typeof CoreResult)[C]>;

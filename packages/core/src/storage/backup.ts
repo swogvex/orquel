@@ -39,6 +39,23 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const stamp = (t: Date) =>
   `${t.getFullYear()}${pad(t.getMonth() + 1)}${pad(t.getDate())}-${pad(t.getHours())}${pad(t.getMinutes())}${pad(t.getSeconds())}`;
 
+/** Bytes of the live database (with its WAL files) and of all backups. */
+export function storageBytes(dataDir: string) {
+  const size = (f: string) => (existsSync(f) ? statSync(f).size : 0);
+  const live = join(dataDir, DB_FILE);
+  return {
+    databaseBytes: size(live) + size(`${live}-wal`) + size(`${live}-shm`),
+    backupsBytes: listBackups(dataDir).reduce((sum, b) => sum + b.bytes, 0),
+  };
+}
+
+/** Moves a damaged database (and its WAL files) aside, keeping it for later inspection. */
+export function setAsideDamaged(dataDir: string): void {
+  const live = join(dataDir, DB_FILE);
+  if (existsSync(live)) renameSync(live, `${live}.damaged-${Date.now()}`);
+  for (const suffix of ['-wal', '-shm']) rmSync(live + suffix, { force: true });
+}
+
 function dirBytes(dir: string): number {
   return readdirSync(dir).reduce((sum, name) => sum + statSync(join(dir, name)).size, 0);
 }
@@ -146,8 +163,8 @@ export function restoreBackup(
   const fd = openSync(staged, 'r+');
   fsyncSync(fd);
   closeSync(fd);
-  if (options.liveIsCorrupt && existsSync(live)) renameSync(live, `${live}.damaged-${Date.now()}`);
-  for (const suffix of ['-wal', '-shm']) rmSync(live + suffix, { force: true });
+  if (options.liveIsCorrupt) setAsideDamaged(dataDir);
+  else for (const suffix of ['-wal', '-shm']) rmSync(live + suffix, { force: true });
   renameSync(staged, live);
 
   const settings = join(source, SETTINGS_FILE);

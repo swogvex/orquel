@@ -222,6 +222,35 @@ describe('crash recovery', () => {
   });
 });
 
+describe('start fresh and summary', () => {
+  it('starts a new database only when the old one is damaged, keeping the damaged file', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    core.start();
+    expect(() => core.handle({ cmd: 'app.startFresh' })).toThrow('not-ready');
+    core.close();
+    writeFileSync(join(dir, 'orquel.db'), Buffer.alloc(8192, 7));
+    const after = new Core(dir);
+    expect(after.start().state).toBe('corrupt');
+    after.handle({ cmd: 'app.startFresh' });
+    expect(after.handle({ cmd: 'app.recoveryStatus' })).toEqual({ state: 'ok' });
+    expect(readdirSync(dir).some((f) => f.startsWith('orquel.db.damaged-'))).toBe(true);
+    expect(count(dir, 'activity_log')).toBe(1);
+    after.close();
+  });
+
+  it('reports sizes of the database and the backups', () => {
+    const dir = tmp();
+    const core = new Core(dir);
+    core.start();
+    const s = core.handle({ cmd: 'storage.summary' });
+    expect(s.dataDir).toBe(dir);
+    expect(s.databaseBytes).toBeGreaterThan(0);
+    expect(s.backupsBytes).toBe(listBackups(dir).reduce((n, b) => n + b.bytes, 0));
+    core.close();
+  });
+});
+
 describe('activity log', () => {
   it('keeps 90 days', () => {
     const db = openDb(':memory:');

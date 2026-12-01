@@ -22,9 +22,14 @@ const api: OrquelApi = {
     list: () => ipcRenderer.invoke(CH.listBackups),
     create: () => ipcRenderer.invoke(CH.createBackup),
     restore: (id) => ipcRenderer.invoke(CH.restoreBackup, id),
+    openFolder: () => ipcRenderer.invoke(CH.openBackupsFolder),
+  },
+  storage: {
+    summary: () => ipcRenderer.invoke(CH.storageSummary),
   },
   app: {
     recoveryStatus: () => ipcRenderer.invoke(CH.recoveryStatus),
+    startFresh: () => ipcRenderer.invoke(CH.startFresh),
   },
 };
 

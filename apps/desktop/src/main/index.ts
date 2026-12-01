@@ -8,9 +8,11 @@ import {
   protocol,
   screen,
   session,
+  shell,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pickLanguage } from '@orquel/i18n';
@@ -102,15 +104,31 @@ function registerIpc() {
     CH.recoveryStatus,
     (input) => (noInput(input), core.request({ cmd: 'app.recoveryStatus' })),
   );
-  onCore(CH.restoreBackup, async (input) => {
-    const id = BackupId.safeParse(input);
-    if (!id.success) throw new Error('invalid input');
-    await core.request({ cmd: 'backup.restore', id: id.data });
-    // Settings and every open view must reload from the restored data: restart cleanly.
+  onCore(CH.storageSummary, (input) => (noInput(input), core.request({ cmd: 'storage.summary' })));
+  // Settings and every open view must reload from the new data: restart cleanly.
+  const restart = () =>
     setImmediate(() => {
       app.relaunch();
       app.quit();
     });
+  onCore(CH.restoreBackup, async (input) => {
+    const id = BackupId.safeParse(input);
+    if (!id.success) throw new Error('invalid input');
+    await core.request({ cmd: 'backup.restore', id: id.data });
+    restart();
+  });
+  onCore(CH.startFresh, async (input) => {
+    noInput(input);
+    await core.request({ cmd: 'app.startFresh' });
+    restart();
+  });
+  // Fixed path built here; the renderer cannot choose what gets opened.
+  onCore(CH.openBackupsFolder, async (input) => {
+    noInput(input);
+    const dir = join(app.getPath('userData'), 'backups');
+    await mkdir(dir, { recursive: true });
+    const error = await shell.openPath(dir);
+    if (error) throw new Error('open failed');
   });
 }
 
