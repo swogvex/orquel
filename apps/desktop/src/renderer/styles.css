@@ -476,28 +476,26 @@ h1 {
   word-break: keep-all;
 }
 
-/* Every button lights up on hover, like the rail and lists: text goes from soft to full ink. The hover
-   tint is translucent so it also shows on panel backgrounds (the recovery notice, dialogs). */
+/* Buttons behave like the appearance options: on hover only the text lights up (mute → ink);
+   border and background stay as they are. */
 .button {
   min-block-size: 32px;
   padding-inline: var(--space-4);
   border: 1px solid var(--line-strong);
-  color: color-mix(in srgb, var(--ink) 72%, var(--mute));
+  color: var(--mute);
   white-space: nowrap;
 }
 .button:hover:not(:disabled) {
-  border-color: var(--mute);
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--ink);
 }
+/* Primary: its fill is the "text" that lights up; the border is transparent so it never shows apart. */
 .button-primary {
-  border-color: color-mix(in srgb, var(--ink) 86%, var(--bg));
+  border-color: transparent;
   background: color-mix(in srgb, var(--ink) 86%, var(--bg));
   color: var(--bg);
   font-weight: 700;
 }
 .button-primary:hover:not(:disabled) {
-  border-color: var(--ink);
   background: var(--ink);
   color: var(--bg);
 }
