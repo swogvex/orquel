@@ -11,7 +11,7 @@
   <img alt="status" src="https://img.shields.io/badge/status-private%20beta-5eead4?style=flat-square&labelColor=131416">
   <img alt="platform" src="https://img.shields.io/badge/windows-10%20%7C%2011-e8e6e1?style=flat-square&labelColor=131416">
   <img alt="license" src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-8d8f94?style=flat-square&labelColor=131416">
-  <img alt="ci" src="https://img.shields.io/github/actions/workflow/status/swogvex/orquel/ci.yml?style=flat-square&labelColor=131416&label=ci">
+  <img alt="ci" src="https://img.shields.io/github/actions/workflow/status/swogvex/orquel/ci.yml?event=pull_request&style=flat-square&labelColor=131416&label=ci">
   <img alt="telemetry" src="https://img.shields.io/badge/telemetry-none-5eead4?style=flat-square&labelColor=131416">
   <img alt="languages" src="https://img.shields.io/badge/ui-english%20%7C%20espa%C3%B1ol-e8e6e1?style=flat-square&labelColor=131416">
 </p>
