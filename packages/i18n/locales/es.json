@@ -1,7 +1,11 @@
 {
   "common": {
     "yes": "sí",
-    "no": "no"
+    "no": "no",
+    "cancel": "cancelar",
+    "retry": "reintentar",
+    "today": "hoy",
+    "yesterday": "ayer"
   },
   "language": {
     "en": "english",
@@ -76,6 +80,69 @@
         "day": "vista previa · día",
         "sample": "correr pnpm test ..... 14/19"
       }
+    },
+    "storage": {
+      "title": "almacenamiento y copias",
+      "subtitle": "{size} · todo vive en",
+      "subtitleLoading": "leyendo dónde viven tus datos…",
+      "openFolder": "abrir carpeta",
+      "create": "crear copia ahora",
+      "creating": "creando copia…",
+      "created": "copia creada",
+      "createDisabled": "no disponible mientras los datos estén dañados",
+      "listTitle": "copias",
+      "loading": "cargando copias…",
+      "error": "no se pudieron leer las copias.",
+      "empty": "aún no hay copias. la primera automática se crea al abrir orquel.",
+      "restore": "restaurar",
+      "restoreLabel": "restaurar la copia de {when}",
+      "reason": {
+        "daily": "automática",
+        "manual": "manual",
+        "migration": "antes de actualizar",
+        "restore": "antes de restaurar"
+      },
+      "secretsNote": "las claves de api nunca entran en una copia",
+      "secretsNoteBody": "al restaurar en otro pc tendrás que pegarlas de nuevo. es a propósito.",
+      "autoTitle": "automáticas",
+      "frequency": "frecuencia",
+      "frequencyValue": "una vez al día",
+      "keep": "se guardan",
+      "keepValue": "7 de cada tipo",
+      "folder": "carpeta",
+      "diskTitle": "uso del disco",
+      "database": "base de datos",
+      "backups": "copias",
+      "total": "total",
+      "openError": "no se pudo abrir la carpeta.",
+      "keepHint": "las copias manuales se quedan hasta que las borres"
+    }
+  },
+  "recovery": {
+    "noticeTitle": "la última sesión no se cerró bien",
+    "noticeChecked": "datos comprobados, no hay nada dañado",
+    "noticeBackup": "copia automática de {when} disponible",
+    "dismiss": "seguir",
+    "corruptTitle": "la base de datos está dañada",
+    "corruptBody": "orquel no puede abrir tus datos. el archivo dañado se guarda aparte, no se borra nada.",
+    "restoreLatest": "restaurar copia de {when}",
+    "seeAll": "ver todas las copias",
+    "noBackup": "no hay ninguna copia que restaurar.",
+    "startFresh": "empezar de cero",
+    "dialog": {
+      "restoreTitle": "¿restaurar esta copia?",
+      "when": "fecha",
+      "reason": "tipo",
+      "size": "tamaño",
+      "includes": "incluye la base de datos y los ajustes. nunca las claves de api.",
+      "safety": "antes se guarda una copia de tus datos actuales, para poder volver.",
+      "restart": "orquel se reinicia al terminar.",
+      "confirmRestore": "restaurar y reiniciar",
+      "freshTitle": "¿empezar de cero?",
+      "freshBody": "orquel crea una base de datos nueva y vacía. el archivo dañado se queda en la carpeta de datos por si lo necesitas.",
+      "confirmFresh": "empezar de cero y reiniciar",
+      "working": "trabajando…",
+      "failed": "no ha funcionado. tus datos no han cambiado."
     }
   }
 }

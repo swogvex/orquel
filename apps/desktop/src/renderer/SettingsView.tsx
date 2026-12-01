@@ -1,10 +1,20 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Settings, SettingsPatch } from '../shared/settings';
+import { StorageView } from './StorageView';
 
-type Props = { settings: Settings; update: (patch: SettingsPatch) => void };
+export const SETTINGS_PAGES = ['appearance', 'storage'] as const;
+export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
-export function SettingsView({ settings, update }: Props) {
+type Props = {
+  settings: Settings;
+  update: (patch: SettingsPatch) => void;
+  page: SettingsPage;
+  onPage: (page: SettingsPage) => void;
+  damaged: boolean;
+};
+
+export function SettingsView({ settings, update, page, onPage, damaged }: Props) {
   const { t } = useTranslation();
   const choice = <K extends keyof Settings>(
     key: K,
@@ -23,26 +33,40 @@ export function SettingsView({ settings, update }: Props) {
   return (
     <div className="settings">
       <nav className="context-list" aria-label={t('settings.navLabel')}>
-        <button type="button" className="list-item" aria-current="page">
-          {t('settings.appearance.title')}
-        </button>
+        {SETTINGS_PAGES.map((p) => (
+          <button
+            key={p}
+            type="button"
+            className="list-item"
+            aria-current={p === page ? 'page' : undefined}
+            onClick={() => onPage(p)}
+          >
+            {t(`settings.${p}.title`)}
+          </button>
+        ))}
       </nav>
       <div className="settings-page">
-        <div className="settings-column">
-          <h1 className="page-title">{t('settings.appearance.title')}</h1>
-          <p className="page-subtitle">{t('settings.appearance.subtitle')}</p>
-          {choice('theme', ['night', 'day', 'system'], (v) => t(`settings.appearance.theme.${v}`))}
-          {choice('density', ['compact', 'comfortable'], (v) =>
-            t(`settings.appearance.density.${v}`),
-          )}
-          {choice('textSize', [12, 13, 14, 16], String)}
-          {choice('motion', ['system', 'reduce', 'full'], (v) =>
-            t(`settings.appearance.motion.${v}`),
-          )}
-          {choice('providerTint', [true, false], (v) => t(v ? 'common.yes' : 'common.no'))}
-          {choice('language', ['en', 'es'], (v) => t(`language.${v}`))}
-          <ThemePreview />
-        </div>
+        {page === 'storage' ? (
+          <StorageView damaged={damaged} />
+        ) : (
+          <div className="settings-column">
+            <h1 className="page-title">{t('settings.appearance.title')}</h1>
+            <p className="page-subtitle">{t('settings.appearance.subtitle')}</p>
+            {choice('theme', ['night', 'day', 'system'], (v) =>
+              t(`settings.appearance.theme.${v}`),
+            )}
+            {choice('density', ['compact', 'comfortable'], (v) =>
+              t(`settings.appearance.density.${v}`),
+            )}
+            {choice('textSize', [12, 13, 14, 16], String)}
+            {choice('motion', ['system', 'reduce', 'full'], (v) =>
+              t(`settings.appearance.motion.${v}`),
+            )}
+            {choice('providerTint', [true, false], (v) => t(v ? 'common.yes' : 'common.no'))}
+            {choice('language', ['en', 'es'], (v) => t(`language.${v}`))}
+            <ThemePreview />
+          </div>
+        )}
       </div>
     </div>
   );
