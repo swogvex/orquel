@@ -181,7 +181,7 @@ using, redistributing or selling builds is not permitted without a licence (see 
 pnpm install
 pnpm dev        # run the app
 pnpm check      # lint · types · tests · audit · legacy scan (same as CI)
-pnpm build:win  # installer in apps/desktop/dist
+pnpm build      # compile the app (Windows installer arrives with the beta)
 ```
 </details>
 

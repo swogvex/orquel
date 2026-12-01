@@ -1,0 +1,20 @@
+import { defineConfig } from 'electron-vite';
+import type { Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+
+// The dev server injects inline scripts/styles (HMR); the strict CSP stays in every build.
+const devCsp = (): Plugin => ({
+  name: 'orquel-dev-csp',
+  apply: 'serve',
+  transformIndexHtml: (html) =>
+    html
+      .replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
+      .replace("style-src 'self'", "style-src 'self' 'unsafe-inline'"),
+});
+
+export default defineConfig({
+  main: {},
+  renderer: {
+    plugins: [react(), devCsp()],
+  },
+});

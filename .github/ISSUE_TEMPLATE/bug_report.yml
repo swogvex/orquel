@@ -4,11 +4,11 @@ labels: [bug]
 body:
   - type: input
     id: version
-    attributes: { label: Orquel version, placeholder: "1.0.0-beta.3" }
+    attributes: { label: Orquel version, placeholder: '1.0.0-beta.3' }
     validations: { required: true }
   - type: input
     id: windows
-    attributes: { label: Windows version, placeholder: "Windows 11 24H2" }
+    attributes: { label: Windows version, placeholder: 'Windows 11 24H2' }
   - type: textarea
     id: steps
     attributes: { label: Steps to reproduce }
