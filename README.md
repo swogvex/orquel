@@ -145,6 +145,7 @@ timeline
 - [x] specification and design
 - [ ] private beta (Windows)
 - [ ] public launch
+- [ ] standalone agent skills — design QA and security review packs for Claude Code, Cursor and others
 - [ ] 1.x — desktop control, scheduled tasks, global launcher
 - [ ] later — sync between PCs, macOS
 
