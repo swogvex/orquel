@@ -11,34 +11,441 @@ body,
   margin: 0;
 }
 
+html {
+  --row-pad: var(--space-3);
+}
+html[data-density='comfortable'] {
+  --row-pad: var(--space-6);
+}
+
+/* Provider tints off: names fall back to the muted ink, in every scoped theme too. */
+:root[data-tint='off'],
+:root[data-tint='off'] [data-theme] {
+  --tint-claude: var(--mute);
+  --tint-openai: var(--mute);
+  --tint-gemini: var(--mute);
+  --tint-other: var(--mute);
+}
+
+:root[data-motion='reduce'] *,
+:root[data-motion='reduce'] *::before,
+:root[data-motion='reduce'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-motion='system'] *,
+  :root[data-motion='system'] *::before,
+  :root[data-motion='system'] *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font);
   font-size: var(--text-13);
+  line-height: 1.5;
+  overflow: hidden;
+  accent-color: var(--live);
+  user-select: none; /* app chrome; text content opts back in */
+}
+
+/* ── scrollbars ────────────────────────────────────────────
+   Own design: square, no arrow buttons, thin. The standard scrollbar-color/width keep the
+   Windows arrows and shape, and setting them disables these pseudo-elements, so they are
+   deliberately not used (the app only runs in Electron's Chromium). */
+:root {
+  /* ≥ 3:1 against --bg and --panel in both themes (WCAG 1.4.11) */
+  --scrollbar-thumb: color-mix(in srgb, var(--mute) 75%, transparent);
+}
+@media (prefers-contrast: more) {
+  :root {
+    --scrollbar-thumb: var(--ink);
+  }
+}
+::-webkit-scrollbar {
+  inline-size: 10px;
+  block-size: 10px;
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--scrollbar-thumb) padding-box;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--ink);
+}
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-corner {
+  display: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: -2px;
+}
+
+p,
+h1 {
+  margin: 0;
+}
+
+.live {
+  color: var(--live);
+}
+.tint-claude {
+  color: var(--tint-claude);
+}
+
+/* ── shell ─────────────────────────────────────────────── */
+
+.shell {
+  display: grid;
+  grid-template:
+    'title title' 40px
+    'rail main' minmax(0, 1fr)
+    'status status' 28px
+    / 56px minmax(0, 1fr);
+  block-size: 100%;
+}
+
+/* ── title bar ─────────────────────────────────────────── */
+
+.titlebar {
+  grid-area: title;
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  border-block-end: 1px solid var(--line);
+  app-region: drag;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-4) 0;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.brand-icon {
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+}
+.brand-icon-bg {
+  fill: var(--panel);
+  stroke: var(--line-strong);
+  stroke-width: 0.6;
+}
+.brand-icon-o {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.brand-icon-bar {
+  fill: var(--live);
+}
+.brand-underscore {
+  color: var(--live);
+}
+
+.crumbs {
+  flex: 1;
+  min-inline-size: 0;
+  padding-inline: var(--space-1) var(--space-4);
+  overflow: hidden;
+  color: var(--mute);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.window-controls {
+  display: flex;
+  align-self: stretch;
+  app-region: no-drag;
+}
+
+.caption {
+  display: grid;
+  place-items: center;
+  inline-size: 46px;
+  color: var(--mute);
+}
+.caption svg {
+  inline-size: 10px;
+  block-size: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.caption:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+.caption-close:hover {
+  background: var(--caption-close);
+  color: var(--caption-close-ink);
+}
+
+/* ── rail ──────────────────────────────────────────────── */
+
+.rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+  border-inline-end: 1px solid var(--line);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.rail-button {
+  position: relative;
+  inline-size: 40px;
+  min-block-size: 40px;
+  color: var(--mute);
+  font-size: var(--text-11);
+  white-space: nowrap;
+}
+.rail-button:hover {
+  color: var(--ink);
+  background: var(--panel);
+}
+/* Current section: ink text plus an accent bar on the rail's leading edge (no colour-only meaning). */
+.rail-button[aria-current='page'] {
+  color: var(--ink);
+  background: var(--panel);
+}
+.rail-button[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -8px;
+  inline-size: 2px;
+  background: var(--live);
+}
+
+/* ── main area ─────────────────────────────────────────── */
+
+.main {
+  grid-area: main;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+  user-select: text;
 }
 
 .empty {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   block-size: 100%;
+  padding: var(--space-9);
   text-align: center;
 }
+.empty-glyph {
+  color: var(--mute);
+  font-size: var(--text-16);
+}
+.empty-title {
+  font-size: var(--text-16);
+  font-weight: 700;
+  text-wrap: balance;
+}
+.empty-body {
+  max-inline-size: 44ch;
+  color: var(--mute);
+  text-wrap: balance;
+}
 
-.empty p {
-  margin: 0;
+/* ── status bar ────────────────────────────────────────── */
+
+.statusbar {
+  grid-area: status;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding-inline: var(--space-4);
+  border-block-start: 1px solid var(--line);
+  color: var(--mute);
+  font-size: var(--text-11);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* ── settings ──────────────────────────────────────────── */
+
+.settings {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  min-block-size: 100%;
+}
+
+.context-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-3);
+  border-inline-end: 1px solid var(--line);
+}
+
+.list-item {
+  position: relative;
+  min-block-size: 32px;
+  padding-inline: var(--space-3);
+  color: var(--mute);
+  text-align: start;
+}
+.list-item:hover,
+.list-item[aria-current='page'] {
+  color: var(--ink);
+  background: var(--panel);
+}
+.list-item[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--live);
+}
+
+.settings-page {
+  container-type: inline-size;
+  padding: var(--space-9);
+}
+
+/* Fluid column, centred, so wide windows never leave a dead strip on one side. */
+.settings-column {
+  max-inline-size: 840px;
+  margin-inline: auto;
+}
+
+.page-title {
+  font-size: var(--text-22);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.page-subtitle {
+  margin-block: var(--space-2) var(--space-4);
   color: var(--mute);
 }
 
-.wordmark {
-  margin: 0;
-  font-size: var(--text-26);
-  font-weight: 700;
-  letter-spacing: -0.03em;
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  padding-block: var(--row-pad);
+  border-block-end: 1px solid var(--line);
+}
+.setting-text {
+  display: grid;
+  gap: 2px;
+}
+.setting-hint {
+  color: var(--mute);
+  font-size: var(--text-11);
 }
 
-.wordmark span {
-  color: var(--live);
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
+  min-inline-size: 300px;
+  border: 1px solid var(--line-strong);
+}
+
+.segment {
+  display: grid;
+  place-items: center;
+  min-block-size: 32px;
+  padding-inline: var(--space-4);
+  color: var(--mute);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.segment + .segment {
+  border-inline-start: 1px solid var(--line);
+}
+.segment:hover {
+  color: var(--ink);
+}
+.segment:has(:checked) {
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 700;
+}
+.segment:has(:focus-visible) {
+  outline: 2px solid var(--live);
+  outline-offset: -2px;
+}
+/* Native radio stays in the accessibility tree and keeps arrow-key behaviour; only its dot is hidden. */
+.segment input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+
+/* Narrow page: controls drop under their label and take the full width. */
+@container (inline-size < 600px) {
+  .setting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .segmented {
+    justify-self: start;
+    max-inline-size: 100%;
+  }
+}
+
+.preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  margin-block-start: var(--space-6);
+  border: 1px solid var(--line);
+}
+.preview-half {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--bg);
+  color: var(--ink);
+}
+.preview-caption {
+  color: var(--mute);
+  font-size: var(--text-11);
 }

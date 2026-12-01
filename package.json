@@ -15,9 +15,12 @@
     "test": "vitest run",
     "i18n:check": "node scripts/i18n-check.mjs",
     "legacy-scan": "DISABLE_TELEMETRY=1 pnpm dlx modern-web-guidance@1.0.2 legacy-scan .",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm i18n:check && pnpm audit --audit-level=high && pnpm legacy-scan"
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm i18n:check && pnpm audit --audit-level=high && pnpm legacy-scan",
+    "e2e": "pnpm build && playwright test"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.6",
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",

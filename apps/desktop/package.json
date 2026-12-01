@@ -11,9 +11,12 @@
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json"
   },
   "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.0",
     "@orquel/i18n": "workspace:*",
     "@orquel/tokens": "workspace:*",
     "i18next": "^27.2.6",
+    "i18next-icu": "^2.7.1",
+    "intl-messageformat": "^12.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3"
