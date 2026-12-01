@@ -1,6 +1,7 @@
-# Single CI for Orquel. It runs `pnpm check`, the same command you run locally, plus the app build.
+# Single CI for Orquel. It runs `pnpm check`, the same command you run locally, plus the app build and
+# the end-to-end tests against that build.
 # Runs on pull requests only: the pre-push hook covers local pushes, so merging to main runs nothing extra.
-# Installer, e2e, SBOM and draft-release steps are added back when packaging and e2e tests exist.
+# Installer, SBOM and draft-release steps are added back when packaging exists.
 # Every action is pinned to a full commit SHA; Dependabot proposes updates.
 name: ci
 
@@ -30,3 +31,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm build
+      - run: pnpm exec playwright test
