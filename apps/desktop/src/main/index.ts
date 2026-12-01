@@ -28,6 +28,11 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
+// With DirectComposition, Windows shows white strips for a frame or two while a window grows during a
+// drag-resize; without it the uncovered area takes the window background colour (0 of 80 frames white
+// vs 7 of 80 in a drag test, same idle memory/CPU). Revisit if transparency or Mica is ever needed.
+if (process.platform === 'win32') app.commandLine.appendSwitch('disable-direct-composition');
+
 const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 const trustedOrigins = new Set([APP_ORIGIN, ...(devUrl ? [new URL(devUrl).origin] : [])]);
 
@@ -74,13 +79,15 @@ function registerIpc() {
     if (!patch) throw new Error('invalid settings');
     settings = { ...settings, ...patch };
     await writeJson(settingsFile(), settings);
-    if (patch.theme) {
-      for (const win of BrowserWindow.getAllWindows())
-        win.setBackgroundColor(backgroundFor(settings.theme));
-    }
+    if (patch.theme) syncBackground();
     return settings;
   });
 }
+
+const syncBackground = () => {
+  for (const win of BrowserWindow.getAllWindows())
+    win.setBackgroundColor(backgroundFor(settings.theme));
+};
 
 async function createWindow() {
   const workAreas = screen.getAllDisplays().map((d) => d.workArea);
@@ -159,6 +166,8 @@ void app.whenReady().then(async () => {
 
   settings = loadSettings(await readJson(settingsFile()), pickLanguage(app.getLocale()));
   registerIpc();
+  // The "system" theme follows Windows; keep the resize background in step with it.
+  nativeTheme.on('updated', syncBackground);
   await createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow();

@@ -6,3 +6,8 @@ packages:
 minimumReleaseAge: 10080
 # Lets `VAR=1 cmd` in package scripts work the same on Windows and macOS.
 shellEmulator: true
+auditConfig:
+  ignoreGhsas:
+    # cross-spawn <7.1.0 (dev tooling only, via eslint). The fix is still inside the 7-day cooldown;
+    # remove this and update the lockfile on or after 2026-12-05.
+    - GHSA-ghv9-86vm-4v8m
