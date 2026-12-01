@@ -134,5 +134,6 @@ export function unknownModel(id: string, name = id): ModelInfo {
     source: 'none',
     checkedAt: null,
     tier: 'main',
+    params: null,
   };
 }

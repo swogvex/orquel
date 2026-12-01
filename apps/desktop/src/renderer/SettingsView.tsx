@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Settings, SettingsPatch } from '../shared/settings';
+import { arrowFocus } from './keyboard';
 import { StorageView } from './StorageView';
 
 export const SETTINGS_PAGES = ['appearance', 'providers', 'storage'] as const;
@@ -43,7 +44,11 @@ export function SettingsView({
 
   return (
     <div className="settings">
-      <nav className="context-list" aria-label={t('settings.navLabel')}>
+      <nav
+        className="context-list"
+        aria-label={t('settings.navLabel')}
+        onKeyDown={(e) => arrowFocus(e)}
+      >
         {SETTINGS_PAGES.map((p) => (
           <button
             key={p}

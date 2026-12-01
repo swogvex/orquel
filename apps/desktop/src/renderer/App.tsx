@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
 import { SECTIONS, type Section, type Settings, type SettingsPatch } from '../shared/settings';
@@ -7,12 +7,14 @@ import type { RecoveryStatus } from '@orquel/ipc-contract';
 import { LockedScreen, RecoveryNotice, RecoveryScreen } from './Recovery';
 import { SettingsView, type SettingsPage } from './SettingsView';
 import { TitleBar } from './TitleBar';
+import { arrowFocus } from './keyboard';
 import type { ProviderId } from '@orquel/ipc-contract';
-import { ChatPanel, type ChatAction } from './ChatPanel';
+import { ChatPanel, type Activity, type ChatAction } from './ChatPanel';
+import { StatusBar } from './StatusBar';
 import { ConnectDialog } from './ConnectDialog';
 import { ModelPalette, type ModelChoice } from './ModelPalette';
 import { NoProviders } from './NoProviders';
-import { PROVIDERS, useAccounts } from './providers';
+import { useAccounts } from './providers';
 import { ProvidersView } from './ProvidersView';
 
 const CHOICE_KEY = 'orquel.model';
@@ -60,8 +62,17 @@ export function App({ initial }: { initial: Settings }) {
   const [connect, setConnect] = useState<{ open: boolean; provider?: ProviderId | undefined }>({
     open: false,
   });
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  // Each request opens the palette (a counter, not a flag: Esc then Ctrl K fast must reopen it).
+  const [paletteRequest, setPaletteRequest] = useState(0);
+  const openPalette = () => setPaletteRequest((n) => n + 1);
   const [choice, setChoice] = useState<ModelChoice | null>(loadChoice);
+  const [activity, setActivity] = useState<Partial<Record<ProviderId, Activity>>>({});
+  const onActivity = (provider: ProviderId, a: Activity | null) =>
+    setActivity((all) =>
+      a
+        ? { ...all, [provider]: a }
+        : Object.fromEntries(Object.entries(all).filter(([key]) => key !== provider)),
+    );
   const accountList = accounts.state === 'ok' ? accounts.data : [];
 
   useEffect(() => {
@@ -95,7 +106,11 @@ export function App({ initial }: { initial: Settings }) {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && canPick) {
         e.preventDefault();
-        setPaletteOpen(true);
+        openPalette();
+      } else if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === ',') {
+        // Ctrl , opens settings, as in most desktop apps.
+        e.preventDefault();
+        update({ section: 'settings' });
       }
     };
     window.addEventListener('keydown', onKey);
@@ -113,7 +128,7 @@ export function App({ initial }: { initial: Settings }) {
   };
   const openConnect = (provider?: ProviderId) => setConnect({ open: true, provider });
   const onChatAction = (action: ChatAction) => {
-    if (action === 'pickModel') setPaletteOpen(true);
+    if (action === 'pickModel') openPalette();
     else if (action === 'connect') openConnect();
     else {
       setSettingsPage(action === 'providers' ? 'providers' : 'appearance');
@@ -130,7 +145,6 @@ export function App({ initial }: { initial: Settings }) {
   ) : (
     <NoProviders onConnect={openConnect} />
   );
-  const connected = PROVIDERS.filter((p) => accountList.some((a) => a.provider === p.id));
   // Damaged: the screen covers everything but storage, where backups are restored. Locked: it covers
   // everything but settings, so language and theme still work and storage lists the backups.
   const showRecoveryScreen = locked
@@ -167,31 +181,26 @@ export function App({ initial }: { initial: Settings }) {
             providers={providersPage}
           />
         ) : section === 'conversations' && accounts.state === 'ok' ? (
-          accountList.length ? (
-            <ChatPanel accounts={accountList} choice={choice} onAction={onChatAction} />
-          ) : (
-            <NoProviders onConnect={openConnect} />
-          )
+          !accountList.length && <NoProviders onConnect={openConnect} />
         ) : section === 'conversations' && accounts.state === 'loading' ? null : (
           <EmptySection section={section} />
         )}
-      </main>
-      <footer className="statusbar">
-        {connected.length ? (
-          connected.map((p) => (
-            <span key={p.id} className="status-item">
-              <span aria-hidden="true" className="live">
-                ●
-              </span>{' '}
-              <span className={p.tint}>{p.name}</span>
-            </span>
-          ))
-        ) : (
-          <span className="status-item">
-            <span aria-hidden="true">○</span> {t('status.noProviders')}
-          </span>
+        {/* Always mounted once a provider exists: a running answer survives switching sections. */}
+        {accountList.length > 0 && !showRecoveryScreen && (
+          <ChatPanel
+            accounts={accountList}
+            choice={choice}
+            onAction={onChatAction}
+            onActivity={onActivity}
+            hidden={section !== 'conversations'}
+          />
         )}
-      </footer>
+      </main>
+      <StatusBar
+        accounts={accountList}
+        activity={activity}
+        onOpen={() => onChatAction('providers')}
+      />
       {connect.open && (
         <ConnectDialog
           initialProvider={connect.provider}
@@ -201,11 +210,10 @@ export function App({ initial }: { initial: Settings }) {
         />
       )}
       <ModelPalette
-        open={paletteOpen}
+        openRequest={paletteRequest}
         accounts={accountList}
         current={choice}
         onChoose={choose}
-        onClose={() => setPaletteOpen(false)}
       />
     </div>
   );
@@ -213,17 +221,6 @@ export function App({ initial }: { initial: Settings }) {
 
 function Rail({ current, onSelect }: { current: Section; onSelect: (s: Section) => void }) {
   const { t } = useTranslation();
-  const nav = useRef<HTMLElement>(null);
-
-  // Arrow keys move between rail buttons, like a native vertical list.
-  const onKeyDown = (e: KeyboardEvent) => {
-    const buttons = [...(nav.current?.querySelectorAll('button') ?? [])];
-    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: buttons.length - 1 }[e.key];
-    if (i < 0 || next === undefined) return;
-    e.preventDefault();
-    buttons.at(next % buttons.length)?.focus();
-  };
 
   const button = (s: Section) => (
     <button
@@ -240,7 +237,7 @@ function Rail({ current, onSelect }: { current: Section; onSelect: (s: Section) 
   );
 
   return (
-    <nav ref={nav} className="rail" aria-label={t('rail.label')} onKeyDown={onKeyDown}>
+    <nav className="rail" aria-label={t('rail.label')} onKeyDown={(e) => arrowFocus(e)}>
       <div className="rail-group">{SECTIONS.filter((s) => !BOTTOM.includes(s)).map(button)}</div>
       <div className="rail-group">{BOTTOM.map(button)}</div>
     </nav>

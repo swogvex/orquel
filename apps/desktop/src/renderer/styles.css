@@ -777,16 +777,20 @@ h1 {
   gap: var(--space-4);
   margin-block-start: var(--space-4);
 }
-.dialog-status {
-  min-block-size: calc(1lh + var(--space-4));
-  padding-block: var(--space-2);
-  color: var(--mute);
-}
+/* Buttons at the end; the status message takes the free space at the start of the same row. */
 .dialog-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
+  margin-block-start: var(--space-6);
+}
+.dialog-status {
+  flex: 1 1 16ch;
+  min-inline-size: 0;
+  color: var(--mute);
+  font-size: var(--text-11);
 }
 
 /* ── forms and small controls ──────────────────────────── */
@@ -1072,7 +1076,7 @@ h1 {
   color: var(--mute);
 }
 .models-table .cap {
-  inline-size: 6ch;
+  inline-size: 3.5rem;
   text-align: center;
 }
 .models-table abbr {
@@ -1105,7 +1109,7 @@ h1 {
 }
 .palette[open] {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
 }
 .palette-input {
   display: flex;
@@ -1128,7 +1132,9 @@ h1 {
 .palette-row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(5, 5ch) 7ch;
+  /* Fixed rem widths, never ch/em: the header uses a smaller font than the rows, and ch would make
+     its columns narrower than the cells below. */
+  grid-template-columns: minmax(0, 1fr) repeat(5, 2.75rem) 4.5rem;
   align-items: center;
   gap: var(--space-2);
   min-block-size: 34px;
@@ -1183,7 +1189,8 @@ abbr.palette-cap {
 }
 .palette-name {
   display: flex;
-  gap: var(--space-1);
+  align-items: baseline;
+  gap: var(--space-2);
   min-inline-size: 0;
 }
 .palette-mark {
@@ -1193,30 +1200,32 @@ abbr.palette-cap {
 /* Always one line, always the same height, whatever the selected model offers. */
 .palette-effort {
   display: flex;
-  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-4);
-  min-block-size: 52px;
-  margin: 0;
-  padding: var(--space-2) var(--space-4);
-  border: 0;
+  block-size: 52px;
+  padding-inline: var(--space-4);
   border-block-start: 1px solid var(--line);
   overflow-x: auto;
   white-space: nowrap;
 }
-.palette-effort:disabled {
-  color: var(--mute);
-}
 .palette-effort-label {
-  float: inline-start;
-  padding: 0;
+  flex: none;
+}
+.effort-options {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
 }
 .effort-option {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   cursor: pointer;
+  color: var(--mute);
   white-space: nowrap;
+}
+.effort-option input {
+  margin: 0;
 }
 .effort-option:hover,
 .effort-option:has(:checked) {
@@ -1225,22 +1234,32 @@ abbr.palette-cap {
 .effort-option:has(:checked) {
   font-weight: 700;
 }
+.effort-option:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* Two lines of help on the left; the buttons sit on the vertical centre of both. */
 .palette-foot {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
   border-block-start: 1px solid var(--line);
+}
+.palette-help {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
 }
 .palette-foot-actions {
   display: flex;
+  align-items: center;
   gap: var(--space-2);
-  margin-inline-start: auto;
 }
-.palette-legend {
-  padding: 0 var(--space-4) var(--space-3);
+.palette-params {
+  flex: none;
+  font-size: var(--text-11);
 }
 
 /* ── chat panel ────────────────────────────────────────── */
@@ -1309,6 +1328,9 @@ abbr.palette-cap {
   border-inline-start: 2px solid var(--line-strong);
   background: var(--panel);
 }
+.reasoning {
+  margin-block-end: var(--space-2);
+}
 .reasoning summary {
   cursor: pointer;
   font-size: var(--text-11);
@@ -1355,6 +1377,63 @@ abbr.palette-cap {
 }
 .composer-hint {
   min-block-size: 1lh;
+}
+
+/* ── status dots ───────────────────────────────────────── */
+
+/* The hidden attribute always wins, even over components that set their own display. */
+[hidden] {
+  display: none !important;
+}
+.status-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 100%;
+  padding-inline: var(--space-1);
+  color: inherit;
+  font-size: inherit;
+}
+.status-button:hover {
+  color: var(--ink);
+}
+.dot {
+  font-size: 0.75em;
+  line-height: 1;
+}
+/* Motion carries meaning: slow breath = ready, 1.6 s pulse (the design's running glyph) = working. */
+.dot-ready {
+  color: var(--live);
+  animation: dot-breathe 3.2s ease-in-out infinite;
+}
+.dot-waiting {
+  color: var(--attention);
+  animation: dot-pulse 1.6s ease-in-out infinite;
+}
+.dot-streaming {
+  color: var(--live);
+  animation: dot-pulse 1.6s ease-in-out infinite;
+}
+.dot-error {
+  color: var(--danger);
+}
+@keyframes dot-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 /* ── small shared pieces ───────────────────────────────── */
@@ -1404,6 +1483,11 @@ abbr.palette-cap {
   gap: var(--space-2);
   margin-block: calc(-1 * var(--space-2)) 0;
   margin-inline-end: calc(-1 * var(--space-2));
+}
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 .attention-box {
   border-color: var(--attention);

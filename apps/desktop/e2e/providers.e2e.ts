@@ -114,8 +114,19 @@ test('connect local models, choose one with ctrl k, stream an answer and stop on
     const llama = palette.getByRole('option', { name: /llama3\.2:1b/ });
     await expect(qwen).toBeVisible();
     await axe(page);
+    // Header columns line up with the cells below, to the pixel.
+    const centre = async (el: ReturnType<typeof palette.locator>) => {
+      const b = await el.boundingBox();
+      return b ? Math.round(b.x + b.width / 2) : NaN;
+    };
+    const headCaps = palette.locator('.palette-head .palette-cap');
+    const rowCaps = qwen.locator('.palette-cap');
+    for (let c = 0; c < 5; c++)
+      expect(
+        Math.abs((await centre(headCaps.nth(c))) - (await centre(rowCaps.nth(c)))),
+      ).toBeLessThanOrEqual(1);
     // A click selects without closing, and the effort bar never moves between models.
-    const effortBar = palette.getByRole('group', { name: 'effort' });
+    const effortBar = palette.locator('.palette-effort');
     await llama.click();
     const y = (await effortBar.boundingBox())?.y;
     await expect(effortBar).toContainText('no effort setting');
@@ -133,6 +144,13 @@ test('connect local models, choose one with ctrl k, stream an answer and stop on
     await palette.getByRole('button', { name: 'use' }).click();
     await expect(palette).toBeHidden();
     await expect(page.getByRole('button', { name: /choose model/ })).toContainText('high');
+    // Reopening starts clean, whatever was typed before.
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('llama');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+k');
+    await expect(palette.getByRole('combobox')).toHaveValue('');
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: /choose model/ })).toContainText('qwen3:14b');
 
     const box = page.getByRole('combobox', { name: 'message' });
@@ -143,8 +161,15 @@ test('connect local models, choose one with ctrl k, stream an answer and stop on
     await expect(log.getByText('answering…')).toBeHidden();
     await page.screenshot({ path: join(SHOTS, 'chat-1280.png') });
 
+    const dot = page.getByRole('contentinfo').getByRole('button', { name: /^ollama:/ });
+    await expect(dot).toHaveAccessibleName('ollama: ready');
     await box.fill('slow');
     await box.press('Enter');
+    await expect(log.getByText('answering…')).toBeVisible();
+    await expect(dot).toHaveAccessibleName('ollama: writing the answer');
+    // The answer keeps running while another section is open.
+    await page.getByRole('button', { name: 'settings' }).click();
+    await page.getByRole('button', { name: 'conversations' }).click();
     await expect(log.getByText('answering…')).toBeVisible();
     await page.getByRole('button', { name: 'stop' }).click();
     await expect(log.getByText('stopped')).toBeVisible();
@@ -166,6 +191,17 @@ test('connect local models, choose one with ctrl k, stream an answer and stop on
       .click();
     await expect(page.getByRole('heading', { name: 'ollama · local' })).toBeVisible();
     await expect(page.getByRole('row', { name: /qwen3:14b/ })).toContainText('41k');
+
+    // The connect dialog works from the keyboard alone: ↓ picks, Enter goes on, Esc closes.
+    await page.getByRole('button', { name: 'connect provider' }).click();
+    const connect = page.getByRole('dialog', { name: 'who do you want to connect?' });
+    await expect(connect.getByRole('searchbox')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(connect.getByRole('radio', { name: /openai/ })).toBeChecked();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'paste your openai key' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
     await axe(page);
     await page.screenshot({ path: join(SHOTS, 'providers-1280.png') });
 

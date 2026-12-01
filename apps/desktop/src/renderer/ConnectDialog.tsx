@@ -2,6 +2,7 @@ import type { AccountInfo, ProviderId, TestResult } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isBackdropClick } from './dialog';
+import { wrap } from './keyboard';
 import { errorText, formatCount, PROVIDERS, providerOf } from './providers';
 
 type Step = 'provider' | 'key' | 'done';
@@ -76,6 +77,8 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
 
   useEffect(() => {
     ref.current?.showModal();
+    // showModal focuses the first control (the × button); start in the first field instead.
+    ref.current?.querySelector<HTMLElement>('.connect-form input')?.focus();
     if (initialProvider && providerOf(initialProvider).local) request(initialProvider, null);
     // Once, when mounted (opened).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -157,9 +160,26 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
               className="field"
               type="search"
               aria-label={t('providers.search')}
+              aria-describedby={`${id}-keys`}
               placeholder={t('providers.search')}
+              autoFocus
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                // Keep a visible choice selected while filtering.
+                const next = PROVIDERS.filter((p) =>
+                  `${p.name} ${p.family}`.includes(e.target.value.trim().toLowerCase()),
+                );
+                if (next.length && !next.some((p) => p.id === provider))
+                  setProvider(next[0]?.id ?? provider);
+              }}
+              onKeyDown={(e) => {
+                const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+                if (step === undefined || !filtered.length) return;
+                e.preventDefault();
+                const i = filtered.findIndex((p) => p.id === provider);
+                setProvider(filtered[wrap(i, step, filtered.length)]?.id ?? provider);
+              }}
             />
             <fieldset className="choice-list">
               <legend className="visually-hidden">{t('providers.connect.whoTitle')}</legend>
@@ -179,6 +199,9 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
               ))}
               {!filtered.length && <p className="mute">{t('providers.noMatch')}</p>}
             </fieldset>
+            <p id={`${id}-keys`} className="mute small">
+              {t('providers.connect.keys')}
+            </p>
           </>
         )}
 
@@ -343,10 +366,10 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
           </>
         )}
 
-        <p role="status" className="dialog-status danger">
-          {saving === 'failed' && t('providers.connect.saveFailed')}
-        </p>
         <div className="dialog-actions">
+          <p role="status" className="dialog-status danger">
+            {saving === 'failed' && t('providers.connect.saveFailed')}
+          </p>
           {step === 'provider' ? (
             <button type="button" className="button" onClick={() => ref.current?.close()}>
               {t('common.cancel')}

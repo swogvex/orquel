@@ -1,6 +1,7 @@
 import type { ProviderId } from '@orquel/ipc-contract';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { arrowFocus } from './keyboard';
 import { PROVIDERS } from './providers';
 
 /**
@@ -61,8 +62,14 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
           placeholder={t('providers.search')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            // ↓ goes from the search box into the list of providers.
+            if (e.key !== 'ArrowDown') return;
+            e.preventDefault();
+            document.querySelector<HTMLButtonElement>('.provider-rows button')?.focus();
+          }}
         />
-        <ul className="provider-rows">
+        <ul className="provider-rows" onKeyDown={(e) => arrowFocus(e)}>
           {filtered.map((p) => (
             <li key={p.id} className="provider-row">
               <span className={p.tint}>{p.name}</span>

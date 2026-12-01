@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from './ConfirmDialog';
 import { LimitsText } from './ConnectDialog';
+import { arrowFocus } from './keyboard';
 import { formatWhen } from './format';
 import { errorText, formatTokens, mainModels, PROVIDERS, providerOf } from './providers';
 
@@ -59,7 +60,11 @@ export function ProvidersView({ accounts, reload, onConnect }: Props) {
       </header>
 
       <div className="providers-grid">
-        <nav className="account-list" aria-label={t('providers.accountsLabel')}>
+        <nav
+          className="account-list"
+          aria-label={t('providers.accountsLabel')}
+          onKeyDown={(e) => arrowFocus(e)}
+        >
           {PROVIDERS.filter((p) => accounts.some((a) => a.provider === p.id)).map((p) => (
             <div key={p.id} className="account-group">
               <p className={`account-group-name ${p.tint}`}>{p.name}</p>

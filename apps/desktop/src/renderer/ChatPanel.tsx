@@ -16,6 +16,9 @@ type Turn =
       error?: ProviderErrorInfo | undefined;
     };
 
+/** What a provider is doing right now, for the status bar. null = idle. */
+export type Activity = { state: 'waiting' | 'streaming' | 'error'; error?: ProviderErrorInfo };
+
 /** What the chat asks the app to do (things that live outside the panel). */
 export type ChatAction = 'pickModel' | 'providers' | 'connect' | 'settings';
 
@@ -36,12 +39,15 @@ type Props = {
   accounts: AccountInfo[];
   choice: ModelChoice | null;
   onAction: (action: ChatAction) => void;
+  onActivity: (provider: AccountInfo['provider'], activity: Activity | null) => void;
+  /** Hidden while another section is shown; it stays mounted so a running answer is not lost. */
+  hidden?: boolean;
 };
 
 // shortcut: the conversation lives in memory until conversations are stored (workspace milestone);
 // closing the app or pressing "new" clears it.
 /** One panel: messages, streaming answer, stop, retry, slash commands and the composer. */
-export function ChatPanel({ accounts, choice, onAction }: Props) {
+export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = false }: Props) {
   const { t } = useTranslation();
   const id = useId();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -55,6 +61,12 @@ export function ChatPanel({ accounts, choice, onAction }: Props) {
   const stick = useRef(true);
   // The stream being shown; read inside the event listener, which is registered once.
   const streamIdRef = useRef<string | null>(null);
+  // Who answers the current stream, and the latest callback (the listener is registered once).
+  const streamProvider = useRef<AccountInfo['provider'] | null>(null);
+  const report = useRef(onActivity);
+  useEffect(() => {
+    report.current = onActivity;
+  });
 
   const account = accounts.find((a) => a.id === choice?.accountId);
   const usable = choice && account ? choice : null;
@@ -65,6 +77,13 @@ export function ChatPanel({ accounts, choice, onAction }: Props) {
     () =>
       window.orquel.chat.onEvent((event) => {
         if (event.streamId !== streamIdRef.current) return;
+        const p = streamProvider.current;
+        if (p && (event.type === 'text' || event.type === 'reasoning'))
+          report.current(p, { state: 'streaming' });
+        else if (p && event.type === 'error')
+          report.current(p, { state: 'error', error: event.error });
+        else if (p && event.type === 'done' && event.stopReason !== 'error')
+          report.current(p, null);
         setTurns((ts) => {
           const last = ts.at(-1);
           if (!last || last.role !== 'assistant') return ts;
@@ -96,6 +115,17 @@ export function ChatPanel({ accounts, choice, onAction }: Props) {
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [turns]);
 
+  // Resizing the window keeps the latest message in view when the reader was at the bottom.
+  useEffect(() => {
+    const el = log.current;
+    if (!el) return;
+    const keep = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    keep.observe(el);
+    return () => keep.disconnect();
+  }, []);
+
   /** Sends `history` (ending with the user's turn) and adds an empty answer that fills as it streams. */
   const start = (history: Turn[]) => {
     if (!usable || !account) return;
@@ -104,6 +134,8 @@ export function ChatPanel({ accounts, choice, onAction }: Props) {
       .map((m) => ({ role: m.role, content: m.content }));
     const sid = crypto.randomUUID();
     streamIdRef.current = sid;
+    streamProvider.current = account.provider;
+    onActivity(account.provider, { state: 'waiting' });
     setStreamId(sid);
     setFailure('');
     stick.current = true;
@@ -129,6 +161,7 @@ export function ChatPanel({ accounts, choice, onAction }: Props) {
       .catch((error: unknown) => {
         streamIdRef.current = null;
         setStreamId(null);
+        onActivity(account.provider, null);
         setTurns(history);
         setFailure(
           t(String(error).includes('key-missing') ? 'chat.keyMissing' : 'chat.sendFailed'),
@@ -201,9 +234,8 @@ export function ChatPanel({ accounts, choice, onAction }: Props) {
     }
   };
 
-  const last = turns.at(-1);
   return (
-    <section className="chat" aria-labelledby={`${id}-title`}>
+    <section className="chat" aria-labelledby={`${id}-title`} hidden={hidden}>
       <header className="chat-head">
         <h1 id={`${id}-title`} className="chat-title">
           {t('chat.newConversation')}
@@ -284,7 +316,8 @@ export function ChatPanel({ accounts, choice, onAction }: Props) {
                 {turn.state === 'streaming' && (
                   <span className="live">
                     {' '}
-                    <span aria-hidden="true">▶</span> {t('chat.answering')}
+                    <span aria-hidden="true">▶</span>{' '}
+                    {t(turn.reasoning && !turn.content ? 'chat.thinking' : 'chat.answering')}
                   </span>
                 )}
               </p>
@@ -300,7 +333,13 @@ export function ChatPanel({ accounts, choice, onAction }: Props) {
                 <p className="attention small">{t('chat.cutShort')}</p>
               )}
               {turn.state === 'error' && turn.error && (
-                <ErrorBox error={turn.error} provider={turn.provider} onAction={onAction} />
+                <ErrorBox
+                  error={turn.error}
+                  provider={turn.provider}
+                  onAction={onAction}
+                  hasLocal={accounts.some((a) => providerOf(a.provider).local)}
+                  onRetry={i === turns.length - 1 && !streamId ? retry : null}
+                />
               )}
             </article>
           ),
@@ -308,13 +347,8 @@ export function ChatPanel({ accounts, choice, onAction }: Props) {
       </div>
 
       {/* One line kept even when empty, so the composer never jumps when a message appears. */}
-      <p role="status" className="chat-status">
-        {failure && <span className="danger">{failure}</span>}
-        {!failure && last?.role === 'assistant' && last.state === 'error' && (
-          <button type="button" className="link" onClick={retry}>
-            {t('common.retry')}
-          </button>
-        )}
+      <p role="status" className="chat-status danger">
+        {failure}
       </p>
 
       <form
@@ -395,18 +429,32 @@ export function ChatPanel({ accounts, choice, onAction }: Props) {
   );
 }
 
-/** The real cause, what to do about it, and a button that goes straight there. */
+/** The real cause, what to do about it, and the buttons that go straight there (one row). */
 function ErrorBox({
   error,
   provider,
   onAction,
+  onRetry,
+  hasLocal,
 }: {
   error: ProviderErrorInfo;
   provider: AccountInfo['provider'];
   onAction: (action: ChatAction) => void;
+  /** Only on the last answer: asking again makes sense there. */
+  onRetry: (() => void) | null;
+  /** A local runtime is connected: offer it as the free way out of "no credit". */
+  hasLocal: boolean;
 }) {
   const { t } = useTranslation();
   const meta = providerOf(provider);
+  const button = (label: string, act: () => void) => (
+    <button type="button" className="button button-small" onClick={act}>
+      {label}
+    </button>
+  );
+  const keyIssue = error.kind === 'auth' || error.kind === 'entitlement';
+  // Retrying cannot help a bad key, an empty account or a missing model.
+  const retryHelps = !keyIssue && error.kind !== 'credit' && error.kind !== 'not_found';
   return (
     <div className="error-box" role="alert">
       <p className="danger">
@@ -414,39 +462,19 @@ function ErrorBox({
         {errorText(t, error)}
       </p>
       <p className="mute">{t(`providers.hint.${error.kind}`)}</p>
-      {(error.kind === 'auth' || error.kind === 'entitlement') && (
-        <p>
-          <button
-            type="button"
-            className="button button-small"
-            onClick={() => onAction('providers')}
-          >
-            {t('chat.fixKey')}
-          </button>
-        </p>
-      )}
-      {error.kind === 'credit' && meta.billingLink && (
-        <p>
-          <button
-            type="button"
-            className="button button-small"
-            onClick={() => meta.billingLink && void window.orquel.links.open(meta.billingLink)}
-          >
-            {t('chat.addCredit', { host: meta.keyHost })}
-          </button>
-        </p>
-      )}
-      {error.kind === 'not_found' && (
-        <p>
-          <button
-            type="button"
-            className="button button-small"
-            onClick={() => onAction('pickModel')}
-          >
-            {t('chat.pickModel')}
-          </button>
-        </p>
-      )}
+      <div className="error-actions">
+        {onRetry && retryHelps && button(t('common.retry'), onRetry)}
+        {keyIssue && button(t('chat.fixKey'), () => onAction('providers'))}
+        {error.kind === 'credit' &&
+          hasLocal &&
+          button(t('chat.useLocal'), () => onAction('pickModel'))}
+        {error.kind === 'credit' &&
+          meta.billingLink &&
+          button(t('chat.addCredit', { host: meta.keyHost }), () => {
+            if (meta.billingLink) void window.orquel.links.open(meta.billingLink);
+          })}
+        {error.kind === 'not_found' && button(t('chat.pickModel'), () => onAction('pickModel'))}
+      </div>
     </div>
   );
 }

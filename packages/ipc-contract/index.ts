@@ -80,6 +80,8 @@ export const ModelInfo = z.strictObject({
   checkedAt: z.string().max(10).nullable(),
   /** `main`: current models, shown by default. `more`: deprecated, dated copies and variants. */
   tier: z.enum(['main', 'more']),
+  /** Parameter count as the runtime states it ("270M", "4.0B"); local models only, else null. */
+  params: z.string().max(12).nullable(),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 

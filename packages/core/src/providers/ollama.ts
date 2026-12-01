@@ -34,11 +34,19 @@ export function toModelInfo(name: string, show: ShowResponse): ModelInfo | null 
     // Ollama takes no files and has no search of its own.
     files: 'unsupported',
     webSearch: 'unsupported',
-    efforts: (show.thinking?.values ?? [])
-      .filter((v): v is string => typeof v === 'string')
-      .slice(0, 10),
+    efforts: thinkLevels(show.thinking?.values ?? []),
     source: caps.length ? 'live' : 'none',
   };
+}
+
+/**
+ * Ollama's `think` values: strings are levels ("low"…); booleans only switch reasoning off/on,
+ * shown as the levels "off" and "on".
+ */
+function thinkLevels(values: unknown[]): string[] {
+  const levels = values.filter((v): v is string => typeof v === 'string').slice(0, 10);
+  if (levels.length) return levels;
+  return values.includes(false) && values.includes(true) ? ['off', 'on'] : [];
 }
 
 export function ollamaAdapter(fetchImpl: typeof fetch, base = OLLAMA_URL): ProviderAdapter {
@@ -65,25 +73,32 @@ export function ollamaAdapter(fetchImpl: typeof fetch, base = OLLAMA_URL): Provi
   return {
     async listModels(_key, signal) {
       const tags = (await (await call('/api/tags', { signal: signal ?? null })).json()) as {
-        models?: { name?: unknown }[];
+        models?: { name?: unknown; details?: { parameter_size?: unknown } }[];
       };
-      const names = (tags.models ?? [])
-        .map((m) => m.name)
-        .filter((n): n is string => typeof n === 'string' && n.length > 0 && n.length <= 200)
+      const listed = (tags.models ?? [])
+        .filter(
+          (m): m is { name: string; details?: { parameter_size?: unknown } } =>
+            typeof m.name === 'string' && m.name.length > 0 && m.name.length <= 200,
+        )
         .slice(0, MAX_MODELS);
       const models = await Promise.all(
-        names.map(async (name) => {
+        listed.map(async ({ name, details }) => {
           const show = (await (
             await post('/api/show', { model: name }, signal)
           ).json()) as ShowResponse;
-          return toModelInfo(name, show);
+          const info = toModelInfo(name, show);
+          const size = details?.parameter_size;
+          return info && typeof size === 'string' && size.length <= 12
+            ? { ...info, params: size }
+            : info;
         }),
       );
       return { models: models.filter((m): m is ModelInfo => m !== null), limits: null };
     },
 
     async *send({ model, info, messages, effort, signal }) {
-      const think = effort !== null && info?.efforts.includes(effort) ? effort : undefined;
+      const level = effort !== null && info?.efforts.includes(effort) ? effort : undefined;
+      const think = level === 'off' ? false : level === 'on' ? true : level;
       const res = await post('/api/chat', { model, messages, stream: true, think }, signal);
       if (!res.body) throw ProviderError.of('server');
       const decoder = new TextDecoder();

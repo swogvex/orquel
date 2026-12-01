@@ -416,7 +416,8 @@ describe('ollama adapter', () => {
       tools: 'supported',
       imageIn: 'unsupported',
       reasoning: 'supported',
-      efforts: [],
+      // Boolean thinking values only switch reasoning off/on.
+      efforts: ['off', 'on'],
       source: 'live',
     });
   });

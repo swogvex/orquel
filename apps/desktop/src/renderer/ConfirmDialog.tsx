@@ -49,12 +49,12 @@ export function ConfirmDialog({ open, title, confirmLabel, onConfirm, onClose, c
         {title}
       </h1>
       <div className="dialog-body">{children}</div>
-      {/* Space is reserved so the buttons never move under the pointer when the message appears. */}
-      <p role="status" className={state === 'failed' ? 'dialog-status danger' : 'dialog-status'}>
-        {state === 'busy' && t('recovery.dialog.working')}
-        {state === 'failed' && t('recovery.dialog.failed')}
-      </p>
+      {/* The message shares the buttons' row: nothing moves when it appears, and no empty line. */}
       <div className="dialog-actions">
+        <p role="status" className={state === 'failed' ? 'dialog-status danger' : 'dialog-status'}>
+          {state === 'busy' && t('recovery.dialog.working')}
+          {state === 'failed' && t('recovery.dialog.failed')}
+        </p>
         <button
           type="button"
           className="button"

@@ -36,7 +36,11 @@
     "notYet": "esta parte de orquel todavía no está hecha. llega en una beta posterior."
   },
   "status": {
-    "noProviders": "sin proveedores conectados"
+    "noProviders": "sin proveedores conectados",
+    "ready": "listo",
+    "waiting": "esperando la respuesta",
+    "streaming": "escribiendo la respuesta",
+    "keyRejected": "el proveedor rechazó la clave"
   },
   "settings": {
     "navLabel": "secciones de ajustes",
@@ -257,7 +261,8 @@
       "noLocalModels": "ollama aún no tiene modelos instalados.",
       "pullHint": "instala uno desde una terminal, por ejemplo:",
       "browseModels": "ver modelos de ollama",
-      "balanceNote": "listar modelos es gratis, así que el saldo se comprueba al enviar tu primer mensaje."
+      "balanceNote": "listar modelos es gratis, así que el saldo se comprueba al enviar tu primer mensaje.",
+      "keys": "↑↓ elegir · enter seguir · esc cerrar"
     },
     "detail": {
       "testOk": "la conexión funciona · {count, plural, one {# modelo} other {# modelos}}",
@@ -333,14 +338,17 @@
       "medium": "medio",
       "high": "alto",
       "xhigh": "muy alto",
-      "max": "máximo"
+      "max": "máximo",
+      "off": "no",
+      "on": "sí"
     },
-    "keys": "↑↓ o clic elegir · tab esfuerzo · enter o doble clic usar · esc cerrar",
+    "keys": "↑↓ o clic elegir · ←→ esfuerzo · enter o doble clic usar · esc cerrar",
     "noLocalModels": "ningún modelo instalado · ejecuta «ollama pull gemma3» en una terminal",
     "noEffort": "este modelo no tiene ajuste de esfuerzo",
     "showAll": "mostrar todos ({count} más)",
     "showMain": "mostrar solo los principales",
-    "use": "usar"
+    "use": "usar",
+    "noCaps": "solo texto"
   },
   "chat": {
     "newConversation": "conversación nueva",
@@ -377,6 +385,8 @@
     },
     "keysStreaming": "esc detiene la respuesta",
     "fixKey": "cambiar la clave",
-    "addCredit": "añadir saldo en {host}"
+    "addCredit": "añadir saldo en {host}",
+    "useLocal": "usar un modelo local gratis",
+    "thinking": "pensando…"
   }
 }

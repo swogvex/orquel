@@ -36,7 +36,11 @@
     "notYet": "this part of orquel is not built yet. it arrives in a later beta."
   },
   "status": {
-    "noProviders": "no providers connected"
+    "noProviders": "no providers connected",
+    "ready": "ready",
+    "waiting": "waiting for the answer",
+    "streaming": "writing the answer",
+    "keyRejected": "the provider rejected the key"
   },
   "settings": {
     "navLabel": "settings sections",
@@ -257,7 +261,8 @@
       "noLocalModels": "ollama has no models installed yet.",
       "pullHint": "install one from a terminal, for example:",
       "browseModels": "browse ollama models",
-      "balanceNote": "listing models is free, so the balance is checked when you send your first message."
+      "balanceNote": "listing models is free, so the balance is checked when you send your first message.",
+      "keys": "↑↓ choose · enter next · esc close"
     },
     "detail": {
       "testOk": "connection works · {count, plural, one {# model} other {# models}}",
@@ -333,14 +338,17 @@
       "medium": "medium",
       "high": "high",
       "xhigh": "very high",
-      "max": "max"
+      "max": "max",
+      "off": "off",
+      "on": "on"
     },
-    "keys": "↑↓ or click choose · tab effort · enter or double click use · esc close",
+    "keys": "↑↓ or click choose · ←→ effort · enter or double click use · esc close",
     "noLocalModels": "no models installed · run \"ollama pull gemma3\" in a terminal",
     "noEffort": "this model has no effort setting",
     "showAll": "show all ({count} more)",
     "showMain": "show main only",
-    "use": "use"
+    "use": "use",
+    "noCaps": "text only"
   },
   "chat": {
     "newConversation": "new conversation",
@@ -377,6 +385,8 @@
     },
     "keysStreaming": "esc stops the answer",
     "fixKey": "change the key",
-    "addCredit": "add credit at {host}"
+    "addCredit": "add credit at {host}",
+    "useLocal": "use a free local model",
+    "thinking": "thinking…"
   }
 }

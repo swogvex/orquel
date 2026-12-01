@@ -2,6 +2,7 @@ import type { AccountInfo, ModelInfo } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isBackdropClick } from './dialog';
+import { wrap } from './keyboard';
 import { CAP_COLUMNS, Cap, Legend } from './ProvidersView';
 import { formatTokens, mainModels, providerOf } from './providers';
 
@@ -11,11 +12,11 @@ type Group = { account: AccountInfo; models: ModelInfo[] | 'error' | 'loading' }
 type Row = { account: AccountInfo; model: ModelInfo };
 
 type Props = {
-  open: boolean;
+  /** Opens the palette each time it changes (0 = not yet). */
+  openRequest: number;
   accounts: AccountInfo[];
   current: ModelChoice | null;
   onChoose: (choice: ModelChoice) => void;
-  onClose: () => void;
 };
 
 /**
@@ -24,7 +25,7 @@ type Props = {
  * "use" to take it. Click outside, Esc or × closes. Nothing here moves under the pointer: hover only
  * highlights, the effort bar keeps its place, and the list scrolls only when the keyboard moves.
  */
-export function ModelPalette({ open, accounts, current, onChoose, onClose }: Props) {
+export function ModelPalette({ openRequest, accounts, current, onChoose }: Props) {
   const { t } = useTranslation();
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
@@ -41,7 +42,7 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
 
   useEffect(() => {
     const dialog = ref.current;
-    if (open && !dialog?.open) {
+    if (openRequest > 0 && !dialog?.open) {
       setQuery('');
       setActive(null);
       setEffort(current?.effort ?? null);
@@ -53,10 +54,9 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
           () => setGroup(account.id, 'error'),
         );
     }
-    if (!open && dialog?.open) dialog.close();
     // Runs when the palette opens; accounts/current are read at that moment on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [openRequest]);
 
   const q = query.trim().toLowerCase();
   const visible = (g: Group): ModelInfo[] => {
@@ -103,9 +103,24 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
     } else if (e.key === 'Enter') {
       e.preventDefault();
       choose();
+    } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !query && efforts.length) {
+      // With an empty search there is no text to move through, so ← → change the effort.
+      e.preventDefault();
+      const levels = [null, ...efforts];
+      const at = Math.max(0, levels.indexOf(effort && efforts.includes(effort) ? effort : null));
+      setEffort(levels[wrap(at, e.key === 'ArrowRight' ? 1 : -1, levels.length)] ?? null);
     }
   };
 
+  /** "gemma3:270m, 268M · tools, reasoning · 33k context": what a screen reader needs, once. */
+  const optionLabel = (m: ModelInfo) => {
+    const yes = CAP_COLUMNS.filter((c) => m[c] === 'supported').map((c) => t(`providers.col.${c}`));
+    return [
+      m.params ? `${m.name}, ${m.params}` : m.name,
+      yes.length ? yes.join(', ') : t('palette.noCaps'),
+      `${formatTokens(m.contextTokens)} ${t('providers.col.context')}`,
+    ].join(' · ');
+  };
   const multi = (a: AccountInfo) => accounts.filter((x) => x.provider === a.provider).length > 1;
   let index = -1;
 
@@ -114,7 +129,12 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
       ref={ref}
       className="dialog palette"
       aria-labelledby={`${id}-title`}
-      onClose={onClose}
+      onClose={() => {
+        // Every way of closing (Esc, ×, outside, choosing) leaves it clean for the next opening.
+        setQuery('');
+        setActive(null);
+        setShowAll(false);
+      }}
       // Click on the backdrop (outside the box) closes, like Esc and the × button.
       onClick={(e) => isBackdropClick(e) && ref.current?.close()}
     >
@@ -173,6 +193,8 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
         {groups.map((g) => {
           const meta = providerOf(g.account.provider);
           const models = visible(g);
+          // While searching, a provider with no match (and nothing loading) is left out.
+          if (q && !models.length && Array.isArray(g.models)) return null;
           return (
             <div key={g.account.id} role="group" aria-label={`${meta.name} · ${g.account.alias}`}>
               <p className={`palette-group ${meta.tint}`} aria-hidden="true">
@@ -199,6 +221,7 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
                     aria-selected={i === cur}
                     className="palette-row"
                     title={m.id}
+                    aria-label={optionLabel(m)}
                     // Keep the focus in the search box so arrows and Enter keep working.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => setActive(i)}
@@ -209,6 +232,7 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
                         {i === cur ? '▸' : ''}
                       </span>
                       <span className="truncate">{m.name}</span>
+                      {m.params && <span className="mute palette-params">{m.params}</span>}
                     </span>
                     {CAP_COLUMNS.map((c) => (
                       <span key={c} className="palette-cap">
@@ -226,33 +250,41 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
       </div>
 
       {/* Always present with one fixed height, so nothing above or below it ever jumps. */}
-      <fieldset className="palette-effort" disabled={!efforts.length}>
-        <legend className="palette-effort-label mute">{t('palette.effort')}</legend>
+      <div className="palette-effort">
+        <span id={`${id}-effort`} className="palette-effort-label mute">
+          {t('palette.effort')}
+        </span>
         {efforts.length ? (
-          [null, ...efforts].map((level) => (
-            <label key={level ?? 'default'} className="effort-option">
-              <input
-                type="radio"
-                name={`${id}-effort`}
-                checked={level === null ? !efforts.includes(effort ?? '') : effort === level}
-                onChange={() => setEffort(level)}
-                onKeyDown={(e) => e.key === 'Enter' && choose()}
-              />
-              <span>
-                {level === null
-                  ? t('palette.levels.default')
-                  : t(`palette.levels.${level}`, { defaultValue: level })}
-              </span>
-            </label>
-          ))
+          <div role="radiogroup" aria-labelledby={`${id}-effort`} className="effort-options">
+            {[null, ...efforts].map((level) => (
+              <label key={level ?? 'default'} className="effort-option">
+                <input
+                  type="radio"
+                  name={`${id}-effort`}
+                  checked={level === null ? !efforts.includes(effort ?? '') : effort === level}
+                  onChange={() => setEffort(level)}
+                  onKeyDown={(e) => e.key === 'Enter' && choose()}
+                />
+                <span>
+                  {level === null
+                    ? t('palette.levels.default')
+                    : t(`palette.levels.${level}`, { defaultValue: level })}
+                </span>
+              </label>
+            ))}
+          </div>
         ) : (
           <span className="mute">{t('palette.noEffort')}</span>
         )}
-      </fieldset>
+      </div>
 
+      {/* Help on the left (keys, then the legend), actions on the right, centred on both lines. */}
       <div className="palette-foot">
-        <span className="mute small">{t('palette.keys')}</span>
-        <span className="palette-foot-actions">
+        <div className="palette-help mute small">
+          <span>{t('palette.keys')}</span>
+          <Legend />
+        </div>
+        <div className="palette-foot-actions">
           {!q && (hidden > 0 || showAll) && (
             <button
               type="button"
@@ -275,10 +307,7 @@ export function ModelPalette({ open, accounts, current, onChoose, onClose }: Pro
           >
             {t('palette.use')} <span aria-hidden="true">↵</span>
           </button>
-        </span>
-      </div>
-      <div className="palette-legend">
-        <Legend />
+        </div>
       </div>
     </dialog>
   );
