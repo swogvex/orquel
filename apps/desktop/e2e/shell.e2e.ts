@@ -200,3 +200,20 @@ test('app:// answers 404 for missing files and path escapes', async () => {
   expect(statuses).toEqual([404, 404, 200]);
   await app.close();
 });
+
+test('windows high contrast keeps current section and chosen option visible', async () => {
+  const { app, page } = await launch(freshDir());
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.getByRole('button', { name: 'settings' }).click();
+  const bg = (selector: string, pseudo?: string) =>
+    page.evaluate(
+      ([s, p]) => getComputedStyle(document.querySelector(s) as Element, p).backgroundColor,
+      [selector, pseudo ?? null] as const,
+    );
+  const canvas = await bg('body');
+  expect(await bg(".rail-button[aria-current='page']", '::before')).not.toBe(canvas);
+  expect(await bg(".list-item[aria-current='page']", '::before')).not.toBe(canvas);
+  expect(await bg('.segment:has(:checked)')).not.toBe(await bg('.segment:not(:has(:checked))'));
+  await page.screenshot({ path: join(SHOTS, 'forced-colors-settings.png') });
+  await app.close();
+});
