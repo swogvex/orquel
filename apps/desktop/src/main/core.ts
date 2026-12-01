@@ -1,4 +1,10 @@
-import { CoreReply, CoreResult, type CoreRequest } from '@orquel/ipc-contract';
+import {
+  CoreEvent,
+  CoreReply,
+  CoreResult,
+  type ChatEvent,
+  type CoreRequest,
+} from '@orquel/ipc-contract';
 import { MessageChannelMain, utilityProcess } from 'electron';
 import { join } from 'node:path';
 
@@ -7,8 +13,13 @@ const TIMEOUT_MS = 30_000;
 /**
  * Starts the core utility process for `dataDir` and returns a typed, validated request function.
  * `dbKey` goes over the private message port only (never argv or env); null keeps the core locked.
+ * `onChat` receives streamed chat output, already validated.
  */
-export function startCore(dataDir: string, dbKey: Promise<string | null>) {
+export function startCore(
+  dataDir: string,
+  dbKey: Promise<string | null>,
+  onChat: (event: ChatEvent) => void,
+) {
   const child = utilityProcess.fork(join(__dirname, 'core-host.js'), [], {
     serviceName: 'orquel-core',
     // The core needs no secrets or user environment; Windows still needs its system folders.
@@ -37,6 +48,8 @@ export function startCore(dataDir: string, dbKey: Promise<string | null>) {
   };
 
   port1.on('message', ({ data }) => {
+    const event = CoreEvent.safeParse(data);
+    if (event.success) return onChat(event.data.data);
     const reply = CoreReply.safeParse(data);
     if (!reply.success) return;
     const r = reply.data;

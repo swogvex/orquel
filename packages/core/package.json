@@ -11,7 +11,10 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.13.0",
     "@orquel/ipc-contract": "workspace:*",
-    "better-sqlite3-multiple-ciphers": "13.2.0"
+    "better-sqlite3-multiple-ciphers": "13.2.0",
+    "openai": "^7.63.0",
+    "zod": "^4.6.7"
   }
 }

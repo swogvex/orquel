@@ -114,6 +114,24 @@ h1 {
 .tint-claude {
   color: var(--tint-claude);
 }
+.tint-openai {
+  color: var(--tint-openai);
+}
+.tint-other {
+  color: var(--tint-other);
+}
+.small {
+  font-size: var(--text-11);
+}
+/* Read by screen readers, not drawn. */
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 /* ── shell ─────────────────────────────────────────────── */
 
@@ -752,6 +770,508 @@ h1 {
   gap: var(--space-2);
 }
 
+/* ── forms and small controls ──────────────────────────── */
+
+.field {
+  inline-size: 100%;
+  min-block-size: 36px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  user-select: text;
+}
+.field::placeholder {
+  color: var(--mute);
+}
+.field:focus-visible {
+  outline-offset: 0;
+}
+.field[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.field-bare {
+  border: 0;
+  background: transparent;
+}
+.field-label {
+  color: var(--mute);
+}
+/* Text-like button: underlined; it lights up on hover like every other button. */
+.link {
+  padding: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link:hover {
+  color: var(--live);
+}
+.button-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.button-danger:hover:not(:disabled) {
+  color: var(--ink);
+}
+.check {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+}
+.check input {
+  margin: 0.2em 0 0;
+}
+.error-box {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--danger);
+}
+.note-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-13);
+}
+
+/* ── connect dialog ────────────────────────────────────── */
+
+.connect {
+  inline-size: min(560px, calc(100vw - 2 * var(--space-6)));
+}
+.connect-form {
+  display: grid;
+  gap: var(--space-3);
+}
+.connect-step {
+  font-size: var(--text-11);
+}
+.choice-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 40px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.choice:has(:checked) {
+  border-color: var(--ink);
+}
+.choice:has(:focus-visible) {
+  outline: 2px solid var(--live);
+  outline-offset: -2px;
+}
+.choice input {
+  margin: 0;
+}
+.choice-note {
+  font-size: var(--text-11);
+  text-align: end;
+}
+.key-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+.key-field .field {
+  font-variant-ligatures: none;
+}
+
+/* ── no providers ──────────────────────────────────────── */
+
+/* Two columns that share one centre line; they stack when the window is narrow. */
+.no-providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  align-content: center;
+  align-items: center;
+  gap: var(--space-9);
+  inline-size: 100%;
+  max-inline-size: 1200px;
+  margin-inline: auto;
+  padding: var(--space-9);
+}
+.no-providers-intro,
+.no-providers-list {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+.hero-title {
+  font-size: var(--text-26);
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.provider-rows {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  list-style: none;
+}
+.provider-row {
+  display: grid;
+  grid-template-columns: 9ch minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+}
+.provider-row + .provider-row {
+  border-block-start: 1px solid var(--line);
+}
+.provider-row-note {
+  font-size: var(--text-11);
+  overflow-wrap: anywhere;
+}
+
+/* ── settings › providers ──────────────────────────────── */
+
+.providers-grid {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  gap: var(--space-6);
+  margin-block-start: var(--space-6);
+}
+.account-list {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+.account-group {
+  display: grid;
+  gap: var(--space-1);
+}
+.account-group-name {
+  font-size: var(--text-11);
+}
+.account-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.account-item[aria-current='true'] {
+  color: var(--ink);
+  background: var(--panel);
+}
+.account-item[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--live);
+}
+.account-detail {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+.detail-title {
+  margin: 0;
+  font-size: var(--text-22);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.inline-form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 24ch) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.fact-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  margin: 0;
+  border: 1px solid var(--line);
+}
+.fact-card {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-inline-end: 1px solid var(--line);
+}
+.fact-card:last-child {
+  border-inline-end: 0;
+}
+.fact-card dd {
+  margin: 0;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.models-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+.models-table th,
+.models-table td {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.models-table thead th {
+  color: var(--mute);
+}
+.models-table .cap {
+  text-align: center;
+}
+.models-table .num {
+  text-align: end;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+/* The settings page is the container: the account list moves above the detail when narrow. */
+@container (inline-size < 720px) {
+  .providers-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── model palette ─────────────────────────────────────── */
+
+.palette {
+  inline-size: min(760px, calc(100vw - 2 * var(--space-6)));
+  max-block-size: min(640px, calc(100vh - 2 * var(--space-9)));
+  margin-block-start: var(--space-9);
+  padding: 0;
+  overflow: hidden;
+}
+.palette[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+}
+.palette-input,
+.palette-head,
+.palette-row {
+  padding-inline: var(--space-4);
+}
+.palette-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-block-end: 1px solid var(--line);
+}
+.palette-input .field {
+  min-block-size: 48px;
+  font-size: var(--text-16);
+}
+/* Fixed columns: name · five capability marks · context. Shared by the head and every row. */
+.palette-head,
+.palette-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(5 * 4.5ch) 8ch;
+  align-items: center;
+  gap: var(--space-4);
+}
+.palette-head {
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--line);
+}
+.palette-caps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  text-align: center;
+}
+.palette-caps abbr {
+  text-decoration: none;
+}
+.palette-list {
+  overflow-y: auto;
+  padding-block: var(--space-2);
+}
+.palette-group {
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  font-size: var(--text-11);
+}
+.palette-note {
+  padding: var(--space-1) var(--space-4) var(--space-2);
+}
+.palette-row {
+  position: relative;
+  min-block-size: 34px;
+  cursor: pointer;
+}
+.palette-row[aria-selected='true'] {
+  background: var(--panel);
+}
+.palette-row[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--live);
+}
+.palette-name {
+  display: flex;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-mark {
+  flex: none;
+  inline-size: 1.5ch;
+}
+.palette-effort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-block-start: 1px solid var(--line);
+}
+.palette-effort legend {
+  float: inline-start;
+  padding: 0;
+}
+.effort-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  cursor: pointer;
+}
+.effort-option:has(:checked) {
+  color: var(--live);
+}
+.palette-effort-note {
+  margin-inline-start: auto;
+}
+.palette-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-block-start: 1px solid var(--line);
+}
+
+/* ── chat panel ────────────────────────────────────────── */
+
+/* The panel fills the main area exactly; only the message log scrolls. */
+.main > .chat {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+.chat {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+.chat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-6);
+  border-block-end: 1px solid var(--line);
+}
+.chat-title {
+  font-size: var(--text-13);
+  font-weight: 700;
+}
+.chat-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.chip {
+  max-inline-size: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-log {
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  overflow-y: auto;
+}
+.chat-log > * {
+  inline-size: 100%;
+  max-inline-size: 880px;
+  margin-inline: auto;
+}
+.chat-log:has(> .chat-empty) {
+  align-content: center;
+}
+.turn {
+  display: grid;
+  gap: var(--space-2);
+}
+.turn-who {
+  font-size: var(--text-11);
+}
+.turn-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.turn-user .turn-text {
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 2px solid var(--line-strong);
+  background: var(--panel);
+}
+.reasoning summary {
+  cursor: pointer;
+  font-size: var(--text-11);
+}
+.reasoning .turn-text {
+  margin-block-start: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--line);
+}
+.chat-status {
+  min-block-size: 1lh;
+  padding-inline: var(--space-6);
+  text-align: center;
+}
+.composer {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6) var(--space-4);
+  border-block-start: 1px solid var(--line);
+}
+.composer > * {
+  inline-size: 100%;
+  max-inline-size: 880px;
+  margin-inline: auto;
+}
+.composer-input {
+  resize: none;
+  field-sizing: content;
+  min-block-size: 3lh;
+  max-block-size: 12lh;
+}
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 /* ── Windows high contrast (forced colors) ────────────────
    Backgrounds are dropped in this mode, which would hide the current section and the chosen
    option. State is essential information, so these few marks keep system colours explicitly. */
@@ -760,6 +1280,14 @@ h1 {
   .list-item[aria-current='page']::before {
     forced-color-adjust: none;
     background: Highlight;
+  }
+  .account-item[aria-current='true']::before,
+  .palette-row[aria-selected='true']::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .choice:has(:checked) {
+    border-color: Highlight;
   }
   .segment:has(:checked) {
     forced-color-adjust: none;

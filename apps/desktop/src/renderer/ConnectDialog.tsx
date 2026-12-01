@@ -1,0 +1,390 @@
+import type { AccountInfo, ProviderId, TestResult } from '@orquel/ipc-contract';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { errorText, formatCount, PROVIDERS, providerOf } from './providers';
+
+type Step = 'provider' | 'key' | 'done';
+/** Same rule as the contract's ApiKey (kept here so the page does not ship the schema library). */
+const KEY_SHAPE = /^[!-~]{8,512}$/;
+type Test = { state: 'idle' } | { state: 'testing' } | { state: 'done'; result: TestResult };
+
+type Props = {
+  /** Pre-selects a provider and starts at its key step. */
+  initialProvider?: ProviderId | undefined;
+  accounts: AccountInfo[];
+  onConnected: () => void;
+  onClose: () => void;
+};
+
+/**
+ * Connect a provider in three steps: choose, key (tested by listing models), name. Nothing is
+ * saved until the last step. Mounted only while open, so every opening starts fresh. A native
+ * modal: focus stays inside, Esc closes, focus returns.
+ */
+export function ConnectDialog({ initialProvider, accounts, onConnected, onClose }: Props) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  const startsLocal = initialProvider !== undefined && providerOf(initialProvider).local;
+  const [step, setStep] = useState<Step>(initialProvider ? 'key' : 'provider');
+  const [provider, setProvider] = useState<ProviderId>(initialProvider ?? 'anthropic');
+  const [query, setQuery] = useState('');
+  const [key, setKey] = useState('');
+  const [showKey, setShowKey] = useState(false);
+  const [test, setTest] = useState<Test>({ state: startsLocal ? 'testing' : 'idle' });
+  const [alias, setAlias] = useState(startsLocal ? t('providers.connect.localAlias') : '');
+  const [preferred, setPreferred] = useState(true);
+  const [saving, setSaving] = useState<'idle' | 'busy' | 'failed'>('idle');
+  // A test answered after "back" or close belongs to a previous attempt: ignore it.
+  const attempt = useRef(0);
+
+  const meta = providerOf(provider);
+  const hasOthers = accounts.some((a) => a.provider === provider);
+
+  const reset = (to: Step, p: ProviderId = provider) => {
+    attempt.current++;
+    setStep(to);
+    setProvider(p);
+    setKey('');
+    setShowKey(false);
+    setTest({ state: 'idle' });
+    setAlias(providerOf(p).local ? t('providers.connect.localAlias') : '');
+    setPreferred(true);
+    setSaving('idle');
+  };
+
+  /** Asks the core to list models with this key; only the latest attempt's answer is used. */
+  const request = (p: ProviderId, k: string | null) => {
+    const mine = ++attempt.current;
+    window.orquel.accounts
+      .test({ provider: p, key: k })
+      .catch((): TestResult => ({
+        ok: false,
+        error: { kind: 'server', status: null, retryAfterMs: null },
+      }))
+      .then((result) => {
+        if (attempt.current !== mine) return;
+        setTest({ state: 'done', result });
+        if (result.ok) setStep('done');
+      });
+  };
+  const runTest = (p: ProviderId, k: string | null) => {
+    setTest({ state: 'testing' });
+    request(p, k);
+  };
+
+  useEffect(() => {
+    ref.current?.showModal();
+    if (initialProvider && providerOf(initialProvider).local) request(initialProvider, null);
+    // Once, when mounted (opened).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const next = () => {
+    if (step === 'provider') {
+      reset('key');
+      if (meta.local) runTest(provider, null);
+    } else if (step === 'key' && !meta.local && KEY_SHAPE.test(key.trim()))
+      runTest(provider, key.trim());
+  };
+
+  const save = (then: 'close' | 'another') => {
+    const name = alias.trim() || t('providers.connect.defaultAlias');
+    setSaving('busy');
+    window.orquel.accounts
+      .connect({ provider, alias: name, key: meta.local ? null : key.trim(), preferred })
+      .then(
+        () => {
+          onConnected();
+          if (then === 'close') ref.current?.close();
+          else reset('provider');
+        },
+        () => setSaving('failed'),
+      );
+  };
+
+  const filtered = PROVIDERS.filter((p) =>
+    `${p.name} ${p.family}`.includes(query.trim().toLowerCase()),
+  );
+  const keyOk = KEY_SHAPE.test(key.trim());
+  const result = test.state === 'done' ? test.result : undefined;
+  const stepNo = { provider: 1, key: 2, done: 3 }[step];
+  const failed = result && !result.ok ? result.error : undefined;
+
+  return (
+    <dialog
+      ref={ref}
+      className="dialog connect"
+      aria-labelledby={`${id}-title`}
+      onClose={() => {
+        attempt.current++;
+        onClose();
+      }}
+    >
+      <form
+        className="connect-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (step === 'done') save('close');
+          else next();
+        }}
+      >
+        <p className="connect-step mute">
+          {t('providers.connect.step', { n: stepNo, total: 3 })} ·{' '}
+          {t(`providers.connect.stepName.${step}`)}
+        </p>
+
+        {step === 'provider' && (
+          <>
+            <h1 id={`${id}-title`} className="dialog-title">
+              {t('providers.connect.whoTitle')}
+            </h1>
+            <input
+              className="field"
+              type="search"
+              aria-label={t('providers.search')}
+              placeholder={t('providers.search')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <fieldset className="choice-list">
+              <legend className="visually-hidden">{t('providers.connect.whoTitle')}</legend>
+              {filtered.map((p) => (
+                <label key={p.id} className="choice">
+                  <input
+                    type="radio"
+                    name={`${id}-provider`}
+                    checked={provider === p.id}
+                    onChange={() => setProvider(p.id)}
+                  />
+                  <span className={p.tint}>{p.name}</span>
+                  <span className="mute choice-note">
+                    {p.local ? t('providers.local') : p.family}
+                  </span>
+                </label>
+              ))}
+              {!filtered.length && <p className="mute">{t('providers.noMatch')}</p>}
+            </fieldset>
+          </>
+        )}
+
+        {step === 'key' && !meta.local && (
+          <>
+            <h1 id={`${id}-title`} className="dialog-title">
+              {t('providers.connect.keyTitle', { provider: meta.name })}
+            </h1>
+            <label className="field-label" htmlFor={`${id}-key`}>
+              {t('providers.connect.keyLabel')}
+            </label>
+            <div className={failed ? 'key-field invalid' : 'key-field'}>
+              <input
+                id={`${id}-key`}
+                className="field"
+                type={showKey ? 'text' : 'password'}
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus
+                value={key}
+                aria-invalid={failed ? true : undefined}
+                aria-describedby={`${id}-checks`}
+                onChange={(e) => {
+                  setKey(e.target.value);
+                  if (test.state === 'done') setTest({ state: 'idle' });
+                }}
+              />
+              <button
+                type="button"
+                className="button button-small"
+                aria-pressed={showKey}
+                onClick={() => setShowKey((v) => !v)}
+              >
+                {t(showKey ? 'providers.connect.hideKey' : 'providers.connect.showKey')}
+              </button>
+            </div>
+            <ul id={`${id}-checks`} className="checks" aria-live="polite">
+              <li className={keyOk ? '' : 'mute'}>
+                <span className={keyOk ? 'live' : ''} aria-hidden="true">
+                  {keyOk ? '✓' : '○'}
+                </span>{' '}
+                {t(keyOk ? 'providers.connect.formatOk' : 'providers.connect.formatWaiting')}
+              </li>
+              {test.state === 'testing' && (
+                <li>
+                  <span className="live" aria-hidden="true">
+                    ▶
+                  </span>{' '}
+                  {t('providers.connect.testing')}
+                </li>
+              )}
+            </ul>
+            {failed && (
+              <div className="error-box" role="alert">
+                <p className="danger">
+                  <span aria-hidden="true">× </span>
+                  {errorText(t, failed)}
+                  {failed.status !== null && ` (${failed.status})`}
+                </p>
+                <p className="mute">{t(`providers.hint.${failed.kind}`)}</p>
+              </div>
+            )}
+            <p className="mute">
+              {t('providers.connect.getKey')}{' '}
+              <button
+                type="button"
+                className="link"
+                onClick={() => void window.orquel.links.open(meta.keyLink)}
+              >
+                {meta.keyHost}
+              </button>
+              . {t('providers.connect.keyPrivacy')}
+            </p>
+          </>
+        )}
+
+        {step === 'key' && meta.local && (
+          <>
+            <h1 id={`${id}-title`} className="dialog-title">
+              {t('providers.connect.localTitle', { provider: meta.name })}
+            </h1>
+            <p role="status" className={failed ? 'danger' : 'mute'}>
+              {test.state === 'testing' && t('providers.connect.detecting')}
+              {failed && errorText(t, failed)}
+            </p>
+            {failed && (
+              <p className="mute">
+                {t(`providers.hint.${failed.kind}`)}{' '}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => void window.orquel.links.open(meta.keyLink)}
+                >
+                  {meta.keyHost}
+                </button>
+              </p>
+            )}
+          </>
+        )}
+
+        {step === 'done' && result?.ok && (
+          <>
+            <h1 id={`${id}-title`} className="dialog-title">
+              {t('providers.connect.doneTitle', { provider: meta.name })}
+            </h1>
+            <p>
+              <span className="live" aria-hidden="true">
+                ✓{' '}
+              </span>
+              {t('providers.models', { count: result.models })}
+              {' · '}
+              {result.limits ? (
+                <LimitsText limits={result.limits} />
+              ) : (
+                <span className="mute">{t('providers.limits.unknown')}</span>
+              )}
+            </p>
+            <label className="field-label" htmlFor={`${id}-alias`}>
+              {t('providers.connect.aliasLabel')}
+            </label>
+            <input
+              id={`${id}-alias`}
+              className="field"
+              maxLength={40}
+              autoFocus
+              placeholder={t('providers.connect.defaultAlias')}
+              value={alias}
+              onChange={(e) => setAlias(e.target.value)}
+            />
+            {hasOthers && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={preferred}
+                  onChange={(e) => setPreferred(e.target.checked)}
+                />
+                {t('providers.connect.preferred', { provider: meta.name })}
+              </label>
+            )}
+            {!meta.local && <p className="mute">{t('providers.connect.stored')}</p>}
+          </>
+        )}
+
+        <p role="status" className="dialog-status danger">
+          {saving === 'failed' && t('providers.connect.saveFailed')}
+        </p>
+        <div className="dialog-actions">
+          {step === 'provider' ? (
+            <button type="button" className="button" onClick={() => ref.current?.close()}>
+              {t('common.cancel')}
+            </button>
+          ) : step === 'key' ? (
+            <button
+              type="button"
+              className="button"
+              onClick={() => (initialProvider ? ref.current?.close() : reset('provider'))}
+            >
+              {t(initialProvider ? 'common.cancel' : 'providers.connect.back')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button"
+              disabled={saving === 'busy'}
+              onClick={() => save('another')}
+            >
+              {t('providers.connect.another')}
+            </button>
+          )}
+          {step === 'key' && meta.local ? (
+            <button
+              type="button"
+              className="button button-primary"
+              aria-busy={test.state === 'testing'}
+              disabled={test.state === 'testing'}
+              onClick={() => runTest(provider, null)}
+            >
+              {t(test.state === 'testing' ? 'providers.connect.testingShort' : 'common.retry')}
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="button button-primary"
+              aria-busy={test.state === 'testing' || saving === 'busy'}
+              disabled={
+                (step === 'provider' && !filtered.some((p) => p.id === provider)) ||
+                (step === 'key' && (!keyOk || test.state === 'testing')) ||
+                saving === 'busy'
+              }
+            >
+              {step === 'done'
+                ? t('providers.connect.start')
+                : step === 'key'
+                  ? t(
+                      test.state === 'testing'
+                        ? 'providers.connect.testingShort'
+                        : failed
+                          ? 'common.retry'
+                          : 'providers.connect.test',
+                    )
+                  : t('providers.connect.next')}
+            </button>
+          )}
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+export function LimitsText({ limits }: { limits: NonNullable<AccountInfo['limits']> }) {
+  const { t, i18n } = useTranslation();
+  const parts = [
+    limits.requests !== null &&
+      t('providers.limits.requests', { n: formatCount(limits.requests, i18n.language) }),
+    limits.tokens !== null &&
+      t('providers.limits.tokens', { n: formatCount(limits.tokens, i18n.language) }),
+  ].filter(Boolean);
+  return (
+    <span>
+      {parts.join(' · ')} <span className="mute">{t('providers.limits.fromApi')}</span>
+    </span>
+  );
+}

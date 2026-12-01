@@ -37,8 +37,197 @@ export const StorageSummary = z.strictObject({
 });
 export type StorageSummary = z.infer<typeof StorageSummary>;
 
+// ── Providers ──────────────────────────────────────────────────────────────────────────────────
+
+/** Providers this build can talk to. A new one = new adapter in core + entry here + i18n. */
+export const ProviderId = z.enum(['anthropic', 'openai', 'ollama']);
+export type ProviderId = z.infer<typeof ProviderId>;
+
+/** Providers that run on this PC and need no key. */
+export const LOCAL_PROVIDERS: readonly ProviderId[] = ['ollama'];
+
+export const AccountId = z.uuid();
+export type AccountId = z.infer<typeof AccountId>;
+
+export const AccountAlias = z.string().trim().min(1).max(40);
+
+/** Printable ASCII without spaces: what every provider key looks like; anything else is a paste error. */
+export const ApiKey = z
+  .string()
+  .min(8)
+  .max(512)
+  .regex(/^[\x21-\x7e]+$/);
+
+/** How sure we are about a capability. `unknown` is shown as "?", never guessed. */
+export const Support = z.enum(['supported', 'partial', 'unsupported', 'unknown']);
+export type Support = z.infer<typeof Support>;
+
+export const ModelInfo = z.strictObject({
+  id: z.string().min(1).max(200),
+  name: z.string().min(1).max(200),
+  contextTokens: z.number().int().positive().nullable(),
+  maxOutputTokens: z.number().int().positive().nullable(),
+  imageIn: Support,
+  files: Support,
+  tools: Support,
+  reasoning: Support,
+  webSearch: Support,
+  /** Effort levels the model accepts, in order; empty = no effort setting. */
+  efforts: z.array(z.string().max(16)).max(10),
+  /** Where the capabilities come from: the provider's API, our dated registry, or nowhere. */
+  source: z.enum(['live', 'registry', 'none']),
+  /** When the registry entry was checked against the provider's docs (YYYY-MM-DD), if any. */
+  checkedAt: z.string().max(10).nullable(),
+});
+export type ModelInfo = z.infer<typeof ModelInfo>;
+
+/**
+ * Rate limits exactly as the provider's response headers stated them; null fields were not sent.
+ * Providers do not say over which period, so no unit is claimed.
+ */
+export const ApiLimits = z.strictObject({
+  requests: z.number().int().nonnegative().nullable(),
+  tokens: z.number().int().nonnegative().nullable(),
+  readAt: z.number().int(),
+});
+export type ApiLimits = z.infer<typeof ApiLimits>;
+
+export const AccountInfo = z.strictObject({
+  id: AccountId,
+  provider: ProviderId,
+  alias: AccountAlias,
+  preferred: z.boolean(),
+  /** Last 4 characters of the key, for recognising it; null for local providers. */
+  keyHint: z.string().max(4).nullable(),
+  createdAt: z.number().int(),
+  limits: ApiLimits.nullable(),
+});
+export type AccountInfo = z.infer<typeof AccountInfo>;
+
+export const ProviderErrorKind = z.enum([
+  'auth',
+  'credit',
+  'entitlement',
+  'not_found',
+  'rate_limit',
+  'timeout',
+  'server',
+  'network',
+  'bad_request',
+  'unavailable', // local runtime not running
+]);
+export type ProviderErrorKind = z.infer<typeof ProviderErrorKind>;
+
+export const ProviderErrorInfo = z.strictObject({
+  kind: ProviderErrorKind,
+  status: z.number().int().nullable(),
+  retryAfterMs: z.number().int().nonnegative().nullable(),
+});
+export type ProviderErrorInfo = z.infer<typeof ProviderErrorInfo>;
+
+export const TestResult = z.discriminatedUnion('ok', [
+  z.strictObject({ ok: z.literal(true), models: z.number().int(), limits: ApiLimits.nullable() }),
+  z.strictObject({ ok: z.literal(false), error: ProviderErrorInfo }),
+]);
+export type TestResult = z.infer<typeof TestResult>;
+
+export const ChatMessage = z.strictObject({
+  role: z.enum(['user', 'assistant']),
+  content: z.string().min(1).max(200_000),
+});
+export type ChatMessage = z.infer<typeof ChatMessage>;
+
+export const StreamId = z.uuid();
+
+/** What the renderer asks for; main adds the key before it goes to the core. */
+export const ChatSendInput = z.strictObject({
+  streamId: StreamId,
+  accountId: AccountId,
+  model: z.string().min(1).max(200),
+  messages: z.array(ChatMessage).min(1).max(500),
+  effort: z.string().max(16).nullable(),
+});
+export type ChatSendInput = z.infer<typeof ChatSendInput>;
+
+export const ChatEvent = z.discriminatedUnion('type', [
+  z.strictObject({ streamId: StreamId, type: z.literal('text'), delta: z.string() }),
+  z.strictObject({ streamId: StreamId, type: z.literal('reasoning'), delta: z.string() }),
+  z.strictObject({
+    streamId: StreamId,
+    type: z.literal('usage'),
+    input: z.number().int().nonnegative(),
+    output: z.number().int().nonnegative(),
+  }),
+  z.strictObject({ streamId: StreamId, type: z.literal('error'), error: ProviderErrorInfo }),
+  z.strictObject({
+    streamId: StreamId,
+    type: z.literal('done'),
+    /** 'end' (finished), 'max_tokens', 'cancelled', 'error' or the provider's own reason. */
+    stopReason: z.string().max(64),
+  }),
+]);
+export type ChatEvent = z.infer<typeof ChatEvent>;
+
+/** Renderer inputs for account commands (main checks them, then adds or strips the key). */
+export const ConnectInput = z.strictObject({
+  provider: ProviderId,
+  alias: AccountAlias,
+  key: ApiKey.nullable(),
+  preferred: z.boolean(),
+});
+export type ConnectInput = z.infer<typeof ConnectInput>;
+export const TestInput = z.union([
+  z.strictObject({ provider: ProviderId, key: ApiKey.nullable() }),
+  z.strictObject({ accountId: AccountId }),
+]);
+export type TestInput = z.infer<typeof TestInput>;
+export const RenameInput = z.strictObject({ id: AccountId, alias: AccountAlias });
+export const ModelsListInput = z.strictObject({ accountId: AccountId, refresh: z.boolean() });
+
+/** Fixed external pages the app may open in the browser; the renderer never sends a URL. */
+export const EXTERNAL_LINKS = {
+  'anthropic-keys': 'https://console.anthropic.com/settings/keys',
+  'openai-keys': 'https://platform.openai.com/api-keys',
+  'ollama-download': 'https://ollama.com/download',
+} as const;
+export const ExternalLink = z.enum(
+  Object.keys(EXTERNAL_LINKS) as [keyof typeof EXTERNAL_LINKS, ...(keyof typeof EXTERNAL_LINKS)[]],
+);
+export type ExternalLink = z.infer<typeof ExternalLink>;
+
 /** Requests main sends to the core process, with the result type each one answers with. */
 export const CoreRequest = z.discriminatedUnion('cmd', [
+  z.strictObject({ cmd: z.literal('accounts.list') }),
+  z.strictObject({
+    cmd: z.literal('accounts.test'),
+    provider: ProviderId,
+    key: ApiKey.nullable(),
+    /** When testing a saved account: its limits are updated with what the API said. */
+    accountId: AccountId.nullable(),
+  }),
+  z.strictObject({
+    cmd: z.literal('accounts.add'),
+    id: AccountId,
+    provider: ProviderId,
+    alias: AccountAlias,
+    keyHint: z.string().max(4).nullable(),
+    preferred: z.boolean(),
+  }),
+  z.strictObject({ cmd: z.literal('accounts.rename'), id: AccountId, alias: AccountAlias }),
+  z.strictObject({ cmd: z.literal('accounts.setPreferred'), id: AccountId }),
+  z.strictObject({ cmd: z.literal('accounts.remove'), id: AccountId }),
+  z.strictObject({
+    cmd: z.literal('models.list'),
+    accountId: AccountId,
+    key: ApiKey.nullable(),
+    refresh: z.boolean(),
+  }),
+  z.strictObject({
+    cmd: z.literal('chat.send'),
+    ...ChatSendInput.shape,
+    key: ApiKey.nullable(),
+  }),
+  z.strictObject({ cmd: z.literal('chat.cancel'), streamId: StreamId }),
   z.strictObject({ cmd: z.literal('backup.list') }),
   z.strictObject({ cmd: z.literal('backup.create') }),
   z.strictObject({ cmd: z.literal('backup.restore'), id: BackupId }),
@@ -51,6 +240,15 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
 export type CoreRequest = z.infer<typeof CoreRequest>;
 
 export const CoreResult = {
+  'accounts.list': z.array(AccountInfo),
+  'accounts.test': TestResult,
+  'accounts.add': AccountInfo,
+  'accounts.rename': z.null(),
+  'accounts.setPreferred': z.null(),
+  'accounts.remove': z.null(),
+  'models.list': z.array(ModelInfo),
+  'chat.send': z.null(),
+  'chat.cancel': z.null(),
   'backup.list': z.array(BackupInfo),
   'backup.create': BackupInfo,
   'backup.restore': z.null(),
@@ -68,6 +266,8 @@ export const CoreReply = z.union([
   z.strictObject({ id: z.number().int(), ok: z.literal(true), result: z.unknown() }),
   z.strictObject({ id: z.number().int(), ok: z.literal(false), error: z.string().max(64) }),
 ]);
+/** Unrequested messages from the core: streamed chat output. */
+export const CoreEvent = z.strictObject({ event: z.literal('chat'), data: ChatEvent });
 
 /** First message main sends to the core: where its data lives. */
 /** `dbKey` is null when main could not read the database key; the core then stays locked. */

@@ -12,13 +12,29 @@ import {
   shell,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
+  type WebContents,
 } from 'electron';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hasEncryptedData } from '@orquel/core/files';
 import { pickLanguage } from '@orquel/i18n';
-import { BackupId } from '@orquel/ipc-contract';
+import {
+  AccountId,
+  BackupId,
+  ChatSendInput,
+  ConnectInput,
+  EXTERNAL_LINKS,
+  ExternalLink,
+  LOCAL_PROVIDERS,
+  ModelsListInput,
+  RenameInput,
+  StreamId,
+  TestInput,
+  type ChatEvent,
+  type TestResult,
+} from '@orquel/ipc-contract';
+import { randomUUID } from 'node:crypto';
 import { CH } from '../shared/ipc';
 import { loadSettings, parsePatch, type Settings } from '../shared/settings';
 import { resolveAppPath } from './app-path';
@@ -47,6 +63,11 @@ const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const windowFile = () => join(app.getPath('userData'), 'window-state.json');
 let settings: Settings;
 let core: ReturnType<typeof startCore>;
+let secrets: ReturnType<typeof createSecretStore>;
+/** Which page started each chat stream, so its output goes back to that page only. */
+const streamOwners = new Map<string, WebContents>();
+/** Largest renderer payload main accepts (a whole conversation sent with chat.send). */
+const MAX_INPUT_BYTES = 1024 * 1024;
 
 // Night/day --bg, so the window never flashes another colour before the renderer paints.
 const backgroundFor = (theme: Settings['theme']) =>
@@ -92,11 +113,14 @@ function registerIpc() {
   });
 
   // Commands answered by the core process. Inputs are checked here and again by the contract there.
-  const onCore = (channel: string, act: (input: unknown) => Promise<unknown>) =>
+  const onCore = (
+    channel: string,
+    act: (input: unknown, sender: WebContents) => Promise<unknown>,
+  ) =>
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
       if (!isTrusted(event)) throw new Error('untrusted sender');
       if (args.length > 1) throw new Error('invalid input');
-      return act(args[0]);
+      return act(args[0], event.sender);
     });
   const noInput = (input: unknown) => {
     if (input !== undefined) throw new Error('invalid input');
@@ -130,6 +154,8 @@ function registerIpc() {
     await core.request({ cmd: 'app.startFresh' });
     restart();
   });
+  registerProviderIpc(onCore);
+
   // Fixed path built here; the renderer cannot choose what gets opened.
   let lastOpen = 0;
   onCore(CH.openBackupsFolder, async (input) => {
@@ -142,6 +168,122 @@ function registerIpc() {
     const error = await shell.openPath(dir);
     if (error) throw new Error('open failed');
   });
+}
+
+/** Parses renderer input with a contract schema; anything else is rejected before it reaches core. */
+function parse<T>(
+  schema: { safeParse(v: unknown): { success: true; data: T } | { success: false } },
+  input: unknown,
+): T {
+  if (input !== undefined && JSON.stringify(input).length > MAX_INPUT_BYTES)
+    throw new Error('invalid input');
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) throw new Error('invalid input');
+  return parsed.data;
+}
+
+const secretId = (accountId: string) => `account:${accountId}`;
+const isLocal = (provider: string) => (LOCAL_PROVIDERS as readonly string[]).includes(provider);
+
+/** The saved key of an account; null for local providers. Keys never go to the renderer. */
+async function keyFor(accountId: string): Promise<string | null> {
+  const account = (await core.request({ cmd: 'accounts.list' })).find((a) => a.id === accountId);
+  if (!account) throw new Error('not-found');
+  if (isLocal(account.provider)) return null;
+  const key = await secrets.get(secretId(accountId));
+  // Missing or no longer readable (another Windows user): the UI asks for the key again.
+  if (!key) throw new Error('key-missing');
+  return key;
+}
+
+function registerProviderIpc(
+  onCore: (channel: string, act: (input: unknown, sender: WebContents) => Promise<unknown>) => void,
+) {
+  onCore(CH.listAccounts, (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    return core.request({ cmd: 'accounts.list' });
+  });
+  onCore(CH.testAccount, async (input): Promise<TestResult> => {
+    const target = parse(TestInput, input);
+    if ('provider' in target) {
+      if (isLocal(target.provider) !== (target.key === null)) throw new Error('invalid input');
+      return core.request({ cmd: 'accounts.test', ...target, accountId: null });
+    }
+    const account = (await core.request({ cmd: 'accounts.list' })).find(
+      (a) => a.id === target.accountId,
+    );
+    if (!account) throw new Error('not-found');
+    let key: string | null;
+    try {
+      key = await keyFor(account.id);
+    } catch {
+      return { ok: false, error: { kind: 'auth', status: null, retryAfterMs: null } };
+    }
+    return core.request({
+      cmd: 'accounts.test',
+      provider: account.provider,
+      key,
+      accountId: account.id,
+    });
+  });
+  onCore(CH.connectAccount, async (input) => {
+    const { provider, alias, key, preferred } = parse(ConnectInput, input);
+    if (isLocal(provider) !== (key === null)) throw new Error('invalid input');
+    const id = randomUUID();
+    if (key) await secrets.set(secretId(id), key);
+    try {
+      return await core.request({
+        cmd: 'accounts.add',
+        id,
+        provider,
+        alias,
+        keyHint: key ? key.slice(-4) : null,
+        preferred,
+      });
+    } catch (error) {
+      await secrets.delete(secretId(id)).catch(() => undefined);
+      throw error;
+    }
+  });
+  onCore(CH.renameAccount, async (input) => {
+    await core.request({ cmd: 'accounts.rename', ...parse(RenameInput, input) });
+  });
+  onCore(CH.setPreferredAccount, async (input) => {
+    await core.request({ cmd: 'accounts.setPreferred', id: parse(AccountId, input) });
+  });
+  onCore(CH.disconnectAccount, async (input) => {
+    const id = parse(AccountId, input);
+    await core.request({ cmd: 'accounts.remove', id });
+    await secrets.delete(secretId(id));
+  });
+  onCore(CH.listModels, async (input) => {
+    const { accountId, refresh } = parse(ModelsListInput, input);
+    return core.request({ cmd: 'models.list', accountId, key: await keyFor(accountId), refresh });
+  });
+  onCore(CH.chatSend, async (input, sender) => {
+    const req = parse(ChatSendInput, input);
+    const key = await keyFor(req.accountId);
+    streamOwners.set(req.streamId, sender);
+    try {
+      await core.request({ cmd: 'chat.send', ...req, key });
+    } catch (error) {
+      streamOwners.delete(req.streamId);
+      throw error;
+    }
+  });
+  onCore(CH.chatCancel, async (input) => {
+    await core.request({ cmd: 'chat.cancel', streamId: parse(StreamId, input) });
+  });
+  // Fixed pages only, opened in the default browser; the renderer never sends a URL.
+  onCore(CH.openLink, async (input) => {
+    await shell.openExternal(EXTERNAL_LINKS[parse(ExternalLink, input)]);
+  });
+}
+
+function forwardChat(event: ChatEvent) {
+  const owner = streamOwners.get(event.streamId);
+  if (event.type === 'done') streamOwners.delete(event.streamId);
+  if (owner && !owner.isDestroyed()) owner.send(CH.chatEvent, event);
 }
 
 const syncBackground = () => {
@@ -235,7 +377,7 @@ void app.whenReady().then(async () => {
 
   settings = loadSettings(await readJson(settingsFile()), pickLanguage(app.getLocale()));
   const userData = app.getPath('userData');
-  const secrets = createSecretStore(join(userData, 'secrets.json'), safeStorage);
+  secrets = createSecretStore(join(userData, 'secrets.json'), safeStorage);
   // Not awaited: the window opens at once; on first run storage waits until the key is safe on disk.
   const dbKey = databaseKey(secrets, {
     hasEncryptedData: hasEncryptedData(userData),
@@ -244,7 +386,7 @@ void app.whenReady().then(async () => {
     console.error('database key unavailable', error);
     return null;
   });
-  core = startCore(userData, dbKey);
+  core = startCore(userData, dbKey, forwardChat);
   registerIpc();
   // The "system" theme follows Windows; keep the resize background in step with it.
   nativeTheme.on('updated', syncBackground);

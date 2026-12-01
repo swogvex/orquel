@@ -1,0 +1,292 @@
+import {
+  AccountInfo,
+  ApiLimits,
+  ModelInfo,
+  type ChatEvent,
+  type ChatMessage,
+  type ProviderErrorInfo,
+  type ProviderId,
+  type TestResult,
+} from '@orquel/ipc-contract';
+import { z } from 'zod';
+import { CoreError } from '../errors';
+import { logActivity } from '../log/activity';
+import type { Db } from '../storage/db';
+import { anthropicAdapter } from './anthropic';
+import { ollamaAdapter } from './ollama';
+import { openaiAdapter } from './openai';
+import { ProviderError, type ProviderAdapter } from './types';
+
+/** Model lists change rarely; refresh at most hourly unless the user asks. */
+const MODELS_TTL_MS = 60 * 60 * 1000;
+/** Parallel streams across all panels; more is a bug or a runaway renderer, not a user. */
+export const MAX_STREAMS = 8;
+const TEST_TIMEOUT_MS = 15_000;
+
+export type Adapters = Record<ProviderId, ProviderAdapter>;
+
+export function createAdapters(fetchImpl: typeof fetch = globalThis.fetch): Adapters {
+  return {
+    anthropic: anthropicAdapter(fetchImpl),
+    openai: openaiAdapter(fetchImpl),
+    ollama: ollamaAdapter(fetchImpl),
+  };
+}
+
+/** Any thrown value as a ProviderErrorInfo; details never leave the core. */
+export function toErrorInfo(error: unknown): ProviderErrorInfo {
+  if (error instanceof ProviderError) return error.info;
+  return { kind: 'server', status: null, retryAfterMs: null };
+}
+
+const isAbort = (error: unknown, signal: AbortSignal) =>
+  signal.aborted || (error instanceof Error && error.name === 'AbortError');
+
+interface AccountRow {
+  id: string;
+  provider: string;
+  alias: string;
+  preferred: number;
+  key_hint: string | null;
+  created_at: number;
+  limits: string | null;
+}
+
+const parseJson = <T>(schema: z.ZodType<T>, raw: string | null): T | null => {
+  if (raw === null) return null;
+  try {
+    const parsed = schema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Accounts, model lists and streaming chat. Keys are never stored here: main passes the key with
+ * each call that needs one, and it is dropped when the call ends.
+ */
+export class ProviderService {
+  private readonly streams = new Map<string, AbortController>();
+
+  constructor(
+    private readonly db: () => Db,
+    private readonly emit: (event: ChatEvent) => void,
+    private readonly adapters: Adapters = createAdapters(),
+  ) {}
+
+  listAccounts(): AccountInfo[] {
+    const rows = this.db()
+      .prepare('SELECT * FROM accounts ORDER BY provider, created_at')
+      .all() as AccountRow[];
+    // A row edited outside the app is skipped instead of breaking the whole list.
+    return rows.flatMap((r) => {
+      const parsed = AccountInfo.safeParse({
+        id: r.id,
+        provider: r.provider,
+        alias: r.alias,
+        preferred: r.preferred === 1,
+        keyHint: r.key_hint,
+        createdAt: r.created_at,
+        limits: parseJson(ApiLimits, r.limits),
+      });
+      return parsed.success ? [parsed.data] : [];
+    });
+  }
+
+  addAccount(input: {
+    id: string;
+    provider: ProviderId;
+    alias: string;
+    keyHint: string | null;
+    preferred: boolean;
+  }): AccountInfo {
+    const db = this.db();
+    const now = Date.now();
+    db.transaction(() => {
+      // The first account of a provider is its preferred one.
+      const first = !db.prepare('SELECT 1 FROM accounts WHERE provider = ?').get(input.provider);
+      const preferred = input.preferred || first;
+      if (preferred)
+        db.prepare('UPDATE accounts SET preferred = 0 WHERE provider = ?').run(input.provider);
+      db.prepare(
+        'INSERT INTO accounts (id, provider, alias, preferred, key_hint, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(input.id, input.provider, input.alias, preferred ? 1 : 0, input.keyHint, now);
+      logActivity(db, {
+        kind: 'account.connected',
+        actor: 'user',
+        summary: `Connected ${input.provider}`,
+        data: { accountId: input.id },
+      });
+    })();
+    return this.account(input.id);
+  }
+
+  renameAccount(id: string, alias: string): void {
+    this.account(id);
+    this.db().prepare('UPDATE accounts SET alias = ? WHERE id = ?').run(alias, id);
+  }
+
+  setPreferred(id: string): void {
+    const { provider } = this.account(id);
+    const db = this.db();
+    db.transaction(() => {
+      db.prepare('UPDATE accounts SET preferred = (id = ?) WHERE provider = ?').run(id, provider);
+    })();
+  }
+
+  /** Removes the account and its cached models. Conversations are not touched. */
+  removeAccount(id: string): void {
+    const { provider } = this.account(id);
+    const db = this.db();
+    db.transaction(() => {
+      db.prepare('DELETE FROM accounts WHERE id = ?').run(id);
+      // Keep one preferred account per provider when others remain.
+      db.prepare(
+        `UPDATE accounts SET preferred = 1 WHERE id = (
+           SELECT id FROM accounts WHERE provider = ? ORDER BY created_at LIMIT 1)
+         AND NOT EXISTS (SELECT 1 FROM accounts WHERE provider = ? AND preferred = 1)`,
+      ).run(provider, provider);
+      logActivity(db, {
+        kind: 'account.disconnected',
+        actor: 'user',
+        summary: `Disconnected ${provider}`,
+        data: { accountId: id },
+      });
+    })();
+  }
+
+  /** Lists models with this key; nothing is saved unless `accountId` names a saved account. */
+  async test(
+    provider: ProviderId,
+    key: string | null,
+    accountId: string | null,
+  ): Promise<TestResult> {
+    if (accountId) this.account(accountId);
+    try {
+      const { models, limits } = await this.adapters[provider].listModels(
+        key,
+        AbortSignal.timeout(TEST_TIMEOUT_MS),
+      );
+      if (accountId) {
+        this.saveModels(accountId, models);
+        if (limits) this.saveLimits(accountId, limits);
+      }
+      return { ok: true, models: models.length, limits };
+    } catch (error) {
+      if (error instanceof Error && error.name === 'TimeoutError')
+        return { ok: false, error: { kind: 'timeout', status: null, retryAfterMs: null } };
+      return { ok: false, error: toErrorInfo(error) };
+    }
+  }
+
+  /** Cached list when fresh; otherwise asks the provider (and falls back to the cache if it fails). */
+  async listModels(accountId: string, key: string | null, refresh: boolean): Promise<ModelInfo[]> {
+    const { provider } = this.account(accountId);
+    const cached = this.cachedModels(accountId);
+    if (cached && !refresh && Date.now() - cached.fetchedAt < MODELS_TTL_MS) return cached.models;
+    try {
+      const { models, limits } = await this.adapters[provider].listModels(key);
+      this.saveModels(accountId, models);
+      if (limits) this.saveLimits(accountId, limits);
+      return models;
+    } catch (error) {
+      if (cached) return cached.models;
+      throw error;
+    }
+  }
+
+  /**
+   * Starts streaming in the background and returns at once. Every stream ends with exactly one
+   * `done` event, after an `error` event when it failed.
+   */
+  send(input: {
+    streamId: string;
+    accountId: string;
+    key: string | null;
+    model: string;
+    messages: ChatMessage[];
+    effort: string | null;
+  }): void {
+    const { provider } = this.account(input.accountId);
+    if (this.streams.has(input.streamId) || this.streams.size >= MAX_STREAMS)
+      throw new CoreError('busy');
+    const controller = new AbortController();
+    this.streams.set(input.streamId, controller);
+    const info = this.cachedModels(input.accountId)?.models.find((m) => m.id === input.model);
+    void this.run(provider, input, info, controller.signal).finally(() =>
+      this.streams.delete(input.streamId),
+    );
+  }
+
+  cancel(streamId: string): void {
+    this.streams.get(streamId)?.abort();
+  }
+
+  /** Stops every stream (shutdown). */
+  cancelAll(): void {
+    for (const controller of this.streams.values()) controller.abort();
+  }
+
+  private async run(
+    provider: ProviderId,
+    input: Parameters<ProviderService['send']>[0],
+    info: ModelInfo | undefined,
+    signal: AbortSignal,
+  ) {
+    const { streamId } = input;
+    let stopReason = 'end';
+    try {
+      const parts = this.adapters[provider].send({
+        key: input.key,
+        model: input.model,
+        info,
+        messages: input.messages,
+        effort: input.effort,
+        signal,
+      });
+      for await (const part of parts) {
+        if (signal.aborted) break;
+        if (part.type === 'limits') this.saveLimits(input.accountId, part.limits);
+        else if (part.type === 'done') stopReason = part.stopReason;
+        else this.emit({ streamId, ...part });
+      }
+      if (signal.aborted) stopReason = 'cancelled';
+    } catch (error) {
+      if (isAbort(error, signal)) stopReason = 'cancelled';
+      else {
+        stopReason = 'error';
+        this.emit({ streamId, type: 'error', error: toErrorInfo(error) });
+      }
+    }
+    this.emit({ streamId, type: 'done', stopReason });
+  }
+
+  private account(id: string): AccountInfo {
+    const found = this.listAccounts().find((a) => a.id === id);
+    if (!found) throw new CoreError('not-found');
+    return found;
+  }
+
+  private cachedModels(accountId: string) {
+    const row = this.db()
+      .prepare('SELECT fetched_at, models FROM models_cache WHERE account_id = ?')
+      .get(accountId) as { fetched_at: number; models: string } | undefined;
+    const models = row && parseJson(z.array(ModelInfo), row.models);
+    return row && models ? { fetchedAt: row.fetched_at, models } : null;
+  }
+
+  private saveModels(accountId: string, models: ModelInfo[]) {
+    this.db()
+      .prepare(
+        'INSERT OR REPLACE INTO models_cache (account_id, fetched_at, models) VALUES (?, ?, ?)',
+      )
+      .run(accountId, Date.now(), JSON.stringify(models));
+  }
+
+  private saveLimits(accountId: string, limits: ApiLimits) {
+    this.db()
+      .prepare('UPDATE accounts SET limits = ? WHERE id = ?')
+      .run(JSON.stringify(limits), accountId);
+  }
+}

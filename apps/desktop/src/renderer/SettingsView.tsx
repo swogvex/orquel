@@ -1,9 +1,9 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Settings, SettingsPatch } from '../shared/settings';
 import { StorageView } from './StorageView';
 
-export const SETTINGS_PAGES = ['appearance', 'storage'] as const;
+export const SETTINGS_PAGES = ['appearance', 'providers', 'storage'] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
 type Props = {
@@ -13,9 +13,19 @@ type Props = {
   onPage: (page: SettingsPage) => void;
   damaged: boolean;
   locked: boolean;
+  /** Settings › providers, built by the app (it owns the accounts and the connect dialog). */
+  providers: ReactNode;
 };
 
-export function SettingsView({ settings, update, page, onPage, damaged, locked }: Props) {
+export function SettingsView({
+  settings,
+  update,
+  page,
+  onPage,
+  damaged,
+  locked,
+  providers,
+}: Props) {
   const { t } = useTranslation();
   const choice = <K extends keyof Settings>(
     key: K,
@@ -49,6 +59,8 @@ export function SettingsView({ settings, update, page, onPage, damaged, locked }
       <div className="settings-page">
         {page === 'storage' ? (
           <StorageView damaged={damaged} locked={locked} />
+        ) : page === 'providers' ? (
+          providers
         ) : (
           <div className="settings-column">
             <h1 className="page-title">{t('settings.appearance.title')}</h1>

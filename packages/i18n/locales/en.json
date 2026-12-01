@@ -126,6 +126,9 @@
         "body": "its folder is removed from the disk. this cannot be undone.",
         "confirm": "delete backup"
       }
+    },
+    "providers": {
+      "title": "providers"
     }
   },
   "recovery": {
@@ -156,5 +159,192 @@
     },
     "lockedTitle": "your data is locked",
     "lockedBody": "orquel cannot read the key that unlocks your data. it only opens for the windows user who created it, and it is kept in secrets.json in the data folder. nothing has been changed or deleted."
+  },
+  "providers": {
+    "title": "providers and accounts",
+    "counts": "{providers, plural, one {# provider} other {# providers}} · {accounts, plural, one {# account} other {# accounts}}",
+    "search": "search provider",
+    "noMatch": "no provider matches",
+    "local": "on this pc, no key",
+    "connectShort": "connect",
+    "connectTo": "connect {provider}",
+    "connectProvider": "connect provider",
+    "accountsLabel": "accounts",
+    "preferredShort": "preferred",
+    "unavailable": "providers are not available while the data cannot be opened.",
+    "loadFailed": "could not read the accounts. restart orquel; if it keeps happening, check settings › storage.",
+    "models": "{count, plural, =0 {no models} one {# model} other {# models}}",
+    "limits": {
+      "requests": "{n} requests",
+      "tokens": "{n} tokens",
+      "fromApi": "according to the api",
+      "unknown": "limits unknown: the api has not sent them yet",
+      "unknownShort": "unknown"
+    },
+    "error": {
+      "auth": "the key is not valid",
+      "credit": "no credit left on the account",
+      "entitlement": "this key cannot use that model or feature",
+      "not_found": "the model is not available any more",
+      "rate_limit": "too many requests right now",
+      "rate_limit_wait": "too many requests: wait {seconds} s",
+      "timeout": "the provider took too long to answer",
+      "server": "the provider had a problem",
+      "network": "no connection to the provider",
+      "bad_request": "the provider rejected the request",
+      "unavailable": "ollama is not running on this pc"
+    },
+    "hint": {
+      "auth": "it may be revoked or copied incompletely. paste it again.",
+      "credit": "add credit in the provider's console, then try again.",
+      "entitlement": "your plan with the provider may not include it.",
+      "not_found": "choose another model with ctrl k.",
+      "rate_limit": "the provider limits how fast you can send. try again in a moment.",
+      "timeout": "try again; if it repeats, check your connection.",
+      "server": "usually temporary. try again in a moment.",
+      "network": "check that you are online. a company proxy can also block it.",
+      "bad_request": "the message may be too long for this model.",
+      "unavailable": "install or start ollama, then try again:"
+    },
+    "support": {
+      "supported": "supported",
+      "partial": "partial or needs setup",
+      "unsupported": "not supported",
+      "unknown": "not verified"
+    },
+    "col": {
+      "model": "model",
+      "context": "context",
+      "imageIn": "image",
+      "files": "files",
+      "tools": "tools",
+      "reasoning": "reasoning",
+      "webSearch": "web"
+    },
+    "connect": {
+      "step": "{n} of {total}",
+      "stepName": {
+        "provider": "provider",
+        "key": "key",
+        "done": "ready"
+      },
+      "whoTitle": "who do you want to connect?",
+      "keyTitle": "paste your {provider} key",
+      "keyLabel": "api key",
+      "showKey": "show",
+      "hideKey": "hide",
+      "formatOk": "format looks right",
+      "formatWaiting": "waiting for a key",
+      "testing": "testing the connection and reading the models…",
+      "testingShort": "testing…",
+      "getKey": "get one at",
+      "keyPrivacy": "orquel only sends it to that provider.",
+      "localTitle": "connect {provider}",
+      "detecting": "looking for ollama on this pc…",
+      "doneTitle": "{provider} connected",
+      "aliasLabel": "account name",
+      "defaultAlias": "personal",
+      "localAlias": "local",
+      "preferred": "use as the preferred {provider} account",
+      "stored": "the key is saved encrypted on this pc, tied to your windows user.",
+      "saveFailed": "could not save the account. try again.",
+      "back": "back",
+      "another": "connect another",
+      "start": "start",
+      "test": "test and continue",
+      "next": "next"
+    },
+    "detail": {
+      "testOk": "connection works · {count, plural, one {# model} other {# models}}",
+      "renameFailed": "could not rename the account.",
+      "preferred": "preferred for new conversations",
+      "connected": "connected {when}",
+      "test": "test connection",
+      "makePreferred": "make preferred",
+      "rename": "rename",
+      "disconnect": "disconnect",
+      "save": "save",
+      "key": "key",
+      "noKey": "no key",
+      "keyStored": "encrypted on this pc",
+      "limits": "limits",
+      "readAt": "read {when}",
+      "models": "models and capabilities",
+      "sourceLive": "checked live with the api",
+      "sourceRegistry": "provider docs, checked {date}",
+      "loadingModels": "reading the models…",
+      "modelsFailed": "could not read the models.",
+      "noModels": "this account lists no chat models.",
+      "where": "where it runs",
+      "localWhere": "on this pc",
+      "localNote": "no key and no api limits: it uses this pc's memory and processor"
+    },
+    "disconnect": {
+      "title": "disconnect {name}?",
+      "body": "the key is removed from this pc. your conversations stay."
+    },
+    "none": {
+      "status": "no provider connected",
+      "title": "orquel needs at least one key to talk to a model.",
+      "body": "connect a provider with its own api key, or use free local models with ollama. free models of each provider work too.",
+      "ollamaFound": "ollama is running on this pc",
+      "useLocal": "use local models",
+      "noAccount": "orquel has no account of its own: no orquel user or password. each provider connects with its own api key, kept encrypted on this pc.",
+      "listTitle": "connect a provider",
+      "localFound": "running on this pc",
+      "localHint": "local models, no key",
+      "keyAt": "{family} · key at {host}",
+      "more": "more providers arrive in the next beta."
+    }
+  },
+  "palette": {
+    "title": "model",
+    "placeholder": "search a model",
+    "capShort": {
+      "imageIn": "img",
+      "files": "file",
+      "tools": "tool",
+      "reasoning": "rsn",
+      "webSearch": "web"
+    },
+    "loading": "reading models…",
+    "failed": "could not read the models of this account",
+    "noMatch": "no model matches",
+    "effort": "effort",
+    "effortNote": "only levels this model accepts",
+    "levels": {
+      "default": "default",
+      "none": "none",
+      "minimal": "minimal",
+      "low": "low",
+      "medium": "medium",
+      "high": "high",
+      "xhigh": "very high",
+      "max": "max"
+    },
+    "keys": "↑↓ choose · tab effort · enter use · esc close"
+  },
+  "chat": {
+    "newConversation": "new conversation",
+    "pickModel": "choose model",
+    "noModel": "no model",
+    "new": "new",
+    "messages": "messages",
+    "emptyTitle": "talking to {model}",
+    "emptyBody": "write below. this conversation is not saved yet: closing orquel clears it.",
+    "chooseTitle": "choose a model to start",
+    "chooseBody": "press ctrl k to choose a model",
+    "you": "you",
+    "answering": "answering…",
+    "reasoning": "reasoning",
+    "stopped": "stopped",
+    "cutShort": "cut short: the answer reached the model's length limit",
+    "message": "message",
+    "placeholder": "write a message",
+    "keys": "enter sends · shift enter new line",
+    "stop": "stop",
+    "send": "send",
+    "keyMissing": "the key of this account cannot be read on this pc. connect it again in settings › providers.",
+    "sendFailed": "could not send the message. try again."
   }
 }

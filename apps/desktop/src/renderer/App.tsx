@@ -7,6 +7,36 @@ import type { RecoveryStatus } from '@orquel/ipc-contract';
 import { LockedScreen, RecoveryNotice, RecoveryScreen } from './Recovery';
 import { SettingsView, type SettingsPage } from './SettingsView';
 import { TitleBar } from './TitleBar';
+import type { ProviderId } from '@orquel/ipc-contract';
+import { ChatPanel } from './ChatPanel';
+import { ConnectDialog } from './ConnectDialog';
+import { ModelPalette, type ModelChoice } from './ModelPalette';
+import { NoProviders } from './NoProviders';
+import { PROVIDERS, useAccounts } from './providers';
+import { ProvidersView } from './ProvidersView';
+
+const CHOICE_KEY = 'orquel.model';
+/** The last model picked; a per-PC convenience, so a bad or missing value just means "none". */
+function loadChoice(): ModelChoice | null {
+  try {
+    const raw = JSON.parse(
+      localStorage.getItem(CHOICE_KEY) ?? 'null',
+    ) as Partial<ModelChoice> | null;
+    return raw &&
+      typeof raw.accountId === 'string' &&
+      typeof raw.model === 'string' &&
+      typeof raw.name === 'string'
+      ? {
+          accountId: raw.accountId,
+          model: raw.model,
+          name: raw.name,
+          effort: typeof raw.effort === 'string' ? raw.effort : null,
+        }
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 const GLYPH: Record<Section, string> = {
   conversations: '[c]',
@@ -26,6 +56,13 @@ export function App({ initial }: { initial: Settings }) {
   const [settings, setSettings] = useState(initial);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>('appearance');
   const [recovery, setRecovery] = useState<RecoveryStatus['state']>('ok');
+  const [accounts, reloadAccounts] = useAccounts();
+  const [connect, setConnect] = useState<{ open: boolean; provider?: ProviderId | undefined }>({
+    open: false,
+  });
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [choice, setChoice] = useState<ModelChoice | null>(loadChoice);
+  const accountList = accounts.state === 'ok' ? accounts.data : [];
 
   useEffect(() => {
     // If the core cannot answer, the storage page shows its own error state.
@@ -51,6 +88,41 @@ export function App({ initial }: { initial: Settings }) {
   const section = settings.section;
   const locked = recovery === 'locked';
   const damaged = recovery === 'corrupt' || locked;
+
+  // Ctrl K opens the model palette from anywhere once a provider is connected.
+  const canPick = accountList.length > 0 && !damaged;
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && canPick) {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canPick]);
+
+  const choose = (c: ModelChoice) => {
+    setChoice(c);
+    try {
+      localStorage.setItem(CHOICE_KEY, JSON.stringify(c));
+    } catch {
+      // Not remembered across restarts; the choice still applies now.
+    }
+    if (section !== 'conversations') update({ section: 'conversations' });
+  };
+  const openConnect = (provider?: ProviderId) => setConnect({ open: true, provider });
+
+  const providersPage = damaged ? (
+    <p className="empty-body">{t('providers.unavailable')}</p>
+  ) : accounts.state === 'error' ? (
+    <p className="danger">{t('providers.loadFailed')}</p>
+  ) : accounts.state === 'loading' ? null : accountList.length ? (
+    <ProvidersView accounts={accountList} reload={reloadAccounts} onConnect={openConnect} />
+  ) : (
+    <NoProviders onConnect={openConnect} />
+  );
+  const connected = PROVIDERS.filter((p) => accountList.some((a) => a.provider === p.id));
   // Damaged: the screen covers everything but storage, where backups are restored. Locked: it covers
   // everything but settings, so language and theme still work and storage lists the backups.
   const showRecoveryScreen = locked
@@ -84,16 +156,53 @@ export function App({ initial }: { initial: Settings }) {
             onPage={setSettingsPage}
             damaged={damaged}
             locked={locked}
+            providers={providersPage}
           />
-        ) : (
+        ) : section === 'conversations' && accounts.state === 'ok' ? (
+          accountList.length ? (
+            <ChatPanel
+              accounts={accountList}
+              choice={choice}
+              onPickModel={() => setPaletteOpen(true)}
+            />
+          ) : (
+            <NoProviders onConnect={openConnect} />
+          )
+        ) : section === 'conversations' && accounts.state === 'loading' ? null : (
           <EmptySection section={section} />
         )}
       </main>
       <footer className="statusbar">
-        <span className="status-item">
-          <span aria-hidden="true">○</span> {t('status.noProviders')}
-        </span>
+        {connected.length ? (
+          connected.map((p) => (
+            <span key={p.id} className="status-item">
+              <span aria-hidden="true" className="live">
+                ●
+              </span>{' '}
+              <span className={p.tint}>{p.name}</span>
+            </span>
+          ))
+        ) : (
+          <span className="status-item">
+            <span aria-hidden="true">○</span> {t('status.noProviders')}
+          </span>
+        )}
       </footer>
+      {connect.open && (
+        <ConnectDialog
+          initialProvider={connect.provider}
+          accounts={accountList}
+          onConnected={() => void reloadAccounts()}
+          onClose={() => setConnect({ open: false })}
+        />
+      )}
+      <ModelPalette
+        open={paletteOpen}
+        accounts={accountList}
+        current={choice}
+        onChoose={choose}
+        onClose={() => setPaletteOpen(false)}
+      />
     </div>
   );
 }

@@ -1,0 +1,346 @@
+import type { AccountInfo, ModelInfo, ProviderId, Support } from '@orquel/ipc-contract';
+import { useEffect, useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ConfirmDialog } from './ConfirmDialog';
+import { LimitsText } from './ConnectDialog';
+import { formatWhen } from './format';
+import { errorText, formatTokens, PROVIDERS, providerOf } from './providers';
+
+const GLYPH: Record<Support, string> = {
+  supported: '✓',
+  partial: '~',
+  unsupported: '–',
+  unknown: '?',
+};
+
+/** A capability mark with its meaning for screen readers. */
+export function Cap({ value }: { value: Support }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <span aria-hidden="true" className={value === 'supported' ? 'live' : 'mute'}>
+        {GLYPH[value]}
+      </span>
+      <span className="visually-hidden">{t(`providers.support.${value}`)}</span>
+    </>
+  );
+}
+
+export const CAP_COLUMNS = ['imageIn', 'files', 'tools', 'reasoning', 'webSearch'] as const;
+
+type Props = {
+  accounts: AccountInfo[];
+  reload: () => Promise<void>;
+  onConnect: (p?: ProviderId) => void;
+};
+
+/** Settings › providers: accounts grouped by provider, and the selected one's key, limits and models. */
+export function ProvidersView({ accounts, reload, onConnect }: Props) {
+  const { t } = useTranslation();
+  const [selected, setSelected] = useState<string>();
+  const current = accounts.find((a) => a.id === selected) ?? accounts[0];
+  const providers = new Set(accounts.map((a) => a.provider)).size;
+
+  return (
+    <div className="settings-column settings-column-wide">
+      <header className="page-head">
+        <div className="page-head-text">
+          <h1 className="page-title">{t('providers.title')}</h1>
+          <p className="page-subtitle">
+            {t('providers.counts', { providers, accounts: accounts.length })}
+          </p>
+        </div>
+        <div className="page-actions">
+          <button type="button" className="button button-primary" onClick={() => onConnect()}>
+            <span aria-hidden="true">+ </span>
+            {t('providers.connectProvider')}
+          </button>
+        </div>
+      </header>
+
+      <div className="providers-grid">
+        <nav className="account-list" aria-label={t('providers.accountsLabel')}>
+          {PROVIDERS.filter((p) => accounts.some((a) => a.provider === p.id)).map((p) => (
+            <div key={p.id} className="account-group">
+              <p className={`account-group-name ${p.tint}`}>{p.name}</p>
+              {accounts
+                .filter((a) => a.provider === p.id)
+                .map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className="list-item account-item"
+                    aria-current={a.id === current?.id ? 'true' : undefined}
+                    onClick={() => setSelected(a.id)}
+                  >
+                    <span>{a.alias}</span>
+                    {a.preferred && (
+                      <span className="mute small">{t('providers.preferredShort')}</span>
+                    )}
+                  </button>
+                ))}
+            </div>
+          ))}
+        </nav>
+        {current && <AccountDetail key={current.id} account={current} reload={reload} />}
+      </div>
+    </div>
+  );
+}
+
+function AccountDetail({ account, reload }: { account: AccountInfo; reload: () => Promise<void> }) {
+  const { t, i18n } = useTranslation();
+  const id = useId();
+  const meta = providerOf(account.provider);
+  const [models, setModels] = useState<
+    { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: ModelInfo[] }
+  >({ state: 'loading' });
+  const [status, setStatus] = useState({ text: '', error: false });
+  const [testing, setTesting] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [alias, setAlias] = useState(account.alias);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+
+  const loadModels = (refresh: boolean) =>
+    window.orquel.models.list(account.id, refresh).then(
+      (data) => setModels({ state: 'ok', data }),
+      () => setModels({ state: 'error' }),
+    );
+  useEffect(() => {
+    void loadModels(false);
+    // loadModels only depends on the account, which is this component's key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const testNow = () => {
+    setTesting(true);
+    setStatus({ text: '', error: false });
+    window.orquel.accounts
+      .test({ accountId: account.id })
+      .then(
+        (r) =>
+          r.ok
+            ? setStatus({ text: t('providers.detail.testOk', { count: r.models }), error: false })
+            : setStatus({ text: errorText(t, r.error), error: true }),
+        () => setStatus({ text: t('providers.error.server'), error: true }),
+      )
+      .finally(() => {
+        setTesting(false);
+        void reload();
+        void loadModels(false);
+      });
+  };
+
+  const rename = () => {
+    const name = alias.trim();
+    if (!name || name === account.alias) return setRenaming(false);
+    window.orquel.accounts.rename(account.id, name).then(
+      () => {
+        setRenaming(false);
+        void reload();
+      },
+      () => setStatus({ text: t('providers.detail.renameFailed'), error: true }),
+    );
+  };
+
+  const liveModels = models.state === 'ok' ? models.data : [];
+  const registryDate = liveModels.find((m) => m.checkedAt)?.checkedAt;
+  const anyLive = liveModels.some((m) => m.source === 'live');
+
+  return (
+    <section className="account-detail" aria-labelledby={`${id}-title`}>
+      <div className="page-head">
+        <div className="page-head-text">
+          <h2 id={`${id}-title`} className="detail-title">
+            <span className={meta.tint}>{meta.name}</span> · {account.alias}
+          </h2>
+          <p className="page-subtitle">
+            {account.preferred && `${t('providers.detail.preferred')} · `}
+            {t('providers.detail.connected', {
+              when: formatWhen(account.createdAt, i18n.language, t),
+            })}
+          </p>
+        </div>
+        <div className="page-actions">
+          <button
+            type="button"
+            className="button"
+            aria-busy={testing}
+            disabled={testing}
+            onClick={testNow}
+          >
+            {t(testing ? 'providers.connect.testingShort' : 'providers.detail.test')}
+          </button>
+          {!account.preferred && (
+            <button
+              type="button"
+              className="button"
+              onClick={() => void window.orquel.accounts.setPreferred(account.id).then(reload)}
+            >
+              {t('providers.detail.makePreferred')}
+            </button>
+          )}
+          <button type="button" className="button" onClick={() => setRenaming((v) => !v)}>
+            {t('providers.detail.rename')}
+          </button>
+          <button
+            type="button"
+            className="button button-danger"
+            onClick={() => setConfirmDisconnect(true)}
+          >
+            {t('providers.detail.disconnect')}
+          </button>
+        </div>
+      </div>
+      <p role="status" className={status.error ? 'status-line danger' : 'status-line'}>
+        {status.text}
+      </p>
+
+      {renaming && (
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            rename();
+          }}
+        >
+          <label className="field-label" htmlFor={`${id}-alias`}>
+            {t('providers.connect.aliasLabel')}
+          </label>
+          <input
+            id={`${id}-alias`}
+            className="field"
+            maxLength={40}
+            autoFocus
+            value={alias}
+            onChange={(e) => setAlias(e.target.value)}
+          />
+          <button type="submit" className="button button-primary">
+            {t('providers.detail.save')}
+          </button>
+        </form>
+      )}
+
+      {meta.local ? (
+        <dl className="fact-cards">
+          <div className="fact-card">
+            <dt className="mute">{t('providers.detail.where')}</dt>
+            <dd>{t('providers.detail.localWhere')}</dd>
+            <dd className="mute small">{t('providers.detail.localNote')}</dd>
+          </div>
+        </dl>
+      ) : (
+        <dl className="fact-cards">
+          <div className="fact-card">
+            <dt className="mute">{t('providers.detail.key')}</dt>
+            <dd>{account.keyHint ? `••••${account.keyHint}` : t('providers.detail.noKey')}</dd>
+            <dd className="mute small">
+              {account.keyHint ? t('providers.detail.keyStored') : t('providers.local')}
+            </dd>
+          </div>
+          <div className="fact-card">
+            <dt className="mute">{t('providers.detail.limits')}</dt>
+            <dd>
+              {account.limits ? (
+                <LimitsText limits={account.limits} />
+              ) : (
+                t('providers.limits.unknownShort')
+              )}
+            </dd>
+            <dd className="mute small">
+              {account.limits
+                ? t('providers.detail.readAt', {
+                    when: formatWhen(account.limits.readAt, i18n.language, t),
+                  })
+                : t('providers.limits.unknown')}
+            </dd>
+          </div>
+        </dl>
+      )}
+
+      <div className="section-head">
+        <h3 className="section-title">{t('providers.detail.models')}</h3>
+        <span className="mute small">
+          {anyLive && t('providers.detail.sourceLive')}
+          {anyLive && registryDate && ' · '}
+          {registryDate && t('providers.detail.sourceRegistry', { date: registryDate })}
+        </span>
+      </div>
+      {models.state === 'loading' && <p className="mute">{t('providers.detail.loadingModels')}</p>}
+      {models.state === 'error' && (
+        <p className="danger">
+          {t('providers.detail.modelsFailed')}{' '}
+          <button type="button" className="link" onClick={() => void loadModels(true)}>
+            {t('common.retry')}
+          </button>
+        </p>
+      )}
+      {models.state === 'ok' && !liveModels.length && (
+        <p className="mute">{t('providers.detail.noModels')}</p>
+      )}
+      {liveModels.length > 0 && (
+        <div className="table-scroll">
+          <table className="models-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('providers.col.model')}</th>
+                <th scope="col" className="num">
+                  {t('providers.col.context')}
+                </th>
+                {CAP_COLUMNS.map((c) => (
+                  <th key={c} scope="col" className="cap">
+                    {t(`providers.col.${c}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {liveModels.map((m) => (
+                <tr key={m.id}>
+                  <th scope="row" title={m.id}>
+                    {m.name}
+                  </th>
+                  <td className="num">{formatTokens(m.contextTokens)}</td>
+                  {CAP_COLUMNS.map((c) => (
+                    <td key={c} className="cap">
+                      <Cap value={m[c]} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Legend />
+
+      <ConfirmDialog
+        open={confirmDisconnect}
+        title={t('providers.disconnect.title', { name: `${meta.name} · ${account.alias}` })}
+        confirmLabel={t('providers.detail.disconnect')}
+        onConfirm={() =>
+          window.orquel.accounts.disconnect(account.id).then(() => {
+            setConfirmDisconnect(false);
+            void reload();
+          })
+        }
+        onClose={() => setConfirmDisconnect(false)}
+      >
+        <p>{t('providers.disconnect.body')}</p>
+      </ConfirmDialog>
+    </section>
+  );
+}
+
+export function Legend() {
+  const { t } = useTranslation();
+  return (
+    <p className="legend mute small">
+      {(Object.keys(GLYPH) as Support[]).map((s) => (
+        <span key={s}>
+          <span aria-hidden="true">{GLYPH[s]}</span> {t(`providers.support.${s}`)}
+        </span>
+      ))}
+    </p>
+  );
+}
