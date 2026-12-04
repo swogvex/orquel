@@ -24,6 +24,9 @@ import {
   BackupId,
   ChatSendInput,
   ConnectInput,
+  ConversationId,
+  ConversationListInput,
+  ConversationUpdate,
   EXTERNAL_LINKS,
   ExternalLink,
   checkBaseUrl,
@@ -161,6 +164,23 @@ function registerIpc() {
     restart();
   });
   registerProviderIpc(onCore);
+  onCore(CH.listConversations, async (input) =>
+    core.request({ cmd: 'conversations.list', ...parse(ConversationListInput, input) }),
+  );
+  onCore(CH.getConversation, async (input) =>
+    core.request({ cmd: 'conversations.get', id: parse(ConversationId, input) }),
+  );
+  onCore(CH.updateConversation, async (input) => {
+    await core.request({ cmd: 'conversations.update', ...parse(ConversationUpdate, input) });
+  });
+  for (const [channel, cmd] of [
+    [CH.trashConversation, 'conversations.trash'],
+    [CH.restoreConversation, 'conversations.restore'],
+    [CH.deleteConversation, 'conversations.delete'],
+  ] as const)
+    onCore(channel, async (input) => {
+      await core.request({ cmd, id: parse(ConversationId, input) });
+    });
 
   // Fixed path built here; the renderer cannot choose what gets opened.
   let lastOpen = 0;

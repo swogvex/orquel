@@ -6,6 +6,10 @@ import type {
   ChatEvent,
   ChatSendInput,
   ConnectInput,
+  ConversationDetail,
+  ConversationList,
+  ConversationListInput,
+  ConversationUpdate,
   ExternalLink,
   ModelInfo,
   RecoveryStatus,
@@ -42,6 +46,12 @@ export const CH = {
   chatSend: 'chat:send',
   chatCancel: 'chat:cancel',
   chatEvent: 'chat:event',
+  listConversations: 'conversations:list',
+  getConversation: 'conversations:get',
+  updateConversation: 'conversations:update',
+  trashConversation: 'conversations:trash',
+  restoreConversation: 'conversations:restore',
+  deleteConversation: 'conversations:delete',
   openLink: 'links:open',
 } as const;
 
@@ -90,8 +100,20 @@ export interface OrquelApi {
     /** Cached for an hour unless `refresh`. */
     list(accountId: AccountId, refresh?: boolean): Promise<ModelInfo[]>;
   };
+  conversations: {
+    /** Pinned first, then most recently used; `total` counts matches past the limit too. */
+    list(input: ConversationListInput): Promise<ConversationList>;
+    get(id: string): Promise<ConversationDetail>;
+    /** Rename, pin or archive. */
+    update(input: ConversationUpdate): Promise<void>;
+    /** To the trash (emptied after 30 days). */
+    trash(id: string): Promise<void>;
+    restore(id: string): Promise<void>;
+    /** For good; only for conversations already in the trash. */
+    delete(id: string): Promise<void>;
+  };
   chat: {
-    /** Starts a stream; output arrives through onEvent with the same streamId. */
+    /** Saves the message and starts a stream; output arrives through onEvent with the same streamId. */
     send(input: ChatSendInput): Promise<void>;
     cancel(streamId: string): Promise<void>;
     /** Returns an unsubscribe. */

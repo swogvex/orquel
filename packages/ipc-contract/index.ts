@@ -216,15 +216,110 @@ export type ChatMessage = z.infer<typeof ChatMessage>;
 
 export const StreamId = z.uuid();
 
-/** What the renderer asks for; main adds the key before it goes to the core. */
+export const ConversationId = z.uuid();
+export const ConversationTitle = z.string().trim().min(1).max(200);
+
+/**
+ * What the renderer asks for; main adds the key before it goes to the core. The core keeps the
+ * history: `text` is the new message (the conversation is created on its first one); null asks
+ * again for the last message, dropping the answer after it.
+ */
 export const ChatSendInput = z.strictObject({
   streamId: StreamId,
+  conversationId: ConversationId,
   accountId: AccountId,
   model: z.string().min(1).max(200),
-  messages: z.array(ChatMessage).min(1).max(500),
+  /** The name shown for the model, kept with the answer. */
+  modelName: z.string().min(1).max(200),
   effort: z.string().max(16).nullable(),
+  text: ChatMessage.shape.content.nullable(),
 });
 export type ChatSendInput = z.infer<typeof ChatSendInput>;
+
+const TITLE_CHARS = 80;
+/** A title from the first message: its first line, cut at a word near TITLE_CHARS. */
+export function titleFrom(text: string): string {
+  const line = (text.trim().split(/\r?\n/, 1)[0] ?? '').replace(/\s+/g, ' ').trim();
+  if (line.length <= TITLE_CHARS) return line;
+  const cut = line.slice(0, TITLE_CHARS);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > TITLE_CHARS / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+export const ConversationView = z.enum(['active', 'archived', 'trash']);
+export type ConversationView = z.infer<typeof ConversationView>;
+
+export const ConversationListInput = z.strictObject({
+  view: ConversationView,
+  /** Words matched against titles and every message (diacritics folded). */
+  query: z.string().max(200),
+  limit: z.number().int().min(1).max(1000),
+});
+export type ConversationListInput = z.infer<typeof ConversationListInput>;
+
+export const ConversationSummary = z.strictObject({
+  id: ConversationId,
+  title: z.string(),
+  updatedAt: z.number().int(),
+  pinned: z.boolean(),
+  archived: z.boolean(),
+  trashedAt: z.number().int().nullable(),
+  /** Who gave the latest answer, for the provider filter; null before the first answer. */
+  provider: ProviderId.nullable(),
+  /** With a search: the best matching passage, matched words in [brackets]. */
+  snippet: z.string().nullable(),
+});
+export type ConversationSummary = z.infer<typeof ConversationSummary>;
+
+export const ConversationList = z.strictObject({
+  items: z.array(ConversationSummary),
+  /** Every match in this view, also those past `limit`. */
+  total: z.number().int(),
+  /** How many conversations each view holds, ignoring the search. */
+  counts: z.strictObject({
+    active: z.number().int(),
+    archived: z.number().int(),
+    trash: z.number().int(),
+  }),
+});
+export type ConversationList = z.infer<typeof ConversationList>;
+
+export const StoredTurn = z.strictObject({
+  id: z.uuid(),
+  role: z.enum(['user', 'assistant']),
+  content: z.string(),
+  reasoning: z.string(),
+  model: z.string().nullable(),
+  modelName: z.string().nullable(),
+  provider: ProviderId.nullable(),
+  /** 'streaming' only while the answer is being written; a crash leaves it 'cancelled'. */
+  state: z.enum(['streaming', 'done', 'cancelled', 'max_tokens', 'error']),
+  error: ProviderErrorInfo.nullable(),
+});
+export type StoredTurn = z.infer<typeof StoredTurn>;
+
+export const ConversationDetail = z.strictObject({
+  ...ConversationSummary.shape,
+  /** The model it last talked to, picked again when it is opened. */
+  choice: z
+    .strictObject({
+      accountId: AccountId,
+      model: z.string(),
+      modelName: z.string(),
+      effort: z.string().nullable(),
+    })
+    .nullable(),
+  turns: z.array(StoredTurn),
+});
+export type ConversationDetail = z.infer<typeof ConversationDetail>;
+
+export const ConversationUpdate = z.strictObject({
+  id: ConversationId,
+  title: ConversationTitle.optional(),
+  pinned: z.boolean().optional(),
+  archived: z.boolean().optional(),
+});
+export type ConversationUpdate = z.infer<typeof ConversationUpdate>;
 
 export const ChatEvent = z.discriminatedUnion('type', [
   z.strictObject({ streamId: StreamId, type: z.literal('text'), delta: z.string() }),
@@ -330,6 +425,12 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
     key: ApiKey.nullable(),
   }),
   z.strictObject({ cmd: z.literal('chat.cancel'), streamId: StreamId }),
+  z.strictObject({ cmd: z.literal('conversations.list'), ...ConversationListInput.shape }),
+  z.strictObject({ cmd: z.literal('conversations.get'), id: ConversationId }),
+  z.strictObject({ cmd: z.literal('conversations.update'), ...ConversationUpdate.shape }),
+  z.strictObject({ cmd: z.literal('conversations.trash'), id: ConversationId }),
+  z.strictObject({ cmd: z.literal('conversations.restore'), id: ConversationId }),
+  z.strictObject({ cmd: z.literal('conversations.delete'), id: ConversationId }),
   z.strictObject({ cmd: z.literal('backup.list') }),
   z.strictObject({ cmd: z.literal('backup.create') }),
   z.strictObject({ cmd: z.literal('backup.restore'), id: BackupId }),
@@ -352,6 +453,12 @@ export const CoreResult = {
   'models.list': z.array(ModelInfo),
   'chat.send': z.null(),
   'chat.cancel': z.null(),
+  'conversations.list': ConversationList,
+  'conversations.get': ConversationDetail,
+  'conversations.update': z.null(),
+  'conversations.trash': z.null(),
+  'conversations.restore': z.null(),
+  'conversations.delete': z.null(),
   'backup.list': z.array(BackupInfo),
   'backup.create': BackupInfo,
   'backup.restore': z.null(),

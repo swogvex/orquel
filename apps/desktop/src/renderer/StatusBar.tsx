@@ -1,4 +1,5 @@
 import type { AccountInfo, ProviderId } from '@orquel/ipc-contract';
+import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Activity } from './ChatPanel';
 import { errorText, PROVIDERS } from './providers';
@@ -15,13 +16,20 @@ type Props = {
  * One live dot per connected provider. Ready breathes slowly; waiting for the first words pulses in
  * orange; writing pulses in turquoise; a failed call stays red (no motion, it needs attention).
  * Each dot is a button that says why and opens settings › providers.
+ * All dots share one rhythm: every animation is pinned to the document clock (3.2 s breath = two
+ * 1.6 s pulses), so dots added later or changing state never drift apart.
  */
 export function StatusBar({ accounts, activity, onOpen }: Props) {
   const { t } = useTranslation();
+  const bar = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    for (const dot of bar.current?.querySelectorAll('.dot') ?? [])
+      for (const a of dot.getAnimations()) a.startTime = 0;
+  });
   const connected = PROVIDERS.filter((p) => accounts.some((a) => a.provider === p.id));
 
   return (
-    <footer className="statusbar">
+    <footer ref={bar} className="statusbar">
       {connected.length ? (
         connected.map((p) => {
           const now = activity[p.id];

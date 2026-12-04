@@ -58,4 +58,16 @@ describe('tokens.css', () => {
     const close = contrast(c['--caption-close-ink'] ?? '', c['--caption-close'] ?? '');
     expect(close, 'close cross on its red').toBeGreaterThanOrEqual(4.5);
   });
+
+  it.each([
+    ['night', night],
+    ['day', day],
+  ])('field and button borders reach 3:1 on --bg and --panel in %s', (_name, block) => {
+    const c = colors(block);
+    for (const ground of ['--bg', '--panel'])
+      expect(
+        contrast(c['--line-strong'] ?? '', c[ground] ?? ''),
+        `--line-strong on ${ground}`,
+      ).toBeGreaterThanOrEqual(3);
+  });
 });

@@ -10,6 +10,7 @@ import { TitleBar } from './TitleBar';
 import { arrowFocus } from './keyboard';
 import type { ProviderId } from '@orquel/ipc-contract';
 import { ChatPanel, type Activity, type ChatAction } from './ChatPanel';
+import { ConversationList } from './ConversationList';
 import { StatusBar } from './StatusBar';
 import { ConnectDialog } from './ConnectDialog';
 import { ModelPalette, type ModelChoice } from './ModelPalette';
@@ -39,6 +40,31 @@ function loadChoice(): ModelChoice | null {
     return null;
   }
 }
+
+const OPEN_KEY = 'orquel.conversation';
+/** The conversation open when the app last closed; per PC, like the model choice. */
+function loadOpen(): string | null {
+  try {
+    return localStorage.getItem(OPEN_KEY);
+  } catch {
+    return null;
+  }
+}
+function saveOpen(id: string | null) {
+  try {
+    if (id) localStorage.setItem(OPEN_KEY, id);
+    else localStorage.removeItem(OPEN_KEY);
+  } catch {
+    // Not remembered across restarts; nothing else depends on it.
+  }
+}
+const remember = (c: ModelChoice) => {
+  try {
+    localStorage.setItem(CHOICE_KEY, JSON.stringify(c));
+  } catch {
+    // Not remembered across restarts; the choice still applies now.
+  }
+};
 
 const GLYPH: Record<Section, string> = {
   conversations: '[c]',
@@ -74,6 +100,30 @@ export function App({ initial }: { initial: Settings }) {
         : Object.fromEntries(Object.entries(all).filter(([key]) => key !== provider)),
     );
   const accountList = accounts.state === 'ok' ? accounts.data : [];
+  const [openId, setOpenId] = useState<string | null>(loadOpen);
+  const [openTitle, setOpenTitle] = useState<string | null>(null);
+  const [listVersion, setListVersion] = useState(0);
+  const [live, setLive] = useState<ReadonlySet<string>>(new Set());
+  const [searchRequest, setSearchRequest] = useState(0);
+  // Whether any conversation is stored (any view); null until the core answers.
+  const [hasConversations, setHasConversations] = useState<boolean | null>(null);
+  // The id a new conversation will get; a fresh one each time a new conversation starts.
+  const [draftKey, setDraftKey] = useState(() => crypto.randomUUID());
+  const open = (id: string | null) => {
+    setOpenId(id);
+    saveOpen(id);
+    if (id === null) {
+      setDraftKey(crypto.randomUUID());
+      setOpenTitle(null);
+    }
+  };
+
+  useEffect(() => {
+    window.orquel.conversations.list({ view: 'active', query: '', limit: 1 }).then(
+      (r) => setHasConversations(r.counts.active + r.counts.archived + r.counts.trash > 0),
+      () => setHasConversations(false),
+    );
+  }, []);
 
   useEffect(() => {
     // If the core cannot answer, the storage page shows its own error state.
@@ -107,6 +157,11 @@ export function App({ initial }: { initial: Settings }) {
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && canPick) {
         e.preventDefault();
         openPalette();
+      } else if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+        // Ctrl Shift F searches the conversations (Ctrl K stays the model palette).
+        e.preventDefault();
+        update({ section: 'conversations' });
+        setSearchRequest((n) => n + 1);
       } else if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === ',') {
         // Ctrl , opens settings, as in most desktop apps.
         e.preventDefault();
@@ -119,12 +174,17 @@ export function App({ initial }: { initial: Settings }) {
 
   const choose = (c: ModelChoice) => {
     setChoice(c);
-    try {
-      localStorage.setItem(CHOICE_KEY, JSON.stringify(c));
-    } catch {
-      // Not remembered across restarts; the choice still applies now.
-    }
+    remember(c);
     if (section !== 'conversations') update({ section: 'conversations' });
+  };
+  /** Opening a conversation picks its last model again, when that account is still connected. */
+  const resume = (
+    c: { accountId: string; model: string; modelName: string; effort: string | null } | null,
+  ) => {
+    if (!c || !accountList.some((a) => a.id === c.accountId)) return;
+    const next = { accountId: c.accountId, model: c.model, name: c.modelName, effort: c.effort };
+    setChoice(next);
+    remember(next);
   };
   const openConnect = (provider?: ProviderId) => setConnect({ open: true, provider });
   const onChatAction = (action: ChatAction) => {
@@ -152,12 +212,16 @@ export function App({ initial }: { initial: Settings }) {
   const showRecoveryScreen = locked
     ? section !== 'settings'
     : damaged && !(section === 'settings' && settingsPage === 'storage');
+  // The workspace (list + chat) shows once a provider is connected or a conversation exists.
+  const workspace =
+    !damaged && accounts.state === 'ok' && (accountList.length > 0 || hasConversations === true);
   return (
     <div className="shell">
       <TitleBar
         trail={[
           t(`section.${section}`),
           ...(section === 'settings' ? [t(`settings.${settingsPage}.title`)] : []),
+          ...(section === 'conversations' && openTitle ? [openTitle] : []),
         ]}
       />
       <Rail current={section} onSelect={(s) => update({ section: s })} />
@@ -182,22 +246,53 @@ export function App({ initial }: { initial: Settings }) {
             locked={locked}
             providers={providersPage}
           />
-        ) : section === 'conversations' && accounts.state === 'ok' ? (
-          !accountList.length && <NoProviders onConnect={openConnect} />
-        ) : section === 'conversations' && accounts.state === 'loading' ? (
+        ) : section === 'conversations' && workspace ? null : section === 'conversations' &&
+          accounts.state === 'ok' &&
+          hasConversations !== null ? (
+          <NoProviders onConnect={openConnect} />
+        ) : section === 'conversations' && accounts.state !== 'error' ? (
           <Preparing />
         ) : (
           <EmptySection section={section} />
         )}
-        {/* Always mounted once a provider exists: a running answer survives switching sections. */}
-        {accountList.length > 0 && !showRecoveryScreen && (
-          <ChatPanel
-            accounts={accountList}
-            choice={choice}
-            onAction={onChatAction}
-            onActivity={onActivity}
+        {/* Always mounted once it is shown: a running answer survives switching sections. */}
+        {workspace && (
+          <div
+            className={hasConversations ? 'workspace' : 'workspace workspace-single'}
             hidden={section !== 'conversations'}
-          />
+          >
+            {hasConversations && (
+              <ConversationList
+                openId={openId}
+                live={live}
+                version={listVersion}
+                searchRequest={searchRequest}
+                onOpen={open}
+                onGone={(id) => id === openId && open(null)}
+                onTitle={(id, title) => id === openId && setOpenTitle(title)}
+                onAny={setHasConversations}
+              />
+            )}
+            <ChatPanel
+              accounts={accountList}
+              choice={choice}
+              conversationId={openId}
+              draftKey={draftKey}
+              title={openTitle}
+              onAction={onChatAction}
+              onActivity={onActivity}
+              onConversation={open}
+              onChoice={resume}
+              onTitle={setOpenTitle}
+              onSaved={() => {
+                setHasConversations(true);
+                setListVersion((n) => n + 1);
+              }}
+              onLive={setLive}
+              noProviders={accountList.length ? undefined : <NoProviders onConnect={openConnect} />}
+              hidden={section !== 'conversations'}
+            />
+          </div>
         )}
       </main>
       <StatusBar

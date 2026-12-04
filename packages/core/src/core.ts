@@ -26,6 +26,15 @@ import {
 } from './storage/db';
 import { MIGRATIONS, type Migration } from './storage/migrations';
 import { CoreError } from './errors';
+import {
+  deleteConversation,
+  getConversation,
+  listConversations,
+  restoreConversation,
+  tidyConversations,
+  trashConversation,
+  updateConversation,
+} from './conversations';
 import { ProviderService, type Adapters } from './providers/service';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -82,6 +91,7 @@ export class Core {
         });
       // A file that opens but lacks our tables fails here, and counts as damaged too.
       pruneActivity(db, undefined, now.getTime());
+      tidyConversations(db, now.getTime());
     } catch (error) {
       db?.close();
       if (error instanceof Error && error.message === 'database is newer than this app')
@@ -145,6 +155,22 @@ export class Core {
         return null;
       case 'chat.cancel':
         this.providers.cancel(request.streamId);
+        return null;
+      case 'conversations.list':
+        return listConversations(this.requireDb(), request);
+      case 'conversations.get':
+        return getConversation(this.requireDb(), request.id);
+      case 'conversations.update':
+        updateConversation(this.requireDb(), request);
+        return null;
+      case 'conversations.trash':
+        trashConversation(this.requireDb(), request.id);
+        return null;
+      case 'conversations.restore':
+        restoreConversation(this.requireDb(), request.id);
+        return null;
+      case 'conversations.delete':
+        deleteConversation(this.requireDb(), request.id);
         return null;
       case 'app.recoveryStatus':
         return this.status;

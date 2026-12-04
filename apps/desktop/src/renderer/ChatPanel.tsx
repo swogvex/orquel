@@ -1,23 +1,30 @@
-import type { AccountInfo, ChatMessage, ProviderErrorInfo } from '@orquel/ipc-contract';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import type {
+  AccountInfo,
+  ConversationDetail,
+  ProviderErrorInfo,
+  StoredTurn,
+} from '@orquel/ipc-contract';
+import { titleFrom } from '@orquel/ipc-contract';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChatField } from './ChatField';
 import type { ModelChoice } from './ModelPalette';
 import { errorText, providerOf } from './providers';
 
-type Turn =
-  | { role: 'user'; content: string }
-  | {
-      role: 'assistant';
-      content: string;
-      reasoning: string;
-      model: string;
-      /** The model id, to tell a shared free model apart (":free"). */
-      modelId: string;
-      provider: AccountInfo['provider'];
-      state: 'streaming' | 'done' | 'cancelled' | 'max_tokens' | 'error';
-      error?: ProviderErrorInfo | undefined;
-    };
+type AssistantTurn = {
+  role: 'assistant';
+  content: string;
+  reasoning: string;
+  model: string;
+  /** The model id, to tell a shared free model apart (":free"). */
+  modelId: string;
+  provider: AccountInfo['provider'];
+  state: 'streaming' | 'done' | 'cancelled' | 'max_tokens' | 'error';
+  error?: ProviderErrorInfo | undefined;
+  /** Set while this answer is being written. */
+  streamId?: string | undefined;
+};
+type Turn = { role: 'user'; content: string } | AssistantTurn;
 
 /** What a provider is doing right now, for the status bar. null = idle. */
 export type Activity = { state: 'waiting' | 'streaming' | 'error'; error?: ProviderErrorInfo };
@@ -38,76 +45,186 @@ const COMMANDS = [
 ] as const;
 type Command = (typeof COMMANDS)[number];
 
+const fromStored = (s: StoredTurn): Turn =>
+  s.role === 'user'
+    ? { role: 'user', content: s.content }
+    : {
+        role: 'assistant',
+        content: s.content,
+        reasoning: s.reasoning,
+        model: s.modelName ?? s.model ?? '',
+        modelId: s.model ?? '',
+        provider: s.provider ?? 'custom',
+        state: s.state,
+        error: s.error ?? undefined,
+      };
+
+/** An answer being written, kept while its conversation is not on screen. */
+type Live = { conversationId: string; provider: AccountInfo['provider']; turn: AssistantTurn };
+
 type Props = {
   accounts: AccountInfo[];
   choice: ModelChoice | null;
+  /** The conversation on screen; null = a new one, saved with its first message. */
+  conversationId: string | null;
+  /** The id the new conversation will get; the app gives a fresh one each time it opens one. */
+  draftKey: string;
   onAction: (action: ChatAction) => void;
   onActivity: (provider: AccountInfo['provider'], activity: Activity | null) => void;
+  /** A conversation was opened, created by its first message (id) or closed for a new one (null). */
+  onConversation: (id: string | null) => void;
+  /** The model a conversation last used, so the app can pick it again. */
+  onChoice: (choice: ConversationDetail['choice']) => void;
+  /** The open conversation's title (null: a new one), kept by the app so a rename shows at once. */
+  title: string | null;
+  onTitle: (title: string | null) => void;
+  /** Something was saved (a message, an answer): lists reload. */
+  onSaved: () => void;
+  /** Which conversations have an answer being written right now. */
+  onLive: (ids: ReadonlySet<string>) => void;
+  /** Shown instead of the welcome text when no provider is connected. */
+  noProviders?: ReactNode;
   /** Hidden while another section is shown; it stays mounted so a running answer is not lost. */
   hidden?: boolean;
 };
 
-// shortcut: the conversation lives in memory until conversations are stored (workspace milestone);
-// closing the app or pressing "new" clears it.
-/** One panel: messages, streaming answer, stop, retry, slash commands and the composer. */
-export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = false }: Props) {
+/** One panel: messages, streaming answers, stop, retry, slash commands and the composer. */
+export function ChatPanel({
+  accounts,
+  choice,
+  conversationId,
+  draftKey,
+  onAction,
+  onActivity,
+  onConversation,
+  onChoice,
+  title,
+  onTitle,
+  onSaved,
+  onLive,
+  noProviders,
+  hidden = false,
+}: Props) {
   const { t } = useTranslation();
   const id = useId();
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [draft, setDraft] = useState('');
-  const [streamId, setStreamId] = useState<string | null>(null);
-  const [failure, setFailure] = useState('');
+  // What is on screen, tagged with the conversation it belongs to: switching never shows the turns
+  // of another one, and nothing has to be cleared by hand.
+  const [screen, setScreen] = useState<{ key: string; turns: Turn[]; failure: string }>({
+    key: '',
+    turns: [],
+    failure: '',
+  });
+  // Drafts by conversation: switching never loses what was typed.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [menuIndex, setMenuIndex] = useState(0);
   const [menuClosed, setMenuClosed] = useState(false);
+  // Stream id → conversation id of every answer being written (a copy of `live` for drawing).
+  const [writing, setWriting] = useState<ReadonlyMap<string, string>>(new Map());
+  const key = conversationId ?? draftKey;
+  const keyRef = useRef(key);
+  // Answers being written, by stream id; the event listener reads and updates them.
+  const live = useRef(new Map<string, Live>());
+  // The id this panel just created: its turns are already on screen, so it is not loaded again.
+  const created = useRef<string | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
-  // The stream being shown; read inside the event listener, which is registered once.
-  const streamIdRef = useRef<string | null>(null);
-  // Who answers the current stream, and the latest callback (the listener is registered once).
-  const streamProvider = useRef<AccountInfo['provider'] | null>(null);
-  const report = useRef(onActivity);
+  // The latest callbacks, read by listeners registered once.
+  const callbacks = useRef({ onActivity, onSaved, onLive, onTitle, onChoice, onConversation });
   useEffect(() => {
-    report.current = onActivity;
+    keyRef.current = key;
+    callbacks.current = { onActivity, onSaved, onLive, onTitle, onChoice, onConversation };
   });
 
+  const turns = screen.key === key ? screen.turns : [];
+  const failure = screen.key === key ? screen.failure : '';
+  // A saved conversation whose messages have not arrived yet: no welcome text in between.
+  const loading = conversationId !== null && screen.key !== key;
+  const draft = drafts[key] ?? '';
+  const setDraft = (text: string) => setDrafts((d) => ({ ...d, [key]: text }));
   const account = accounts.find((a) => a.id === choice?.accountId);
   const usable = choice && account ? choice : null;
   const meta = account ? providerOf(account.provider) : undefined;
+  const streamId = [...writing].find(([, c]) => c === key)?.[0] ?? null;
 
-  // Stream output for the current stream only; events of other streams are ignored.
+  const liveChanged = () => {
+    const map = new Map([...live.current].map(([sid, l]) => [sid, l.conversationId]));
+    setWriting(map);
+    callbacks.current.onLive(new Set(map.values()));
+  };
+  /** Changes the turns of `conversation`, only if it is still the one on screen. */
+  const updateTurns = (conversation: string, change: (ts: Turn[]) => Turn[], failure = '') =>
+    setScreen((sc) =>
+      sc.key === conversation ? { key: conversation, turns: change(sc.turns), failure } : sc,
+    );
+
+  // Open a saved conversation; an answer still being written is merged in.
+  useEffect(() => {
+    stick.current = true;
+    if (conversationId === null) return;
+    if (created.current === conversationId) {
+      created.current = null;
+      return;
+    }
+    let stale = false;
+    window.orquel.conversations.get(conversationId).then(
+      (detail) => {
+        if (stale) return;
+        const active = [...live.current].find(([, l]) => l.conversationId === conversationId);
+        const loaded = detail.turns.map(fromStored);
+        if (active && loaded.at(-1)?.role === 'assistant')
+          loaded[loaded.length - 1] = { ...active[1].turn, streamId: active[0] };
+        setScreen({ key: conversationId, turns: loaded, failure: '' });
+        callbacks.current.onTitle(detail.title);
+        callbacks.current.onChoice(detail.choice);
+      },
+      // Gone (deleted elsewhere) or unreadable: start a new one instead of showing an error page.
+      () => !stale && callbacks.current.onConversation(null),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [conversationId]);
+
+  // Stream output: every live answer is followed; only the one on screen is drawn.
   useEffect(
     () =>
       window.orquel.chat.onEvent((event) => {
-        if (event.streamId !== streamIdRef.current) return;
-        const p = streamProvider.current;
-        if (p && (event.type === 'text' || event.type === 'reasoning'))
-          report.current(p, { state: 'streaming' });
-        else if (p && event.type === 'error')
-          report.current(p, { state: 'error', error: event.error });
-        else if (p && event.type === 'done' && event.stopReason !== 'error')
-          report.current(p, null);
-        setTurns((ts) => {
-          const last = ts.at(-1);
-          if (!last || last.role !== 'assistant') return ts;
-          const next = { ...last };
-          if (event.type === 'text') next.content += event.delta;
-          else if (event.type === 'reasoning') next.reasoning += event.delta;
-          else if (event.type === 'error') next.error = event.error;
-          else if (event.type === 'done')
-            next.state =
-              event.stopReason === 'error'
-                ? 'error'
-                : event.stopReason === 'cancelled'
-                  ? 'cancelled'
-                  : event.stopReason === 'max_tokens'
-                    ? 'max_tokens'
-                    : 'done';
-          return [...ts.slice(0, -1), next];
-        });
+        const entry = live.current.get(event.streamId);
+        if (!entry) return;
+        const { onActivity: report } = callbacks.current;
+        const next = { ...entry.turn };
+        if (event.type === 'text') next.content += event.delta;
+        else if (event.type === 'reasoning') next.reasoning += event.delta;
+        else if (event.type === 'error') next.error = event.error;
+        else if (event.type === 'done')
+          next.state =
+            event.stopReason === 'error'
+              ? 'error'
+              : event.stopReason === 'cancelled'
+                ? 'cancelled'
+                : event.stopReason === 'max_tokens'
+                  ? 'max_tokens'
+                  : 'done';
+        entry.turn = next;
+        if (event.type === 'text' || event.type === 'reasoning')
+          report(entry.provider, { state: 'streaming' });
+        else if (event.type === 'error')
+          report(entry.provider, { state: 'error', error: event.error });
+        updateTurns(entry.conversationId, (ts) =>
+          ts.map((turn) =>
+            turn.role === 'assistant' && turn.streamId === event.streamId
+              ? { ...next, streamId: event.type === 'done' ? undefined : event.streamId }
+              : turn,
+          ),
+        );
         if (event.type === 'done') {
-          streamIdRef.current = null;
-          setStreamId(null);
+          live.current.delete(event.streamId);
+          // The provider is idle only when none of its answers is still being written.
+          const busy = [...live.current.values()].some((l) => l.provider === entry.provider);
+          if (event.stopReason !== 'error' && !busy) report(entry.provider, null);
+          liveChanged();
+          callbacks.current.onSaved();
         }
       }),
     [],
@@ -116,7 +233,7 @@ export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = fal
   useEffect(() => {
     const el = log.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [turns]);
+  }, [screen]);
 
   // Resizing the window keeps the latest message in view when the reader was at the bottom.
   useEffect(() => {
@@ -129,57 +246,77 @@ export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = fal
     return () => keep.disconnect();
   }, []);
 
-  /** Sends `history` (ending with the user's turn) and adds an empty answer that fills as it streams. */
-  const start = (history: Turn[]) => {
+  /**
+   * Saves `text` as the next message (null: asks again for the last one) and adds an empty answer
+   * that fills as it streams. `history` is what stays on screen before the new answer.
+   */
+  const start = (history: Turn[], text: string | null) => {
     if (!usable || !account) return;
-    const messages: ChatMessage[] = history
-      .filter((m) => m.content && (m.role === 'user' || m.state !== 'error'))
-      .map((m) => ({ role: m.role, content: m.content }));
     const sid = crypto.randomUUID();
-    streamIdRef.current = sid;
-    streamProvider.current = account.provider;
+    const conversation = key;
+    const isNew = conversationId === null;
+    const turn: AssistantTurn = {
+      role: 'assistant',
+      content: '',
+      reasoning: '',
+      model: usable.name,
+      modelId: usable.model,
+      provider: account.provider,
+      state: 'streaming',
+    };
+    live.current.set(sid, { conversationId: conversation, provider: account.provider, turn });
+    liveChanged();
     onActivity(account.provider, { state: 'waiting' });
-    setStreamId(sid);
-    setFailure('');
     stick.current = true;
-    setTurns([
-      ...history,
-      {
-        role: 'assistant',
-        content: '',
-        reasoning: '',
-        model: usable.name,
-        modelId: usable.model,
-        provider: account.provider,
-        state: 'streaming',
-      },
-    ]);
+    const before = turns;
+    setScreen({ key: conversation, turns: [...history, { ...turn, streamId: sid }], failure: '' });
     window.orquel.chat
       .send({
         streamId: sid,
+        conversationId: conversation,
         accountId: usable.accountId,
         model: usable.model,
-        messages,
+        modelName: usable.name,
         effort: usable.effort,
+        text,
       })
-      .catch((error: unknown) => {
-        streamIdRef.current = null;
-        setStreamId(null);
-        onActivity(account.provider, null);
-        setTurns(history);
-        setFailure(
-          t(String(error).includes('key-missing') ? 'chat.keyMissing' : 'chat.sendFailed'),
-        );
-      });
+      .then(
+        () => {
+          // The first message created it: it becomes the open conversation (unless the user
+          // already moved on to another one).
+          if (isNew && keyRef.current === conversation) {
+            created.current = conversation;
+            if (text) callbacks.current.onTitle(titleFrom(text));
+            callbacks.current.onConversation(conversation);
+          }
+          callbacks.current.onSaved();
+        },
+        (error: unknown) => {
+          live.current.delete(sid);
+          liveChanged();
+          const busy = [...live.current.values()].some((l) => l.provider === account.provider);
+          if (!busy) callbacks.current.onActivity(account.provider, null);
+          updateTurns(
+            conversation,
+            () => before,
+            t(String(error).includes('key-missing') ? 'chat.keyMissing' : 'chat.sendFailed'),
+          );
+          if (text) setDrafts((d) => ({ ...d, [conversation]: text }));
+        },
+      );
   };
 
   const retry = () => {
     // Drop the failed answer and ask again with the same history.
     const history = turns.at(-1)?.role === 'assistant' ? turns.slice(0, -1) : turns;
-    if (history.at(-1)?.role === 'user' && !streamId) start(history);
+    if (history.at(-1)?.role === 'user' && !streamId) start(history, null);
   };
   const stop = () => {
     if (streamId) void window.orquel.chat.cancel(streamId);
+  };
+  const startNew = () => {
+    if (conversationId === null && !turns.length) return;
+    onConversation(null);
   };
 
   // The command menu shows while the box holds only "/" plus letters.
@@ -192,9 +329,8 @@ export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = fal
     setDraft('');
     setMenuIndex(0);
     if (command === 'model' || command === 'effort') onAction('pickModel');
-    else if (command === 'new') {
-      if (!streamId) setTurns([]);
-    } else if (command === 'retry') retry();
+    else if (command === 'new') startNew();
+    else if (command === 'retry') retry();
     else if (command === 'stop') stop();
     else onAction(command);
   };
@@ -206,7 +342,7 @@ export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = fal
     if (typed && (COMMANDS as readonly string[]).includes(typed)) return run(typed as Command);
     if (!text || streamId || !usable) return;
     setDraft('');
-    start([...turns, { role: 'user', content: text }]);
+    start([...turns, { role: 'user', content: text }], text);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -241,8 +377,8 @@ export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = fal
   return (
     <section className="chat" aria-labelledby={`${id}-title`} hidden={hidden}>
       <header className="chat-head">
-        <h1 id={`${id}-title`} className="chat-title">
-          {t('chat.newConversation')}
+        <h1 id={`${id}-title`} className="chat-title truncate">
+          {title ?? t('chat.newConversation')}
         </h1>
         <div className="chat-tools">
           <button
@@ -271,8 +407,8 @@ export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = fal
           <button
             type="button"
             className="button button-small"
-            disabled={!turns.length || streamId !== null}
-            onClick={() => setTurns([])}
+            disabled={conversationId === null && !turns.length}
+            onClick={startNew}
           >
             {t('chat.new')}
           </button>
@@ -293,7 +429,8 @@ export function ChatPanel({ accounts, choice, onAction, onActivity, hidden = fal
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
           }}
         >
-          {!turns.length && (
+          {!turns.length && !loading && !usable && noProviders}
+          {!turns.length && !loading && (usable || !noProviders) && (
             <div className="empty chat-empty">
               <p className="empty-title">
                 {usable ? t('chat.emptyTitle', { model: usable.name }) : t('chat.chooseTitle')}

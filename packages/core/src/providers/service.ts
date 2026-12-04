@@ -14,6 +14,7 @@ import {
   type TestResult,
 } from '@orquel/ipc-contract';
 import { z } from 'zod';
+import { finishTurn, startTurn } from '../conversations';
 import { CoreError } from '../errors';
 import { logActivity } from '../log/activity';
 import type { Db } from '../storage/db';
@@ -350,26 +351,33 @@ export class ProviderService {
   }
 
   /**
-   * Starts streaming in the background and returns at once. Every stream ends with exactly one
-   * `done` event, after an `error` event when it failed.
+   * Saves the message (or drops the answer to retry), then streams the answer in the background and
+   * returns at once. The answer is saved when the stream ends, however it ends. Every stream ends
+   * with exactly one `done` event, after an `error` event when it failed.
    */
   send(input: {
     streamId: string;
+    conversationId: string;
     accountId: string;
     key: string | null;
     model: string;
-    messages: ChatMessage[];
+    modelName: string;
     effort: string | null;
+    text: string | null;
   }): void {
     const { provider, baseUrl } = this.account(input.accountId);
     if (this.streams.has(input.streamId) || this.streams.size >= MAX_STREAMS)
       throw new CoreError('busy');
+    const { answerId, history } = startTurn(this.db(), { ...input, provider });
     const controller = new AbortController();
     this.streams.set(input.streamId, controller);
     const info = this.cachedModels(input.accountId)?.models.find((m) => m.id === input.model);
-    void this.run(provider, { ...input, baseUrl }, info, controller.signal).finally(() =>
-      this.streams.delete(input.streamId),
-    );
+    void this.run(
+      provider,
+      { ...input, baseUrl, history, answerId },
+      info,
+      controller.signal,
+    ).finally(() => this.streams.delete(input.streamId));
   }
 
   cancel(streamId: string): void {
@@ -383,38 +391,45 @@ export class ProviderService {
 
   private async run(
     provider: ProviderId,
-    input: Parameters<ProviderService['send']>[0] & { baseUrl: string | null },
+    input: Parameters<ProviderService['send']>[0] & {
+      baseUrl: string | null;
+      history: ChatMessage[];
+      answerId: string;
+    },
     info: ModelInfo | undefined,
     signal: AbortSignal,
   ) {
     const { streamId } = input;
     let stopReason = 'end';
+    let content = '';
+    let reasoning = '';
+    let failure: ProviderErrorInfo | null = null;
     try {
       const parts = this.adapters[provider].send({
         key: input.key,
         baseUrl: input.baseUrl,
         model: input.model,
         info,
-        messages: input.messages,
+        messages: input.history,
         effort: input.effort,
         signal,
       });
-      let size = 0;
       for await (const part of parts) {
         if (signal.aborted) break;
         if (part.type === 'text' || part.type === 'reasoning') {
-          size += part.delta.length;
-          if (size > MAX_ANSWER_CHARS) {
+          if (content.length + reasoning.length + part.delta.length > MAX_ANSWER_CHARS) {
             stopReason = 'max_tokens';
             break;
           }
+          if (part.type === 'text') content += part.delta;
+          else reasoning += part.delta;
         }
         if (part.type === 'limits') this.saveLimits(input.accountId, part.limits);
         else if (part.type === 'done') stopReason = part.stopReason;
         else this.emit({ streamId, ...part });
       }
       if (signal.aborted) stopReason = 'cancelled';
-      else if (size <= MAX_ANSWER_CHARS) this.keyStates.set(input.accountId, 'ok');
+      else if (stopReason !== 'max_tokens') this.keyStates.set(input.accountId, 'ok');
     } catch (error) {
       if (isAbort(error, signal)) stopReason = 'cancelled';
       else {
@@ -423,10 +438,24 @@ export class ProviderService {
           console.error('chat failed', provider, error.info.kind, error.info.status, error.detail);
         else console.error('chat failed', provider, error);
         stopReason = 'error';
-        const info = toErrorInfo(error);
-        this.noteKey(input.accountId, info);
-        this.emit({ streamId, type: 'error', error: info });
+        failure = toErrorInfo(error);
+        this.noteKey(input.accountId, failure);
+        this.emit({ streamId, type: 'error', error: failure });
       }
+    }
+    try {
+      finishTurn(this.db(), input.answerId, {
+        content,
+        reasoning,
+        state:
+          stopReason === 'error' || stopReason === 'cancelled' || stopReason === 'max_tokens'
+            ? stopReason
+            : 'done',
+        error: failure,
+      });
+    } catch (error) {
+      // Closed database (shutdown): the start-up tidy marks the answer stopped.
+      console.error('answer not saved', error);
     }
     this.emit({ streamId, type: 'done', stopReason });
   }

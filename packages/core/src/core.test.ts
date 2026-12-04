@@ -22,8 +22,12 @@ const dbOf = (dir: string) => openDb(join(dir, 'orquel.db'), KEY);
 
 function addMessage(dir: string, content: string, id: string = crypto.randomUUID()) {
   const db = dbOf(dir);
-  db.prepare("INSERT OR IGNORE INTO conversations VALUES ('c1', 't', 0, 0, 0, NULL, NULL)").run();
-  db.prepare("INSERT INTO messages VALUES (?, 'c1', 'user', ?, NULL, 0)").run(id, content);
+  db.prepare(
+    "INSERT OR IGNORE INTO conversations (id, title, created_at, updated_at) VALUES ('c1', 't', 0, 0)",
+  ).run();
+  db.prepare(
+    "INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, 'c1', 'user', ?, 0)",
+  ).run(id, content);
   db.close();
 }
 const count = (dir: string, table: string) => {
@@ -296,8 +300,8 @@ describe('crash recovery', () => {
          const db = new Database(process.argv[1]);
          db.pragma("hexkey = '${KEY}'");
          db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL');
-         db.exec("INSERT OR IGNORE INTO conversations VALUES ('c1','t',0,0,0,NULL,NULL)");
-         const ins = db.prepare("INSERT INTO messages VALUES (?, 'c1', 'user', ?, NULL, 0)");
+         db.exec("INSERT OR IGNORE INTO conversations (id, title, created_at, updated_at) VALUES ('c1','t',0,0)");
+         const ins = db.prepare("INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, 'c1', 'user', ?, 0)");
          let i = 0; process.stdout.write('go\\n');
          for (;;) { db.exec('BEGIN'); for (let k = 0; k < 10; k++, i++) ins.run('m' + i, 'text ' + i); db.exec('COMMIT'); }`,
         join(dir, 'orquel.db'),

@@ -6,7 +6,9 @@
     "retry": "try again",
     "today": "today",
     "yesterday": "yesterday",
-    "close": "close"
+    "close": "close",
+    "now": "now",
+    "minutes": "{count} min"
   },
   "language": {
     "en": "english",
@@ -384,6 +386,53 @@
     "noCaps": "text only",
     "free": "free"
   },
+  "conversations": {
+    "listLabel": "conversations",
+    "back": "conversations",
+    "search": "search conversations",
+    "searchIn": {
+      "active": "search · ctrl shift f",
+      "archived": "search archived",
+      "trash": "search trash"
+    },
+    "filterLabel": "filter by provider",
+    "all": "all",
+    "failed": "could not load the conversations. try again in a moment.",
+    "trashNote": "deleted for good 30 days after they arrive here.",
+    "pinned": "pinned",
+    "group": {
+      "active": "recent",
+      "archived": "archived",
+      "trash": "trash"
+    },
+    "noMatch": "nothing matches.",
+    "empty": {
+      "active": "no conversations yet. the first message starts one.",
+      "archived": "nothing archived.",
+      "trash": "the trash is empty."
+    },
+    "showMore": "{count, plural, one {# more…} other {# more…}}",
+    "viewsLabel": "other views",
+    "view": {
+      "archived": "archived · {count}",
+      "trash": "trash · {count}"
+    },
+    "actionsFor": "actions for {title}",
+    "menu": {
+      "rename": "rename",
+      "pin": "pin",
+      "unpin": "unpin",
+      "archive": "archive",
+      "unarchive": "move back",
+      "trash": "move to trash",
+      "restore": "restore",
+      "delete": "delete for good"
+    },
+    "deleteTitle": "delete for good?",
+    "deleteForever": "delete for good",
+    "deleteBody": "\"{title}\" and all its messages are deleted from this pc. this cannot be undone; backups made before still hold it.",
+    "renameLabel": "new name"
+  },
   "chat": {
     "newConversation": "new conversation",
     "pickModel": "choose model",
@@ -391,7 +440,7 @@
     "new": "new",
     "messages": "messages",
     "emptyTitle": "talking to {model}",
-    "emptyBody": "write below. this conversation is not saved yet: closing orquel clears it.",
+    "emptyBody": "write below. it is saved on this pc as you go.",
     "chooseTitle": "choose a model to start",
     "chooseBody": "press ctrl k to choose a model",
     "you": "you",
