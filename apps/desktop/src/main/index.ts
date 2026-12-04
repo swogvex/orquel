@@ -474,6 +474,8 @@ async function createWindow(detach?: { conversationId: string; bounds?: Rect | u
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      // No spellchecker (see the session setup: it would download a dictionary from Google).
+      spellcheck: false,
     },
   });
   if (state.maximized && !detach) win.maximize();
@@ -549,6 +551,10 @@ void app.whenReady().then(async () => {
     callback(false),
   );
   session.defaultSession.setPermissionCheckHandler(() => false);
+  // No spellchecker: with any language set, Chromium downloads its dictionary from Google at the
+  // first start even when spellchecking is off (found by the M4 robustness pass).
+  session.defaultSession.setSpellCheckerEnabled(false);
+  session.defaultSession.setSpellCheckerLanguages([]);
   protocol.handle('app', (request) => {
     const file = resolveAppPath(RENDERER_ROOT, new URL(request.url).pathname);
     // Missing files answer 404 like path escapes do, instead of a generic network error.

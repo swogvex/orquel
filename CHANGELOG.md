@@ -5,6 +5,21 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 
 ## [Unreleased]
 ### Added
+- Conversations are saved (encrypted) as you chat and come back after a restart, with your tabs,
+  panels, drafts and reading position.
+- Conversation list: pinned and recent, search in titles and every message (Ctrl Shift F), provider
+  filter, rename, pin, archive, trash (emptied after 30 days), restore and delete for good.
+- Tabs (Ctrl T, Ctrl W, Ctrl Tab), up to four panels side by side or 2 × 2 with movable dividers, a
+  model per tab, focus mode (Ctrl .), and saved layouts to start from.
+- Open a conversation in a window of its own and bring it back as a tab.
+- Edit one of your past messages to send a new version; ‹ n/m › switches between versions.
+- Export a conversation as Markdown, a self-contained HTML page or JSON (every version).
+- Import your ChatGPT or Claude history from their export files; importing again adds only what is new.
+- Compare the same message across two to four models, also blind, and keep the answer you prefer.
+- Usage and spend › personal arena: which model's answers you keep when comparing.
+### Fixed
+- The app no longer downloads a spellchecker dictionary from Google at its first start: nothing
+  leaves this PC unless you send a message to a provider.
 - Connect AI providers with your own API key: Anthropic (Claude), OpenAI (GPT) and local models with
   Ollama (found automatically, no key). The key is tested before saving and kept encrypted on this PC.
 - Settings › providers: accounts per provider, preferred account, rename, test connection, disconnect,
