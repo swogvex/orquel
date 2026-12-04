@@ -246,6 +246,18 @@ export function titleFrom(text: string): string {
   return `${(space > TITLE_CHARS / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
+/** From a detached conversation window to the main window. */
+export const ToMain = z.discriminatedUnion('type', [
+  /** Back to the main window as a tab (the detached window closes). */
+  z.strictObject({ type: z.literal('attach'), conversationId: ConversationId }),
+  /** Something that lives in the main window: settings, providers, connect dialog. */
+  z.strictObject({
+    type: z.literal('action'),
+    action: z.enum(['providers', 'settings', 'connect']),
+  }),
+]);
+export type ToMain = z.infer<typeof ToMain>;
+
 export const ConversationView = z.enum(['active', 'archived', 'trash']);
 export type ConversationView = z.infer<typeof ConversationView>;
 

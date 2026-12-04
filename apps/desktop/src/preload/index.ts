@@ -1,6 +1,17 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { ChatEvent } from '@orquel/ipc-contract';
+import type { ChatEvent, ToMain } from '@orquel/ipc-contract';
 import { CH, type OrquelApi } from '../shared/ipc';
+import type { Settings } from '../shared/settings';
+
+/** Subscribes `cb` to a main → page channel; the unsubscribe returns nothing (no emitter clone). */
+function listen<T>(channel: string, cb: (value: T) => void): () => void {
+  if (typeof cb !== 'function') throw new TypeError('callback required');
+  const listener = (_e: IpcRendererEvent, value: T) => cb(value);
+  ipcRenderer.on(channel, listener);
+  return () => {
+    ipcRenderer.off(channel, listener);
+  };
+}
 
 // Narrow, typed API only: the renderer never gets ipcRenderer itself.
 const api: OrquelApi = {
@@ -18,10 +29,14 @@ const api: OrquelApi = {
         ipcRenderer.off(CH.maximized, listener);
       };
     },
+    detach: (conversationId) => ipcRenderer.invoke(CH.detach, conversationId),
+    toMain: (message) => ipcRenderer.invoke(CH.toMain, message),
+    onFromWindow: (cb) => listen<ToMain>(CH.fromWindow, cb),
   },
   settings: {
     get: () => ipcRenderer.invoke(CH.getSettings),
     set: (patch) => ipcRenderer.invoke(CH.setSettings, patch),
+    onChange: (cb) => listen<Settings>(CH.settingsChanged, cb),
   },
   backup: {
     list: () => ipcRenderer.invoke(CH.listBackups),

@@ -454,7 +454,25 @@
     "focus": "foco",
     "focusHint": "modo foco: oculta la barra lateral y la lista · ctrl .",
     "list": "lista",
-    "listHint": "mostrar la lista de conversaciones (se pliega cuando los paneles se estrechan)"
+    "listHint": "mostrar la lista de conversaciones (se pliega cuando los paneles se estrechan)",
+    "detach": "abrir en su propia ventana",
+    "detachHint": "abrir en su propia ventana (vuelve a abrirse con la app)",
+    "detachBusy": "espera a que termine la respuesta, o detenla, para mover esta conversación"
+  },
+  "detached": {
+    "back": "volver a la ventana principal",
+    "backHint": "cierra esta ventana y abre la conversación como pestaña"
+  },
+  "layouts": {
+    "title": "distribuciones",
+    "panels": "{count, plural, one {# panel} other {# paneles}}",
+    "save": "guardar esta distribución…",
+    "delete": "borrar «{name}»",
+    "nameTitle": "guardar esta distribución",
+    "nameLabel": "nombre",
+    "nameHint": "guarda los paneles, sus modelos y tamaños. al usarla abre conversaciones nuevas con esta forma.",
+    "replaces": "ya hay una distribución con este nombre: se reemplazará.",
+    "saveButton": "guardar"
   },
   "chat": {
     "newConversation": "conversación nueva",

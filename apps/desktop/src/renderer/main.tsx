@@ -10,10 +10,13 @@ import '@fontsource/jetbrains-mono/latin-700.css';
 import '@orquel/tokens/tokens.css';
 import './styles.css';
 import { App } from './App';
+import { DetachedWindow, detachedId } from './DetachedWindow';
 import { applySettings } from './apply-settings';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
+
+const detached = detachedId(location.hash);
 
 // Settings arrive before the first paint so theme, text size and language never flash.
 void window.orquel.settings.get().then(async (settings) => {
@@ -24,7 +27,7 @@ void window.orquel.settings.get().then(async (settings) => {
     .init({ resources, lng: settings.language, fallbackLng: 'en' });
   createRoot(root).render(
     <StrictMode>
-      <App initial={settings} />
+      {detached ? <DetachedWindow initial={settings} id={detached} /> : <App initial={settings} />}
     </StrictMode>,
   );
 });

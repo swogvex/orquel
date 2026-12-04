@@ -454,7 +454,25 @@
     "focus": "focus",
     "focusHint": "focus mode: hides the rail and the list · ctrl .",
     "list": "list",
-    "listHint": "show the conversation list (it folds away when panels get narrow)"
+    "listHint": "show the conversation list (it folds away when panels get narrow)",
+    "detach": "open in its own window",
+    "detachHint": "open in its own window (it comes back with the app)",
+    "detachBusy": "wait for the answer to finish, or stop it, to move this conversation"
+  },
+  "detached": {
+    "back": "back to main window",
+    "backHint": "close this window and open the conversation as a tab"
+  },
+  "layouts": {
+    "title": "layouts",
+    "panels": "{count, plural, one {# panel} other {# panels}}",
+    "save": "save this layout…",
+    "delete": "delete «{name}»",
+    "nameTitle": "save this layout",
+    "nameLabel": "name",
+    "nameHint": "keeps the panels, their models and sizes. using it opens new conversations in this shape.",
+    "replaces": "a layout with this name exists: it will be replaced.",
+    "saveButton": "save"
   },
   "chat": {
     "newConversation": "new conversation",

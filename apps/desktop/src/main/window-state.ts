@@ -37,3 +37,27 @@ export function restoreWindowState(raw: unknown, workAreas: Rect[], min: Rect): 
   };
   return state;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Most conversation windows brought back at start. */
+export const MAX_DETACHED = 8;
+
+/**
+ * The conversation windows open when the app last closed (saved next to the main window state).
+ * Anything malformed is skipped; bounds are checked against the displays when each window opens.
+ */
+export function savedDetached(raw: unknown): (Rect & { conversationId: string })[] {
+  const list = (raw as { detached?: unknown } | null)?.detached;
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: (Rect & { conversationId: string })[] = [];
+  for (const item of list.slice(0, MAX_DETACHED)) {
+    const { conversationId, x, y, width, height } = (item ?? {}) as Record<string, unknown>;
+    if (typeof conversationId !== 'string' || !UUID.test(conversationId)) continue;
+    if (!isInt(x) || !isInt(y) || !isInt(width) || !isInt(height) || seen.has(conversationId))
+      continue;
+    seen.add(conversationId);
+    out.push({ conversationId, x, y, width, height });
+  }
+  return out;
+}

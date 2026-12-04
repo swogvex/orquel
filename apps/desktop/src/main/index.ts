@@ -25,6 +25,7 @@ import {
   ChatSendInput,
   ConnectInput,
   ConversationId,
+  ToMain,
   ConversationListInput,
   ConversationUpdate,
   EXTERNAL_LINKS,
@@ -48,7 +49,7 @@ import { resolveAppPath } from './app-path';
 import { startCore } from './core';
 import { chromiumKeySaved, createSecretStore, databaseKey } from './secrets';
 import { readJson, writeJson } from './store';
-import { restoreWindowState } from './window-state';
+import { restoreWindowState, savedDetached, type Rect } from './window-state';
 
 // The renderer is served from app:// instead of file://, so page code cannot read arbitrary local files.
 const RENDERER_ROOT = join(__dirname, '../renderer');
@@ -75,6 +76,10 @@ let secrets: ReturnType<typeof createSecretStore>;
 let dbKeyReady: Promise<string | null> = Promise.resolve(null);
 /** Which page started each chat stream, so its output goes back to that page only. */
 const streamOwners = new Map<string, WebContents>();
+/** The main window; detached conversation windows hang off it and close with it. */
+let mainWindow: BrowserWindow | null = null;
+/** Conversations open in a window of their own, by conversation id. */
+const detached = new Map<string, BrowserWindow>();
 /** Largest renderer payload main accepts (a whole conversation sent with chat.send). */
 const MAX_INPUT_BYTES = 1024 * 1024;
 
@@ -118,6 +123,9 @@ function registerIpc() {
     settings = { ...settings, ...patch };
     await writeJson(settingsFile(), settings);
     if (patch.theme) syncBackground();
+    // Every other window (detached conversations) follows theme, language and text size.
+    for (const win of BrowserWindow.getAllWindows())
+      if (win.webContents !== event.sender) win.webContents.send(CH.settingsChanged, settings);
     return settings;
   });
 
@@ -164,6 +172,20 @@ function registerIpc() {
     restart();
   });
   registerProviderIpc(onCore);
+  // A conversation in a window of its own (or the one it already has, focused).
+  onCore(CH.detach, async (input) => {
+    await openDetached(parse(ConversationId, input));
+  });
+  // From a detached window: back to the main window as a tab, or ask it to open a section.
+  onCore(CH.toMain, async (input, sender) => {
+    const message = parse(ToMain, input);
+    const main = mainWindow;
+    if (!main || main.isDestroyed()) throw new Error('not-ready');
+    if (main.isMinimized()) main.restore();
+    main.focus();
+    main.webContents.send(CH.fromWindow, message);
+    if (message.type === 'attach') BrowserWindow.fromWebContents(sender)?.close();
+  });
   onCore(CH.listConversations, async (input) =>
     core.request({ cmd: 'conversations.list', ...parse(ConversationListInput, input) }),
   );
@@ -345,11 +367,26 @@ const syncBackground = () => {
     win.setBackgroundColor(backgroundFor(settings.theme));
 };
 
-async function createWindow() {
+/** Opens (or focuses) the window of one conversation; `bounds` when restored from the last session. */
+async function openDetached(conversationId: string, bounds?: Rect) {
+  const open = detached.get(conversationId);
+  if (open && !open.isDestroyed()) {
+    if (open.isMinimized()) open.restore();
+    open.focus();
+    return;
+  }
+  const win = await createWindow({ conversationId, bounds });
+  detached.set(conversationId, win);
+  win.on('closed', () => detached.delete(conversationId));
+}
+
+async function createWindow(detach?: { conversationId: string; bounds?: Rect | undefined }) {
   const workAreas = screen.getAllDisplays().map((d) => d.workArea);
-  const state = restoreWindowState(await readJson(windowFile()), workAreas, MIN);
+  const state = detach
+    ? restoreWindowState(detach.bounds ?? {}, workAreas, MIN)
+    : restoreWindowState(await readJson(windowFile()), workAreas, MIN);
   const win = new BrowserWindow({
-    width: 1280,
+    width: detach ? 760 : 1280,
     height: 800,
     ...state.bounds,
     minWidth: MIN.width,
@@ -367,7 +404,7 @@ async function createWindow() {
       webSecurity: true,
     },
   });
-  if (state.maximized) win.maximize();
+  if (state.maximized && !detach) win.maximize();
   win.once('ready-to-show', () => win.show());
   // If the page dies (e.g. out of memory), its answers are stopped and the window comes back.
   win.webContents.on('render-process-gone', (_e, details) => {
@@ -379,26 +416,40 @@ async function createWindow() {
   win.on('maximize', sendMaximized);
   win.on('unmaximize', sendMaximized);
 
-  // Save the window state before it is destroyed; the async write would not survive the quit otherwise.
-  let saved = false;
-  win.on('close', (event) => {
-    if (saved) return;
-    event.preventDefault();
-    const bounds = win.getNormalBounds();
-    void writeJson(windowFile(), { ...bounds, maximized: win.isMaximized() })
-      .catch(() => undefined)
-      .finally(() => {
-        saved = true;
-        win.close();
-      });
-  });
+  if (detach) {
+    // A closed conversation window stops what it was writing (saved as stopped).
+    win.on('close', () => cancelStreamsOf(win.webContents));
+  } else {
+    mainWindow = win;
+    // Save the window state (and the conversations open in their own windows, which come back at
+    // the next start) before it is destroyed; the async write would not survive the quit otherwise.
+    let saved = false;
+    win.on('close', (event) => {
+      if (saved) return;
+      event.preventDefault();
+      const bounds = win.getNormalBounds();
+      const windows = [...detached]
+        .filter(([, w]) => !w.isDestroyed())
+        .map(([conversationId, w]) => ({ conversationId, ...w.getNormalBounds() }));
+      void writeJson(windowFile(), { ...bounds, maximized: win.isMaximized(), detached: windows })
+        .catch(() => undefined)
+        .finally(() => {
+          saved = true;
+          // The main window takes its conversation windows with it.
+          for (const w of detached.values()) if (!w.isDestroyed()) w.close();
+          win.close();
+        });
+    });
+  }
 
+  const page = detach ? `#detached=${detach.conversationId}` : '';
   if (devUrl) {
     win.webContents.on('before-input-event', (_e, input) => {
       if (input.type === 'keyDown' && input.key === 'F12') win.webContents.toggleDevTools();
     });
-    void win.loadURL(devUrl);
-  } else void win.loadURL(`${APP_ORIGIN}/index.html`);
+    void win.loadURL(devUrl + page);
+  } else void win.loadURL(`${APP_ORIGIN}/index.html${page}`);
+  return win;
 }
 
 // Privileged windows never navigate away or open new windows; external links come later behind an allow list.
@@ -457,6 +508,9 @@ void app.whenReady().then(async () => {
   // The "system" theme follows Windows; keep the resize background in step with it.
   nativeTheme.on('updated', syncBackground);
   await createWindow();
+  // Conversation windows open when the app last closed come back.
+  for (const w of savedDetached(await readJson(windowFile())))
+    void openDetached(w.conversationId, w).catch(() => undefined);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow();
   });
