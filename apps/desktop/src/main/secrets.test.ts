@@ -47,6 +47,54 @@ describe('secret store', () => {
     await expect(store.set('a', 'x'.repeat(20_000))).rejects.toThrow('invalid secret');
   });
 
+  it('binds each value to its id: a copied slot does not open', async () => {
+    const path = file();
+    const store = createSecretStore(path, fakeCipher());
+    await store.set('core:database-key', 'db-key');
+    await store.set('account:a', 'sk-a');
+    const raw = JSON.parse(readFileSync(path, 'utf8'));
+    expect(raw.format).toBe(2);
+    raw.entries['account:a'] = raw.entries['core:database-key'];
+    writeFileSync(path, JSON.stringify(raw));
+    expect(await store.get('account:a')).toBeUndefined();
+    expect(await store.get('core:database-key')).toBe('db-key');
+  });
+
+  it('upgrades a format-1 file in place and keeps every value', async () => {
+    const path = file();
+    const c = fakeCipher();
+    const legacy = (v: string) => c.encryptString(v).toString('base64');
+    writeFileSync(
+      path,
+      JSON.stringify({ format: 1, entries: { a: legacy('va'), b: legacy('vb') } }),
+    );
+    const store = createSecretStore(path, c);
+    expect(await store.get('a')).toBe('va'); // format 1 still reads before the upgrade
+    await store.upgrade();
+    expect(JSON.parse(readFileSync(path, 'utf8')).format).toBe(2);
+    expect([await store.get('a'), await store.get('b')]).toEqual(['va', 'vb']);
+  });
+
+  it('leaves a format-1 file untouched when one value cannot be decrypted', async () => {
+    const path = file();
+    const c = fakeCipher();
+    const before = JSON.stringify({
+      format: 1,
+      entries: { a: c.encryptString('va').toString('base64'), b: 'not-sealed' },
+    });
+    writeFileSync(path, before);
+    const picky = {
+      ...c,
+      decryptString: (b: Buffer) => {
+        const plain = c.decryptString(b);
+        if (plain !== 'va') throw new Error('dpapi');
+        return plain;
+      },
+    };
+    await createSecretStore(path, picky).upgrade();
+    expect(readFileSync(path, 'utf8')).toBe(before);
+  });
+
   it('returns undefined when a value can no longer be decrypted', async () => {
     const path = file();
     await createSecretStore(path, fakeCipher()).set('k', 'v');
@@ -64,7 +112,7 @@ const now = { hasEncryptedData: false, durable: () => Promise.resolve() };
 
 describe('damaged secrets file', () => {
   it('is never overwritten when it exists but cannot be read', async () => {
-    for (const bad of ['{"format":2,"entries":{"core:database-key":"x"}}', '{"format":1,"entr']) {
+    for (const bad of ['{"format":3,"entries":{"core:database-key":"x"}}', '{"format":1,"entr']) {
       const path = file();
       writeFileSync(path, bad);
       const store = createSecretStore(path, fakeCipher());

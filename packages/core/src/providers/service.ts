@@ -1,6 +1,9 @@
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import {
   AccountInfo,
   checkBaseUrl,
+  isPrivateIp,
   LOCAL_PROVIDERS,
   ApiLimits,
   ModelInfo,
@@ -65,10 +68,35 @@ export const noRedirects =
     return /event-stream|ndjson/.test(type) ? res : capped(res, limit);
   };
 
+type Resolve = (host: string) => Promise<string[]>;
+const resolveAll: Resolve = async (host) =>
+  (await lookup(host, { all: true })).map((a) => a.address);
+
+/**
+ * For addresses the user types (custom endpoints, Qwen workspaces): a host name that resolves to
+ * this PC or the local network is refused, like an IP literal is. A name that does not resolve is
+ * left to fetch, which fails with its usual network error.
+ * shortcut: checked just before connecting, not at connect time, so a DNS answer that changes in
+ * between (rebinding) slips through; pin the lookup with an undici Agent if that matters.
+ */
+export const publicHostsOnly =
+  (fetchImpl: typeof fetch, resolve: Resolve = resolveAll): typeof fetch =>
+  async (input, init) => {
+    const host = new URL(input instanceof Request ? input.url : input).hostname;
+    const name = host.replace(/^\[|\]$/g, '');
+    if (name !== 'localhost' && isIP(name) === 0) {
+      const addresses = await resolve(name).catch(() => []);
+      if (addresses.some(isPrivateIp))
+        throw ProviderError.of('bad_request', null, null, 'host resolves to a private address');
+    }
+    return fetchImpl(input, init);
+  };
+
 export type Adapters = Record<ProviderId, ProviderAdapter>;
 
 export function createAdapters(rawFetch: typeof fetch = globalThis.fetch): Adapters {
   const fetchImpl = noRedirects(rawFetch);
+  const userHosts = publicHostsOnly(fetchImpl);
   return {
     anthropic: anthropicAdapter(fetchImpl),
     openai: openaiAdapter(fetchImpl),
@@ -92,7 +120,7 @@ export function createAdapters(rawFetch: typeof fetch = globalThis.fetch): Adapt
       baseURL: 'https://api.mistral.ai/v1',
       models: mistralModels,
     }),
-    qwen: compatAdapter(fetchImpl, { provider: 'qwen', baseURL: null, usage: true }),
+    qwen: compatAdapter(userHosts, { provider: 'qwen', baseURL: null, usage: true }),
     moonshot: compatAdapter(fetchImpl, {
       provider: 'moonshot',
       baseURL: 'https://api.moonshot.ai/v1',
@@ -115,7 +143,7 @@ export function createAdapters(rawFetch: typeof fetch = globalThis.fetch): Adapt
       local: true,
       usage: true,
     }),
-    custom: compatAdapter(fetchImpl, { provider: 'custom', baseURL: null, usage: true }),
+    custom: compatAdapter(userHosts, { provider: 'custom', baseURL: null, usage: true }),
   };
 }
 
