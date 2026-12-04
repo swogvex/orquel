@@ -67,6 +67,8 @@ const api: OrquelApi = {
     trash: (id) => ipcRenderer.invoke(CH.trashConversation, id),
     restore: (id) => ipcRenderer.invoke(CH.restoreConversation, id),
     delete: (id) => ipcRenderer.invoke(CH.deleteConversation, id),
+    branch: (id, messageId) => ipcRenderer.invoke(CH.branchConversation, { id, messageId }),
+    export: (id, format) => ipcRenderer.invoke(CH.exportConversation, { id, format }),
   },
   drafts: {
     get: (key) => ipcRenderer.invoke(CH.getDraft, key),

@@ -426,7 +426,10 @@
       "unarchive": "sacar del archivo",
       "trash": "mover a la papelera",
       "restore": "recuperar",
-      "delete": "borrar para siempre"
+      "delete": "borrar para siempre",
+      "exportMarkdown": "exportar como markdown",
+      "exportHtml": "exportar como página html",
+      "exportJson": "exportar como json (todas las versiones)"
     },
     "deleteTitle": "¿borrar para siempre?",
     "deleteForever": "borrar para siempre",
@@ -513,7 +516,14 @@
     "useLocal": "usar un modelo local gratis",
     "thinking": "pensando…",
     "freeBusy": "los modelos gratis se comparten y a menudo están saturados. elige otro modelo gratis, u «openrouter/free», que te lleva a uno libre en ese momento.",
-    "placeholderShort": "escribe un mensaje"
+    "placeholderShort": "escribe un mensaje",
+    "edit": "editar",
+    "editLabel": "editar tu mensaje",
+    "editSend": "enviar como nueva versión",
+    "editHint": "enter envía · esc cancela · la versión anterior se queda",
+    "prevVersion": "versión anterior",
+    "nextVersion": "versión siguiente",
+    "version": "versión {n} de {count}"
   },
   "app": {
     "preparing": "preparando el almacenamiento cifrado…",

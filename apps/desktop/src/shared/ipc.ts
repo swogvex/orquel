@@ -11,6 +11,7 @@ import type {
   ConversationListInput,
   ConversationUpdate,
   DraftSave,
+  ExportFormat,
   ToMain,
   ExternalLink,
   ModelInfo,
@@ -55,6 +56,8 @@ export const CH = {
   restoreConversation: 'conversations:restore',
   deleteConversation: 'conversations:delete',
   getDraft: 'drafts:get',
+  branchConversation: 'conversations:branch',
+  exportConversation: 'conversations:export',
   saveDraft: 'drafts:save',
   openLink: 'links:open',
   detach: 'window:detach',
@@ -127,6 +130,10 @@ export interface OrquelApi {
     restore(id: string): Promise<void>;
     /** For good; only for conversations already in the trash. */
     delete(id: string): Promise<void>;
+    /** Shows another version of an edited message (and the newest end of its branch). */
+    branch(id: string, messageId: string): Promise<void>;
+    /** Asks where to save, then writes the file; false when the user cancelled. */
+    export(id: string, format: ExportFormat): Promise<boolean>;
   };
   drafts: {
     /** Unsent text kept for a conversation (or a new one, by the id it will get); null if none. */

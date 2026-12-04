@@ -25,6 +25,7 @@ const MAX_HISTORY = 500;
 
 type ConversationRow = {
   id: string;
+  head_id: string | null;
   title: string;
   updated_at: number;
   pinned: number;
@@ -38,6 +39,8 @@ type ConversationRow = {
 };
 type MessageRow = {
   id: string;
+  parent_id: string | null;
+  created_at: number;
   role: 'user' | 'assistant';
   content: string;
   reasoning: string;
@@ -114,14 +117,32 @@ export function listConversations(db: Db, input: ConversationListInput): Convers
   return { items: rows.map((r) => summary(r, snippets.get(r.id) ?? null)), total, counts };
 }
 
-export function getConversation(db: Db, id: string): ConversationDetail {
-  const row = db.prepare(`${SUMMARY} WHERE c.id = ?`).get(id) as ConversationRow | undefined;
-  if (!row) throw new CoreError('not-found');
-  const turns = (
-    db
-      .prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at, rowid')
-      .all(id) as MessageRow[]
-  ).map((m): StoredTurn => ({
+/** Every message of a conversation, oldest first (all branches). */
+export function allMessages(db: Db, conversationId: string): MessageRow[] {
+  return db
+    .prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at, rowid')
+    .all(conversationId) as MessageRow[];
+}
+
+/** The branch on screen: from the first message to `head`, following each message's parent. */
+export function pathTo(messages: MessageRow[], head: string | null): MessageRow[] {
+  const byId = new Map(messages.map((m) => [m.id, m]));
+  const path: MessageRow[] = [];
+  const seen = new Set<string>();
+  for (let m = head ? byId.get(head) : undefined; m && !seen.has(m.id);) {
+    seen.add(m.id);
+    path.push(m);
+    m = m.parent_id ? byId.get(m.parent_id) : undefined;
+  }
+  return path.reverse();
+}
+
+const toTurn = (m: MessageRow, all: MessageRow[]): StoredTurn => {
+  const siblings =
+    m.role === 'user'
+      ? all.filter((x) => x.role === 'user' && x.parent_id === m.parent_id).map((x) => x.id)
+      : [];
+  return {
     id: m.id,
     role: m.role,
     content: m.content,
@@ -131,7 +152,15 @@ export function getConversation(db: Db, id: string): ConversationDetail {
     provider: providerOf(m.provider),
     state: m.state,
     error: errorOf(m.error),
-  }));
+    branches: siblings.length > 1 ? siblings : [],
+  };
+};
+
+export function getConversation(db: Db, id: string): ConversationDetail {
+  const row = db.prepare(`${SUMMARY} WHERE c.id = ?`).get(id) as ConversationRow | undefined;
+  if (!row) throw new CoreError('not-found');
+  const all = allMessages(db, id);
+  const turns = pathTo(all, row.head_id).map((m) => toTurn(m, all));
   const choice =
     row.account_id && row.model && row.model_name
       ? {
@@ -142,6 +171,21 @@ export function getConversation(db: Db, id: string): ConversationDetail {
         }
       : null;
   return { ...summary(row), choice, turns };
+}
+
+/** Shows another version of a message: the branch continues with its newest messages. */
+export function switchBranch(db: Db, conversationId: string, messageId: string): void {
+  const all = allMessages(db, conversationId);
+  let leaf = all.find((m) => m.id === messageId);
+  if (!leaf) throw new CoreError('not-found');
+  for (;;) {
+    const id: string = leaf.id;
+    const children = all.filter((m) => m.parent_id === id);
+    const newest = children.at(-1);
+    if (!newest) break;
+    leaf = newest;
+  }
+  db.prepare('UPDATE conversations SET head_id = ? WHERE id = ?').run(leaf.id, conversationId);
 }
 
 const changed = (db: Db, sql: string, ...params: (string | number | null)[]) => {
@@ -221,12 +265,13 @@ export type TurnStart = {
   modelName: string;
   effort: string | null;
   text: string | null;
+  editOf?: string | null | undefined;
 };
 
 /**
- * Saves the user's message (creating the conversation on its first one) or, for a retry, drops the
- * answers after the last user message; then adds an empty answer to fill in. Returns what goes to
- * the model and the id of the answer row.
+ * Saves the user's message (creating the conversation on its first one; beside an earlier message
+ * when it edits one) or, for a retry, drops the answer on screen; then adds an empty answer to fill
+ * in. Returns what goes to the model (the branch on screen) and the id of the answer row.
  */
 export function startTurn(
   db: Db,
@@ -235,47 +280,68 @@ export function startTurn(
 ): { answerId: string; history: ChatMessage[] } {
   return transaction(db, () => {
     const row = db
-      .prepare('SELECT trashed_at FROM conversations WHERE id = ?')
-      .get(input.conversationId) as { trashed_at: number | null } | undefined;
+      .prepare('SELECT trashed_at, head_id FROM conversations WHERE id = ?')
+      .get(input.conversationId) as
+      { trashed_at: number | null; head_id: string | null } | undefined;
     if (row?.trashed_at != null) throw new CoreError('not-found');
+    const all = row ? allMessages(db, input.conversationId) : [];
+    const find = (id: string | null | undefined) => all.find((m) => m.id === id);
+    let userId: string;
     if (input.text !== null) {
       if (!row)
         db.prepare(
           'INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)',
         ).run(input.conversationId, titleFrom(input.text), now, now);
+      let parent = row?.head_id ?? null;
+      if (input.editOf) {
+        const edited = find(input.editOf);
+        if (!edited || edited.role !== 'user') throw new CoreError('not-found');
+        parent = edited.parent_id;
+      }
+      userId = randomUUID();
       db.prepare(
-        "INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, 'user', ?, ?)",
-      ).run(randomUUID(), input.conversationId, input.text, now);
+        "INSERT INTO messages (id, conversation_id, parent_id, role, content, created_at) VALUES (?, ?, ?, 'user', ?, ?)",
+      ).run(userId, input.conversationId, parent, input.text, now);
     } else {
-      const last = db
-        .prepare(
-          "SELECT created_at, rowid FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY created_at DESC, rowid DESC LIMIT 1",
-        )
-        .get(input.conversationId) as { created_at: number; rowid: number } | undefined;
-      if (!last) throw new CoreError('not-found');
-      db.prepare(
-        "DELETE FROM messages WHERE conversation_id = ? AND role = 'assistant' AND (created_at > ? OR (created_at = ? AND rowid > ?))",
-      ).run(input.conversationId, last.created_at, last.created_at, last.rowid);
+      // Retry: the answer on screen goes (it is the newest message of its branch).
+      const head = find(row?.head_id);
+      if (!head) throw new CoreError('not-found');
+      if (head.role === 'assistant') {
+        if (!all.some((m) => m.parent_id === head.id))
+          db.prepare('DELETE FROM messages WHERE id = ?').run(head.id);
+        if (!head.parent_id) throw new CoreError('not-found');
+        userId = head.parent_id;
+      } else userId = head.id;
     }
-    db.prepare(
-      'UPDATE conversations SET updated_at = ?, account_id = ?, model = ?, model_name = ?, effort = ? WHERE id = ?',
-    ).run(now, input.accountId, input.model, input.modelName, input.effort, input.conversationId);
-
-    const history = (
-      db
-        .prepare(
-          `SELECT role, content FROM messages WHERE conversation_id = ?
-           AND content <> '' AND (role = 'user' OR state <> 'error')
-           ORDER BY created_at DESC, rowid DESC LIMIT ?`,
-        )
-        .all(input.conversationId, MAX_HISTORY) as ChatMessage[]
-    ).reverse();
-
     const answerId = randomUUID();
     db.prepare(
-      `INSERT INTO messages (id, conversation_id, role, content, model, model_name, provider, state, created_at)
-       VALUES (?, ?, 'assistant', '', ?, ?, ?, 'streaming', ?)`,
-    ).run(answerId, input.conversationId, input.model, input.modelName, input.provider, now);
+      `INSERT INTO messages (id, conversation_id, parent_id, role, content, model, model_name, provider, state, created_at)
+       VALUES (?, ?, ?, 'assistant', '', ?, ?, ?, 'streaming', ?)`,
+    ).run(
+      answerId,
+      input.conversationId,
+      userId,
+      input.model,
+      input.modelName,
+      input.provider,
+      now,
+    );
+    db.prepare(
+      'UPDATE conversations SET updated_at = ?, head_id = ?, account_id = ?, model = ?, model_name = ?, effort = ? WHERE id = ?',
+    ).run(
+      now,
+      answerId,
+      input.accountId,
+      input.model,
+      input.modelName,
+      input.effort,
+      input.conversationId,
+    );
+
+    const history = pathTo(allMessages(db, input.conversationId), userId)
+      .filter((m) => m.content !== '' && (m.role === 'user' || m.state !== 'error'))
+      .slice(-MAX_HISTORY)
+      .map((m) => ({ role: m.role, content: m.content }));
     return { answerId, history };
   });
 }

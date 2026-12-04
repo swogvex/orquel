@@ -233,6 +233,8 @@ export const ChatSendInput = z.strictObject({
   modelName: z.string().min(1).max(200),
   effort: z.string().max(16).nullable(),
   text: ChatMessage.shape.content.nullable(),
+  /** Editing a past message: `text` becomes a new branch beside this user message. */
+  editOf: z.uuid().nullable().optional(),
 });
 export type ChatSendInput = z.infer<typeof ChatSendInput>;
 
@@ -264,6 +266,13 @@ export const DraftSave = z.strictObject({
   text: z.string().max(200_000),
 });
 export type DraftSave = z.infer<typeof DraftSave>;
+
+export const ExportFormat = z.enum(['markdown', 'json', 'html']);
+export type ExportFormat = z.infer<typeof ExportFormat>;
+export const ExportInput = z.strictObject({ id: ConversationId, format: ExportFormat });
+export const ExportResult = z.strictObject({ filename: z.string(), content: z.string() });
+export type ExportResult = z.infer<typeof ExportResult>;
+export const BranchInput = z.strictObject({ id: ConversationId, messageId: z.uuid() });
 
 export const ConversationView = z.enum(['active', 'archived', 'trash']);
 export type ConversationView = z.infer<typeof ConversationView>;
@@ -314,6 +323,8 @@ export const StoredTurn = z.strictObject({
   /** 'streaming' only while the answer is being written; a crash leaves it 'cancelled'. */
   state: z.enum(['streaming', 'done', 'cancelled', 'max_tokens', 'error']),
   error: ProviderErrorInfo.nullable(),
+  /** A user message with other versions (edits): all of them in order, this one included. */
+  branches: z.array(z.uuid()),
 });
 export type StoredTurn = z.infer<typeof StoredTurn>;
 
@@ -451,6 +462,8 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('conversations.restore'), id: ConversationId }),
   z.strictObject({ cmd: z.literal('conversations.delete'), id: ConversationId }),
   z.strictObject({ cmd: z.literal('drafts.get'), key: z.uuid() }),
+  z.strictObject({ cmd: z.literal('conversations.branch'), ...BranchInput.shape }),
+  z.strictObject({ cmd: z.literal('conversations.export'), ...ExportInput.shape }),
   z.strictObject({ cmd: z.literal('drafts.save'), ...DraftSave.shape }),
   z.strictObject({ cmd: z.literal('backup.list') }),
   z.strictObject({ cmd: z.literal('backup.create') }),
@@ -481,6 +494,8 @@ export const CoreResult = {
   'conversations.restore': z.null(),
   'conversations.delete': z.null(),
   'drafts.get': z.string().nullable(),
+  'conversations.branch': z.null(),
+  'conversations.export': ExportResult,
   'drafts.save': z.null(),
   'backup.list': z.array(BackupInfo),
   'backup.create': BackupInfo,

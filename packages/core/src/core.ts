@@ -26,11 +26,13 @@ import {
 } from './storage/db';
 import { MIGRATIONS, type Migration } from './storage/migrations';
 import { CoreError } from './errors';
+import { exportConversation } from './export';
 import {
   deleteConversation,
   getConversation,
   getDraft,
   saveDraft,
+  switchBranch,
   listConversations,
   restoreConversation,
   tidyConversations,
@@ -174,6 +176,11 @@ export class Core {
       case 'conversations.delete':
         deleteConversation(this.requireDb(), request.id);
         return null;
+      case 'conversations.branch':
+        switchBranch(this.requireDb(), request.id, request.messageId);
+        return null;
+      case 'conversations.export':
+        return exportConversation(this.requireDb(), request.id, request.format);
       case 'drafts.get':
         return getDraft(this.requireDb(), request.key);
       case 'drafts.save':

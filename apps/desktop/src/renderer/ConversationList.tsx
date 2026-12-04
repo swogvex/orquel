@@ -168,7 +168,17 @@ export function ConversationList({
 
   const close = () => menu.current?.hidePopover();
   type MenuAction =
-    'rename' | 'pin' | 'unpin' | 'archive' | 'unarchive' | 'trash' | 'restore' | 'delete';
+    | 'rename'
+    | 'pin'
+    | 'unpin'
+    | 'archive'
+    | 'unarchive'
+    | 'trash'
+    | 'restore'
+    | 'delete'
+    | 'exportMarkdown'
+    | 'exportHtml'
+    | 'exportJson';
   const menuActions: MenuAction[] = !menuFor
     ? []
     : view === 'trash'
@@ -177,6 +187,9 @@ export function ConversationList({
           'rename',
           ...(view === 'active' ? [menuFor.pinned ? ('unpin' as const) : ('pin' as const)] : []),
           menuFor.archived ? 'unarchive' : 'archive',
+          'exportMarkdown',
+          'exportHtml',
+          'exportJson',
           'trash',
         ];
   const runMenu = (action: MenuAction, c: ConversationSummary) => {
@@ -185,7 +198,12 @@ export function ConversationList({
     else if (action === 'delete') setConfirmDelete(c);
     else if (action === 'trash') act(() => api.trash(c.id), c.id);
     else if (action === 'restore') act(() => api.restore(c.id));
-    else if (action === 'pin' || action === 'unpin')
+    else if (action === 'exportMarkdown' || action === 'exportHtml' || action === 'exportJson') {
+      const format = (
+        { exportMarkdown: 'markdown', exportHtml: 'html', exportJson: 'json' } as const
+      )[action];
+      void api.export(c.id, format).catch(() => setFailed(true));
+    } else if (action === 'pin' || action === 'unpin')
       act(() => api.update({ id: c.id, pinned: action === 'pin' }));
     else act(() => api.update({ id: c.id, archived: action === 'archive' }));
   };

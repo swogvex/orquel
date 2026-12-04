@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -559,6 +559,77 @@ test('the reading position and unsent drafts come back after a tab switch and a 
     await expect
       .poll(() => last.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
       .toBeLessThan(40);
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('editing a message makes a new version; ‹ › moves between them; export writes the file', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
+  const { app, page } = await launch(dir);
+  try {
+    await page.getByRole('button', { name: 'use local models' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'start' }).click();
+    await expect(page.getByRole('contentinfo')).toContainText('ollama');
+    await page.keyboard.press('Control+k');
+    await page
+      .getByRole('dialog', { name: 'model' })
+      .getByRole('option', { name: /qwen3:14b/ })
+      .dblclick();
+    const log = page.getByRole('log', { name: 'messages' });
+    await say(page, 'one');
+    await expect(log).toContainText('echo: one');
+    await say(page, 'two');
+    await expect(log).toContainText('echo: two');
+
+    // Edit the first message: a new version; the old branch is kept.
+    const first = log.locator('.turn-user').first();
+    await first.hover();
+    await first.getByRole('button', { name: 'edit your message' }).click();
+    const box = first.getByRole('textbox', { name: 'edit your message' });
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue('one');
+    await axe(page);
+    await box.fill('ONE');
+    await box.press('Enter');
+    await expect(log).toContainText('echo: ONE');
+    await expect(log).not.toContainText('two');
+    await expect(first.locator('.branch-nav')).toHaveText('‹2/2›');
+    await page.screenshot({ path: join(SHOTS, '1280-night-versions.png') });
+    await first.getByRole('button', { name: 'previous version' }).click();
+    await expect(log).toContainText('echo: two');
+    await expect(first.locator('.branch-nav')).toHaveText('‹1/2›');
+    await first.getByRole('button', { name: 'next version' }).click();
+    await expect(log).toContainText('echo: ONE');
+
+    // Export: the save dialog is answered with a temp path; the file holds the branch on screen.
+    for (const [name, ext] of [
+      ['export as markdown', 'md'],
+      ['export as html page', 'html'],
+      ['export as json (every version)', 'json'],
+    ] as const) {
+      const file = join(dir, `out.${ext}`);
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as never;
+      }, file);
+      await page
+        .getByRole('complementary', { name: 'conversations' })
+        .getByRole('button', { name: /^actions for/ })
+        .first()
+        .click();
+      await page.getByRole('menuitem', { name }).click();
+      await expect.poll(() => existsSync(file)).toBe(true);
+      const text = readFileSync(file, 'utf8');
+      if (ext === 'md') {
+        expect(text).toContain('**you**\n\nONE');
+        expect(text).not.toContain('two');
+      } else if (ext === 'html') {
+        expect(text).toContain('echo: ONE');
+        expect(text).not.toMatch(/<script/i);
+      } else expect(text).toContain('"content": "two"'); // every version
+    }
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });
