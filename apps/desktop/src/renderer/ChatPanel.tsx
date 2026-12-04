@@ -25,7 +25,9 @@ type AssistantTurn = {
   /** Set while this answer is being written. */
   streamId?: string | undefined;
 };
-type Turn = { role: 'user'; content: string } | AssistantTurn;
+/** `id` once saved; `branches` lists every version of an edited message (this one included). */
+type UserTurn = { role: 'user'; content: string; id?: string; branches?: string[] };
+type Turn = UserTurn | AssistantTurn;
 
 /** What a provider is doing right now, for the status bar. null = idle. */
 export type Activity = { state: 'waiting' | 'streaming' | 'error'; error?: ProviderErrorInfo };
@@ -48,7 +50,7 @@ type Command = (typeof COMMANDS)[number];
 
 const fromStored = (s: StoredTurn): Turn =>
   s.role === 'user'
-    ? { role: 'user', content: s.content }
+    ? { role: 'user', content: s.content, id: s.id, branches: s.branches }
     : {
         role: 'assistant',
         content: s.content,
@@ -285,6 +287,17 @@ export function ChatPanel({
         );
         if (event.type === 'done') {
           live.current.delete(event.streamId);
+          // Read it back: saved ids and versions (for editing) replace what was drawn live.
+          const done = entry.conversationId;
+          window.orquel.conversations.get(done).then(
+            (detail) => {
+              if ([...live.current.values()].some((l) => l.conversationId === done)) return;
+              setScreen((sc) =>
+                sc.key === done ? { ...sc, turns: detail.turns.map(fromStored) } : sc,
+              );
+            },
+            () => undefined,
+          );
           // The provider is idle only when none of its answers is still being written.
           const busy = [...live.current.values()].some((l) => l.provider === entry.provider);
           if (event.stopReason !== 'error' && !busy) report(entry.provider, null);
@@ -330,7 +343,7 @@ export function ChatPanel({
    * Saves `text` as the next message (null: asks again for the last one) and adds an empty answer
    * that fills as it streams. `history` is what stays on screen before the new answer.
    */
-  const start = (history: Turn[], text: string | null) => {
+  const start = (history: Turn[], text: string | null, editOf: string | null = null) => {
     if (!usable || !account) return;
     const sid = crypto.randomUUID();
     const conversation = key;
@@ -359,6 +372,7 @@ export function ChatPanel({
         modelName: usable.name,
         effort: usable.effort,
         text,
+        editOf,
       })
       .then(
         () => {
@@ -539,10 +553,29 @@ export function ChatPanel({
           )}
           {turns.map((turn, i) =>
             turn.role === 'user' ? (
-              <article key={i} className="turn turn-user">
-                <p className="turn-who mute">{t('chat.you')}</p>
-                <p className="turn-text">{turn.content}</p>
-              </article>
+              <UserMessage
+                key={i}
+                turn={turn}
+                busy={streamId !== null || !usable}
+                onSwitch={(messageId) => {
+                  const id = conversationId;
+                  if (!id) return;
+                  void window.orquel.conversations
+                    .branch(id, messageId)
+                    .then(() => window.orquel.conversations.get(id))
+                    .then(
+                      (detail) =>
+                        setScreen((sc) =>
+                          sc.key === id ? { ...sc, turns: detail.turns.map(fromStored) } : sc,
+                        ),
+                      () => undefined,
+                    );
+                }}
+                onEdit={(text) => {
+                  if (!turn.id) return;
+                  start([...turns.slice(0, i), { role: 'user', content: text }], text, turn.id);
+                }}
+              />
             ) : (
               <article
                 key={i}
@@ -672,6 +705,123 @@ export function ChatPanel({
         )}
       </form>
     </section>
+  );
+}
+
+/**
+ * One of your messages: "edit" sends a new version beside it (the old one stays), and ‹ n/m ›
+ * moves between the versions of a message that was edited.
+ */
+function UserMessage({
+  turn,
+  busy,
+  onSwitch,
+  onEdit,
+}: {
+  turn: UserTurn;
+  /** An answer is being written (or no model): no new version now. */
+  busy: boolean;
+  onSwitch: (messageId: string) => void;
+  onEdit: (text: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState<string | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (editing !== null) box.current?.focus();
+  }, [editing !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const versions = turn.branches ?? [];
+  const at = turn.id ? versions.indexOf(turn.id) : -1;
+  const submit = () => {
+    const text = editing?.trim();
+    if (!text || busy) return;
+    setEditing(null);
+    onEdit(text);
+  };
+  return (
+    <article className="turn turn-user">
+      <div className="turn-head">
+        <p className="turn-who mute">{t('chat.you')}</p>
+        {versions.length > 1 && at >= 0 && (
+          <span className="branch-nav">
+            <button
+              type="button"
+              className="branch-step"
+              aria-label={t('chat.prevVersion')}
+              disabled={at === 0 || busy}
+              onClick={() => onSwitch(versions[at - 1] ?? '')}
+            >
+              ‹
+            </button>
+            <span aria-label={t('chat.version', { n: at + 1, count: versions.length })}>
+              {at + 1}/{versions.length}
+            </span>
+            <button
+              type="button"
+              className="branch-step"
+              aria-label={t('chat.nextVersion')}
+              disabled={at === versions.length - 1 || busy}
+              onClick={() => onSwitch(versions[at + 1] ?? '')}
+            >
+              ›
+            </button>
+          </span>
+        )}
+        {turn.id && editing === null && (
+          <button
+            type="button"
+            className="turn-action"
+            disabled={busy}
+            aria-label={t('chat.editLabel')}
+            onClick={() => setEditing(turn.content)}
+          >
+            {t('chat.edit')}
+          </button>
+        )}
+      </div>
+      {editing === null ? (
+        <p className="turn-text">{turn.content}</p>
+      ) : (
+        <form
+          className="turn-edit"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          <textarea
+            ref={box}
+            className="field turn-edit-input"
+            aria-label={t('chat.editLabel')}
+            maxLength={200_000}
+            value={editing}
+            onChange={(e) => setEditing(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setEditing(null);
+              } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          />
+          <div className="turn-edit-actions">
+            <p className="mute small">{t('chat.editHint')}</p>
+            <button type="button" className="button button-small" onClick={() => setEditing(null)}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="submit"
+              className="button button-small button-primary"
+              disabled={busy || !editing.trim()}
+            >
+              {t('chat.editSend')}
+            </button>
+          </div>
+        </form>
+      )}
+    </article>
   );
 }
 

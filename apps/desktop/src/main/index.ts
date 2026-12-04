@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   nativeTheme,
@@ -14,7 +15,7 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hasEncryptedData } from '@orquel/core/files';
@@ -28,8 +29,10 @@ import {
   ToMain,
   ConversationListInput,
   ConversationUpdate,
+  BranchInput,
   DraftSave,
   EXTERNAL_LINKS,
+  ExportInput,
   ExternalLink,
   checkBaseUrl,
   LOCAL_PROVIDERS,
@@ -193,6 +196,27 @@ function registerIpc() {
   onCore(CH.getConversation, async (input) =>
     core.request({ cmd: 'conversations.get', id: parse(ConversationId, input) }),
   );
+  onCore(CH.branchConversation, async (input) => {
+    await core.request({ cmd: 'conversations.branch', ...parse(BranchInput, input) });
+  });
+  // The core writes the file's text; the user picks where it goes (nothing is written otherwise).
+  onCore(CH.exportConversation, async (input, sender) => {
+    const request = parse(ExportInput, input);
+    const { filename, content } = await core.request({ cmd: 'conversations.export', ...request });
+    const win = BrowserWindow.fromWebContents(sender);
+    const filters = {
+      markdown: [{ name: 'Markdown', extensions: ['md'] }],
+      json: [{ name: 'JSON', extensions: ['json'] }],
+      html: [{ name: 'HTML', extensions: ['html'] }],
+    }[request.format];
+    const options = { defaultPath: join(app.getPath('documents'), filename), filters };
+    const choice = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options);
+    if (choice.canceled || !choice.filePath) return false;
+    await writeFile(choice.filePath, content, 'utf8');
+    return true;
+  });
   onCore(CH.getDraft, async (input) =>
     core.request({ cmd: 'drafts.get', key: parse(ConversationId, input) }),
   );

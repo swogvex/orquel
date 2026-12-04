@@ -1625,6 +1625,68 @@ abbr.palette-cap {
 .turn-who {
   font-size: var(--text-11);
 }
+/* "you" + versions ‹ n/m › + edit, on one 24 px line; edit shows on hover or focus, never moving
+   anything (it is always there, just transparent). */
+.turn-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 24px;
+}
+.branch-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--mute);
+  font-size: var(--text-11);
+  font-variant-numeric: tabular-nums;
+}
+.branch-step {
+  inline-size: 24px;
+  block-size: 24px;
+  color: var(--mute);
+}
+.branch-step:hover:not(:disabled),
+.turn-action:hover:not(:disabled) {
+  color: var(--ink);
+}
+.branch-step:disabled,
+.turn-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.turn-action {
+  margin-inline-start: auto;
+  min-block-size: 24px;
+  padding-inline: var(--space-2);
+  color: var(--mute);
+  font-size: var(--text-11);
+  opacity: 0;
+}
+.turn:is(:hover, :focus-within) .turn-action {
+  opacity: 1;
+}
+.turn-edit {
+  display: grid;
+  gap: var(--space-2);
+}
+.turn-edit-input {
+  resize: none;
+  field-sizing: content;
+  min-block-size: 3lh;
+  max-block-size: 16lh;
+  line-height: 1.5;
+}
+.turn-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.turn-edit-actions > p {
+  margin-inline-end: auto;
+}
 .turn-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

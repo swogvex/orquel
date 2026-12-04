@@ -5,6 +5,7 @@ import type { ChatEvent, ChatMessage } from '@orquel/ipc-contract';
 import { afterEach, describe, expect, it } from 'vitest';
 import { titleFrom } from '@orquel/ipc-contract';
 import { DRAFT_DAYS, TRASH_DAYS } from './conversations';
+import { fileNameFor } from './export';
 import { Core } from './core';
 import { createAdapters } from './providers/service';
 import { ProviderError } from './providers/types';
@@ -52,7 +53,7 @@ function setup(reply: (history: ChatMessage[]) => string[] = () => ['ok']) {
     baseUrl: null,
   });
   let n = 0;
-  const send = async (conversationId: string, text: string | null) => {
+  const send = async (conversationId: string, text: string | null, editOf?: string) => {
     const streamId = stream(++n);
     core.handle({
       cmd: 'chat.send',
@@ -64,6 +65,7 @@ function setup(reply: (history: ChatMessage[]) => string[] = () => ['ok']) {
       modelName: 'qwen3:14b',
       effort: 'high',
       text,
+      editOf: editOf ?? null,
     });
     for (let i = 0; i < 200; i++) {
       if (events.some((e) => e.streamId === streamId && e.type === 'done')) return;
@@ -209,6 +211,81 @@ describe('conversations', () => {
     again.start();
     expect(again.handle({ cmd: 'drafts.get', key })).toBeNull();
     again.close();
+  });
+
+  it('editing a past message makes a branch; switching shows the newest end of each', async () => {
+    const { core, send, seen } = setup((h) => [`echo ${h.at(-1)?.content}`]);
+    await send(conv(1), 'one');
+    await send(conv(1), 'two');
+    await send(conv(1), 'three');
+    const get = () => core.handle({ cmd: 'conversations.get', id: conv(1) });
+    const two = get().turns[2];
+    expect(two?.content).toBe('two');
+    expect(two?.branches).toEqual([]);
+
+    // Edit "two": the model sees the branch only, not the old "two"/"three".
+    await send(conv(1), 'TWO', two?.id);
+    expect(seen.at(-1)).toEqual([
+      { role: 'user', content: 'one' },
+      { role: 'assistant', content: 'echo one' },
+      { role: 'user', content: 'TWO' },
+    ]);
+    let turns = get().turns;
+    expect(turns.map((t) => t.content)).toEqual(['one', 'echo one', 'TWO', 'echo TWO']);
+    expect(turns[2]?.branches).toHaveLength(2);
+    expect(turns[2]?.branches[0]).toBe(two?.id);
+
+    // Back to the first version: it continues where it ended ("three").
+    core.handle({ cmd: 'conversations.branch', id: conv(1), messageId: two?.id ?? '' });
+    turns = get().turns;
+    expect(turns.map((t) => t.content)).toEqual([
+      'one',
+      'echo one',
+      'two',
+      'echo two',
+      'three',
+      'echo three',
+    ]);
+    // A new message continues the branch on screen.
+    await send(conv(1), 'four');
+    expect(seen.at(-1)?.map((m) => m.content)).toEqual([
+      'one',
+      'echo one',
+      'two',
+      'echo two',
+      'three',
+      'echo three',
+      'four',
+    ]);
+    expect(() =>
+      core.handle({ cmd: 'conversations.branch', id: conv(1), messageId: conv(99) }),
+    ).toThrow('not-found');
+  });
+
+  it('exports the branch on screen as markdown and html, and every branch as json', async () => {
+    const { core, send } = setup(() => ['<b>bold</b> & "quotes"']);
+    await send(conv(1), 'CON');
+    const first = core.handle({ cmd: 'conversations.get', id: conv(1) }).turns[0];
+    await send(conv(1), 'edited', first?.id);
+    const md = core.handle({ cmd: 'conversations.export', id: conv(1), format: 'markdown' });
+    expect(md.filename).toBe('CON_.md'); // a reserved Windows name gets a suffix
+    expect(md.content).toContain('**you**\n\nedited');
+    expect(md.content).not.toContain('\n\nCON\n');
+    const html = core.handle({ cmd: 'conversations.export', id: conv(1), format: 'html' });
+    expect(html.content).toContain('&lt;b&gt;bold&lt;/b&gt; &amp; &quot;quotes&quot;');
+    expect(html.content).not.toMatch(/<script|<b>|src=|href=/i);
+    const json = JSON.parse(
+      core.handle({ cmd: 'conversations.export', id: conv(1), format: 'json' }).content,
+    ) as { messages: { parentId: string | null; content: string }[] };
+    expect(json.messages.map((m) => m.content)).toEqual([
+      'CON',
+      '<b>bold</b> & "quotes"',
+      'edited',
+      '<b>bold</b> & "quotes"',
+    ]);
+    expect(json.messages[2]?.parentId).toBeNull();
+    expect(fileNameFor('a/b: c?*  ', 'json')).toBe('a b c.json');
+    expect(fileNameFor('...', 'html')).toBe('conversation.html');
   });
 
   it('titles come from the first line, cut at a word', () => {

@@ -393,6 +393,7 @@ export class ProviderService {
     modelName: string;
     effort: string | null;
     text: string | null;
+    editOf?: string | null | undefined;
   }): void {
     const { provider, baseUrl } = this.account(input.accountId);
     if (this.streams.has(input.streamId) || this.streams.size >= MAX_STREAMS)

@@ -67,6 +67,37 @@ describe('migrations', () => {
     db.close();
   });
 
+  it('turns conversations saved before branches into one straight line', () => {
+    const dir = tmp();
+    const before = new Core(dir, KEY, MIGRATIONS.slice(0, 5));
+    before.start();
+    before.close();
+    const db = dbOf(dir);
+    db.prepare(
+      "INSERT INTO conversations (id, title, created_at, updated_at) VALUES ('c1', 't', 0, 0)",
+    ).run();
+    const add = db.prepare(
+      "INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, 'c1', ?, ?, ?)",
+    );
+    add.run('m1', 'user', 'a', 1);
+    add.run('m2', 'assistant', 'b', 1); // same time: insertion order decides
+    add.run('m3', 'user', 'c', 2);
+    db.close();
+    const core = new Core(dir, KEY);
+    core.start();
+    core.close();
+    const after = dbOf(dir);
+    expect(after.prepare('SELECT id, parent_id FROM messages ORDER BY rowid').all()).toEqual([
+      { id: 'm1', parent_id: null },
+      { id: 'm2', parent_id: 'm1' },
+      { id: 'm3', parent_id: 'm2' },
+    ]);
+    expect(after.prepare("SELECT head_id FROM conversations WHERE id = 'c1'").get()).toEqual({
+      head_id: 'm3',
+    });
+    after.close();
+  });
+
   it('rolls back a failing migration and refuses databases from a newer app', () => {
     const dir = tmp();
     new Core(dir, KEY).start();
