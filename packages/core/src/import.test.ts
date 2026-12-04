@@ -97,6 +97,21 @@ describe('import', () => {
     expect(turns[1]?.provider).toBe('anthropic');
   });
 
+  it('handles an export with hundreds of thousands of conversations', () => {
+    const { core, file } = setup();
+    const many = Array.from({ length: 150_000 }, (_, i) => ({
+      uuid: `c-${i}`,
+      name: `n${i}`,
+      created_at: '2025-01-01T00:00:00Z',
+      chat_messages: [{ uuid: `m-${i}`, sender: 'human', text: 'hi' }],
+    }));
+    const preview = core.handle({
+      cmd: 'import.preview',
+      paths: [file('conversations.json', JSON.stringify(many))],
+    });
+    expect(preview).toMatchObject({ conversations: 150_000, messages: 150_000 });
+  }, 60_000);
+
   it('opens a zip that holds the other zips, and refuses what is not an export', () => {
     const { core, file } = setup();
     const inner = zipSync({ 'conversations.json': strToU8(fixture('claude-conversations.json')) });

@@ -234,8 +234,10 @@ export function parseExports(texts: string[]): ImportedConversation[] {
       throw new CoreError('bad-export');
     }
     const first = obj(Array.isArray(raw) ? raw[0] : undefined);
-    if ('mapping' in first) out.push(...fromChatGpt(raw));
-    else if ('chat_messages' in first) out.push(...fromClaude(raw));
+    // Loops, not push(...list): an export can hold hundreds of thousands of conversations, more
+    // arguments than a call can take.
+    if ('mapping' in first) for (const c of fromChatGpt(raw)) out.push(c);
+    else if ('chat_messages' in first) for (const c of fromClaude(raw)) out.push(c);
     else if (Array.isArray(raw) && raw.length === 0) continue;
     else throw new CoreError('bad-export');
   }
@@ -258,8 +260,8 @@ export function previewImport(
     conversations: fresh.length,
     messages: fresh.reduce((n, c) => n + c.messages.length, 0),
     alreadyHere: conversations.length - fresh.length,
-    from: times.length ? Math.min(...times) : null,
-    to: times.length ? Math.max(...times) : null,
+    from: times.length ? times.reduce((a, b) => Math.min(a, b)) : null,
+    to: times.length ? times.reduce((a, b) => Math.max(a, b)) : null,
   };
 }
 
