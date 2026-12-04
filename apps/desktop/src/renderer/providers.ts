@@ -1,5 +1,6 @@
 import type {
   AccountInfo,
+  CliProvider,
   ExternalLink,
   ProviderErrorInfo,
   ProviderId,
@@ -23,7 +24,7 @@ interface ProviderMeta {
   /** Where to add credit; null when there is no such page. */
   billingLink: ExternalLink | null;
   /** An external agent (ADR-025): the user's own CLI and plan. `maker` and `plan` are names for copy. */
-  cli?: { id: 'claude-code' | 'copilot'; maker: string; plan: string };
+  cli?: { id: CliProvider; maker: string; plan: string };
 }
 
 const cloud = (
@@ -106,6 +107,18 @@ export const PROVIDERS: readonly ProviderMeta[] = [
     keyHost: 'docs.github.com',
     billingLink: null,
     cli: { id: 'copilot', maker: 'github', plan: 'copilot' },
+  },
+  {
+    id: 'codex',
+    name: 'codex',
+    tint: 'tint-openai',
+    local: true,
+    keyNeed: 'none',
+    address: 'fixed',
+    keyLink: 'codex-install',
+    keyHost: 'learn.chatgpt.com',
+    billingLink: null,
+    cli: { id: 'codex', maker: 'openai', plan: 'chatgpt' },
   },
   {
     id: 'custom',

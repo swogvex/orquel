@@ -33,6 +33,7 @@ import type { Db } from '../storage/db';
 import { anthropicAdapter } from './anthropic';
 import { acpAdapter, COPILOT } from './acp';
 import { claudeCodeAdapter } from './claude-code';
+import { codexAdapter } from './codex';
 import { ollamaAdapter } from './ollama';
 import { compatAdapter, mistralModels, openRouterModels } from './compat';
 import { googleAdapter } from './google';
@@ -189,6 +190,7 @@ export function createAdapters(
     }),
     'claude-code': claudeCodeAdapter(),
     copilot: acpAdapter(COPILOT),
+    codex: codexAdapter(),
     custom: compatAdapter(userHosts, { provider: 'custom', baseURL: null, usage: true }),
   };
 }
