@@ -323,15 +323,19 @@
     "none": {
       "status": "ningún proveedor conectado",
       "title": "orquel necesita al menos una clave para hablar con un modelo.",
-      "body": "conecta un proveedor con su propia clave de api, o usa modelos locales gratis con ollama. los modelos gratuitos de cada proveedor también funcionan.",
+      "body": "conecta un proveedor con su propia clave de api, usa tu plan de claude con claude code o usa modelos locales gratis con ollama. los modelos gratuitos de cada proveedor también funcionan.",
       "useLocal": "usar modelos locales",
-      "noAccount": "orquel no tiene cuenta propia: no hay usuario ni contraseña de orquel. cada proveedor se conecta con su propia clave de api, guardada cifrada en este pc.",
+      "noAccount": "orquel no tiene cuenta propia: no hay usuario ni contraseña de orquel. cada proveedor se conecta con su propia clave de api, guardada cifrada en este pc, o con su propia app con tu cuenta.",
       "listTitle": "conectar un proveedor",
       "localFound": "en marcha en este pc",
       "localHint": "modelos locales, sin clave",
       "keyAt": "{family} · clave en {host}",
       "more": "¿no está el tuyo? conéctalo como «openai-compatible» con su dirección.",
-      "localRunning": "{provider} está en marcha en este pc"
+      "localRunning": "{provider} está en marcha en este pc",
+      "planReady": "claude code tiene la sesión iniciada en este pc",
+      "usePlan": "usar tu plan de claude",
+      "cliFound": "{family} · sesión iniciada en este pc",
+      "cliAt": "{family} · instálalo desde {host}"
     },
     "keyRejectedShort": "clave rechazada",
     "family": {
@@ -347,7 +351,17 @@
       "openrouter": "claude, gpt, gemini… una clave · modelos gratis",
       "ollama": "llama, qwen, gemma…",
       "lmstudio": "cualquier modelo descargado",
+      "claude-code": "tu plan de claude · vía cli",
       "custom": "cualquier servidor compatible con openai (groq, llama.cpp, vllm…)"
+    },
+    "cli": {
+      "where": "ejecuta claude code instalado en este pc, con tu propia cuenta",
+      "limits": "los de tu plan · desconocido",
+      "planNote": "usa los límites de tu plan, no saldo de api; varios paneles a la vez los gastan antes.",
+      "installHint": "instala claude code desde anthropic, inicia sesión y vuelve a probar:",
+      "signInHint": "claude code está instalado pero no hay ninguna sesión iniciada.",
+      "signIn": "abrir el inicio de sesión de claude code",
+      "alias": "mi plan"
     }
   },
   "palette": {

@@ -417,6 +417,11 @@ function registerProviderIpc(
   onCore(CH.openLink, async (input) => {
     await shell.openExternal(EXTERNAL_LINKS[parse(ExternalLink, input)]);
   });
+  // Starts the CLI's own sign-in window; takes nothing from the page.
+  onCore(CH.cliSignIn, async (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    await core.request({ cmd: 'cli.signIn' });
+  });
 }
 
 /** A page that crashed (or reloaded) no longer reads its streams: stop them in the core. */

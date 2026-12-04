@@ -75,8 +75,9 @@ stays on your disk. You bring your own API keys; Orquel adds no markup and has n
 | Google Gemini | AI Studio API key | |
 | DeepSeek · Perplexity · Mistral · xAI · OpenRouter · Groq | API key | OpenAI-compatible adapter |
 | Ollama · LM Studio · llama.cpp server | local | works offline, no GPU needed for cloud models |
+| Claude Code | your Claude plan | runs the official CLI you installed and signed in to; chat only, its tools off |
 
-Orquel uses official APIs only. It does not log in with consumer subscriptions and never extracts sessions or cookies.
+Orquel uses official APIs, or the provider's own official CLI that you installed and signed in to, so your plan does the work instead of API credit. It never signs in for you and never reads or extracts sessions, tokens or cookies.
 </details>
 
 ## ── how it works

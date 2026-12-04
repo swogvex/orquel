@@ -2,6 +2,7 @@ import type { ChatEvent, CoreRequest, CoreResult, RecoveryStatus } from '@orquel
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { logActivity, pruneActivity } from './log/activity';
+import { openSignIn } from './providers/claude-code';
 import {
   createBackup,
   DB_FILE,
@@ -200,6 +201,9 @@ export class Core {
         return arenaStats(this.requireDb(), request.blindOnly);
       case 'arena.clear':
         clearArena(this.requireDb());
+        return null;
+      case 'cli.signIn':
+        openSignIn();
         return null;
       case 'chat.cancel':
         this.providers.cancel(request.streamId);

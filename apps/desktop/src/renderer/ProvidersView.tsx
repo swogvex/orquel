@@ -321,8 +321,17 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
           <div className="fact-card">
             <dt className="mute">{t('providers.detail.where')}</dt>
             <dd>{t('providers.detail.localWhere')}</dd>
-            <dd className="mute small">{t('providers.detail.localNote')}</dd>
+            <dd className="mute small">
+              {t(meta.id === 'claude-code' ? 'providers.cli.where' : 'providers.detail.localNote')}
+            </dd>
           </div>
+          {meta.id === 'claude-code' && (
+            <div className="fact-card">
+              <dt className="mute">{t('providers.detail.limits')}</dt>
+              <dd>{t('providers.cli.limits')}</dd>
+              <dd className="mute small">{t('providers.cli.planNote')}</dd>
+            </div>
+          )}
         </dl>
       ) : (
         <dl className="fact-cards">
