@@ -632,5 +632,75 @@
   "app": {
     "preparing": "preparando el almacenamiento cifrado…",
     "preparingBody": "el primer arranque tarda unos segundos mientras windows guarda la clave de cifrado de forma segura."
+  },
+  "tasks": {
+    "title": "tareas",
+    "subtitle": "{count, plural, =0 {sin tareas} one {# tarea} other {# tareas}} · {running} en curso · una cola por proveedor",
+    "pauseAll": "pausar todas",
+    "resumeAll": "reanudar todas",
+    "new": "tarea",
+    "pausedNote": "todas las tareas están en pausa. nada se ejecuta hasta que reanudes.",
+    "filter": "mostrar tareas",
+    "filters": {
+      "all": "todas",
+      "running": "activas",
+      "you": "te esperan",
+      "failed": "fallidas"
+    },
+    "loading": "cargando tareas…",
+    "error": "no se pudieron leer las tareas.",
+    "empty": "aún no hay tareas. una tarea se ejecuta en segundo plano con su propio modelo mientras sigues trabajando.",
+    "emptyFilter": "no hay tareas aquí.",
+    "col": {
+      "task": "tarea",
+      "agent": "agente",
+      "state": "estado",
+      "tokens": "tokens",
+      "tokensHint": "tokens de entrada / salida"
+    },
+    "tokens": "{input} / {output}",
+    "state": {
+      "queued": "esperando turno",
+      "running": "en curso",
+      "waiting_approval": "pide permiso",
+      "paused": "en pausa",
+      "interrupted": "interrumpida",
+      "resumable": "reanudable",
+      "failed": "falló",
+      "done": "hecha",
+      "cancelled": "cancelada",
+      "retry": "reintento en {seconds} s"
+    },
+    "card": {
+      "resumable": "{count, plural, =0 {ningún paso había terminado} one {# paso terminado} other {# pasos terminados}} · nada quedó a medio escribir · se puede reanudar donde se quedó.",
+      "interrupted": "{count, plural, =0 {ningún paso había terminado} one {# paso terminado} other {# pasos terminados}} · se cortó un paso que cambia cosas: revisa antes de reanudar.",
+      "prompt": "qué se le pidió",
+      "result": "respuesta",
+      "resume": "reanudar",
+      "restart": "empezar de cero",
+      "discard": "descartar",
+      "cancel": "cancelar",
+      "again": "ejecutar otra vez"
+    },
+    "queues": {
+      "title": "colas por proveedor",
+      "none": "conecta un proveedor para ejecutar tareas.",
+      "paused": "en pausa",
+      "rejected": "clave rechazada",
+      "limit": "límite · {seconds} s",
+      "ok": "en curso",
+      "free": "libre",
+      "meter": "tareas de {provider} en curso",
+      "note": "un límite en un proveedor nunca frena a otro: cada uno tiene su cola, sus reintentos y su número de tareas a la vez."
+    },
+    "dialog": {
+      "title": "nueva tarea",
+      "name": "nombre",
+      "prompt": "qué hacer",
+      "model": "modelo",
+      "pick": "elegir un modelo",
+      "create": "añadir tarea",
+      "failed": "no se pudo añadir la tarea. inténtalo de nuevo."
+    }
   }
 }

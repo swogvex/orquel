@@ -22,6 +22,10 @@ import type {
   ModelInfo,
   RecoveryStatus,
   StorageSummary,
+  TaskActInput,
+  TaskCreateInput,
+  TaskInfo,
+  TaskList,
   TestInput,
   TestResult,
 } from '@orquel/ipc-contract';
@@ -72,6 +76,13 @@ export const CH = {
   saveDraft: 'drafts:save',
   openLink: 'links:open',
   cliSignIn: 'cli:sign-in',
+  tasksList: 'tasks:list',
+  tasksGet: 'tasks:get',
+  tasksCreate: 'tasks:create',
+  tasksAct: 'tasks:act',
+  tasksPauseAll: 'tasks:pause-all',
+  tasksResumeAll: 'tasks:resume-all',
+  tasksChanged: 'tasks:changed',
   detach: 'window:detach',
   toMain: 'window:to-main',
   fromWindow: 'window:from-window',
@@ -179,6 +190,18 @@ export interface OrquelApi {
   links: {
     /** Opens one of the fixed external pages in the default browser. */
     open(link: ExternalLink): Promise<void>;
+  };
+  tasks: {
+    list(): Promise<TaskList>;
+    /** One task with its prompt and answer. */
+    get(id: string): Promise<TaskInfo>;
+    create(input: TaskCreateInput): Promise<TaskInfo>;
+    act(input: TaskActInput): Promise<void>;
+    /** The kill switch: stops every running task and holds the queues. */
+    pauseAll(): Promise<void>;
+    resumeAll(): Promise<void>;
+    /** Called when any task changes; returns an unsubscribe. */
+    onChanged(cb: () => void): () => void;
   };
   cli: {
     /** Opens Claude Code's own sign-in in a console window. */

@@ -25,7 +25,10 @@ process.parentPort?.once('message', (event) => {
   // Without its key the database is never opened, so nothing can be damaged or replaced by mistake.
   // Streamed chat output goes to main on the same port, as unrequested events.
   const emit = (data: ChatEvent) => port?.postMessage({ event: 'chat', data });
-  const core = dbKey ? new Core(dataDir, dbKey, undefined, emit) : undefined;
+  const tasksChanged = () => port?.postMessage({ event: 'tasks', data: { type: 'tasks-changed' } });
+  const core = dbKey
+    ? new Core(dataDir, dbKey, undefined, emit, undefined, tasksChanged)
+    : undefined;
   let fatal: string | undefined;
   try {
     core?.start();

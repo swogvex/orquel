@@ -632,5 +632,75 @@
   "app": {
     "preparing": "preparing encrypted storage…",
     "preparingBody": "the first start takes a few seconds while windows keeps the encryption key safe."
+  },
+  "tasks": {
+    "title": "tasks",
+    "subtitle": "{count, plural, =0 {no tasks} one {# task} other {# tasks}} · {running} running · one queue per provider",
+    "pauseAll": "pause all",
+    "resumeAll": "resume all",
+    "new": "task",
+    "pausedNote": "every task is paused. nothing runs until you resume.",
+    "filter": "show tasks",
+    "filters": {
+      "all": "all",
+      "running": "active",
+      "you": "waiting for you",
+      "failed": "failed"
+    },
+    "loading": "loading tasks…",
+    "error": "could not read the tasks.",
+    "empty": "no tasks yet. a task runs in the background on its own model while you keep working.",
+    "emptyFilter": "no tasks here.",
+    "col": {
+      "task": "task",
+      "agent": "agent",
+      "state": "state",
+      "tokens": "tokens",
+      "tokensHint": "tokens in / out"
+    },
+    "tokens": "{input} / {output}",
+    "state": {
+      "queued": "waiting its turn",
+      "running": "running",
+      "waiting_approval": "asks permission",
+      "paused": "paused",
+      "interrupted": "interrupted",
+      "resumable": "can resume",
+      "failed": "failed",
+      "done": "done",
+      "cancelled": "cancelled",
+      "retry": "retry in {seconds} s"
+    },
+    "card": {
+      "resumable": "{count, plural, =0 {nothing had finished yet} one {# step finished} other {# steps finished}} · nothing was half written · it can resume where it stopped.",
+      "interrupted": "{count, plural, =0 {no step had finished} one {# step finished} other {# steps finished}} · a step that changes things was cut off: check before resuming.",
+      "prompt": "what it was asked",
+      "result": "answer",
+      "resume": "resume",
+      "restart": "start over",
+      "discard": "discard",
+      "cancel": "cancel",
+      "again": "run again"
+    },
+    "queues": {
+      "title": "queues per provider",
+      "none": "connect a provider to run tasks.",
+      "paused": "paused",
+      "rejected": "key rejected",
+      "limit": "limit · {seconds} s",
+      "ok": "running",
+      "free": "free",
+      "meter": "{provider} tasks running",
+      "note": "a limit on one provider never holds up another: each one has its own queue, retries and number of tasks at once."
+    },
+    "dialog": {
+      "title": "new task",
+      "name": "name",
+      "prompt": "what to do",
+      "model": "model",
+      "pick": "choose a model",
+      "create": "add task",
+      "failed": "could not add the task. try again."
+    }
   }
 }

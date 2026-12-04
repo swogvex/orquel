@@ -590,6 +590,54 @@ export class ProviderService {
     this.emit({ streamId, type: 'done', stopReason });
   }
 
+  /**
+   * One answer for a task step: the same adapter, cap and limit bookkeeping as chat, but nothing is
+   * streamed to a page or saved as a message. Throws a ProviderError (or AbortError) when it fails.
+   */
+  async generate(input: {
+    accountId: string;
+    key: string | null;
+    model: string;
+    effort: string | null;
+    messages: ChatMessage[];
+    signal: AbortSignal;
+  }): Promise<{ content: string; input: number; output: number; stopReason: string }> {
+    const { provider, baseUrl } = this.account(input.accountId);
+    const info = this.cachedModels(input.accountId)?.models.find((m) => m.id === input.model);
+    let content = '';
+    let usage = { input: 0, output: 0 };
+    let stopReason = 'end';
+    try {
+      for await (const part of this.adapters[provider].send({ ...input, baseUrl, info })) {
+        if (input.signal.aborted) break;
+        if (part.type === 'text') {
+          if (content.length + part.delta.length > MAX_ANSWER_CHARS) {
+            stopReason = 'max_tokens';
+            break;
+          }
+          content += part.delta;
+        } else if (part.type === 'usage') usage = { input: part.input, output: part.output };
+        else if (part.type === 'limits') this.saveLimits(input.accountId, part.limits);
+        else if (part.type === 'done') stopReason = part.stopReason;
+      }
+    } catch (error) {
+      if (error instanceof ProviderError) {
+        console.error(
+          'task step failed',
+          provider,
+          error.info.kind,
+          error.info.status,
+          error.detail,
+        );
+        this.noteKey(input.accountId, error.info);
+      }
+      throw error;
+    }
+    if (input.signal.aborted) throw new DOMException('aborted', 'AbortError');
+    this.keyStates.set(input.accountId, 'ok');
+    return { content, ...usage, stopReason };
+  }
+
   /** An auth or permission answer means the key itself is the problem (expired, revoked, restricted). */
   private noteKey(accountId: string, error: ProviderErrorInfo) {
     if (error.kind === 'auth' || error.kind === 'entitlement')

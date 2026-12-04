@@ -2380,3 +2380,148 @@ abbr.palette-cap {
   padding: var(--space-3) var(--space-4);
   border-block-start: 1px solid var(--line);
 }
+
+/* ── tasks ─────────────────────────────────────────────── */
+
+.tasks-paused {
+  margin-block-start: var(--space-6);
+}
+.kbd-inline {
+  color: inherit;
+  opacity: 0.85;
+}
+/* The task column takes what is left; long titles truncate (full title in the tooltip). */
+.tasks-table {
+  table-layout: fixed;
+}
+.tasks-table th:nth-child(2) {
+  inline-size: 12rem;
+}
+.tasks-table th:nth-child(3) {
+  inline-size: 12rem;
+}
+.tasks-table th:nth-child(4) {
+  inline-size: 5.5rem;
+}
+/* The table needs the width: the queues sit beside it only when both fit, below it otherwise. */
+.tasks-page .page-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (inline-size >= 1100px) {
+  .tasks-page .page-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 22rem);
+  }
+}
+.tasks-table td,
+.tasks-table th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-row[aria-selected='true'] > * {
+  background: var(--panel);
+}
+.task-row[aria-selected='true'] > :first-child {
+  box-shadow: inset 2px 0 0 var(--live);
+}
+/* The whole name cell is the button: one target, keyboard reachable, no layout of its own. */
+.row-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+  min-block-size: 28px;
+  padding: 0;
+  color: var(--ink);
+  text-align: start;
+}
+.row-button:hover {
+  color: var(--ink);
+}
+.task-glyph {
+  flex: none;
+  inline-size: 2.5ch;
+  text-align: center;
+}
+.task-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line-strong);
+}
+.task-card-head {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+.task-text {
+  display: grid;
+  gap: var(--space-1);
+}
+.task-pre {
+  max-block-size: 12rem;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.task-result {
+  max-block-size: 20rem;
+}
+/* Every action the same height on one row; it wraps only when the card is narrow. */
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.queues {
+  display: grid;
+  gap: var(--space-3);
+}
+.queue-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Name, bar and count on one line, the state right under the bar: everything lines up by column. */
+.queue-row {
+  display: grid;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) 3.5rem;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+.queue-bar {
+  display: block;
+  block-size: 6px;
+  background: var(--line);
+}
+.queue-bar > span {
+  display: block;
+  block-size: 100%;
+  background: var(--live);
+}
+.queue-state {
+  grid-column: 2 / -1;
+  font-size: var(--text-11);
+}
+@media (forced-colors: active) {
+  .queue-bar {
+    border: 1px solid CanvasText;
+  }
+}
+.task-dialog {
+  inline-size: min(640px, calc(100vw - 2 * var(--space-6)));
+}
+.task-form {
+  display: grid;
+  gap: var(--space-2);
+}
+.task-prompt {
+  min-block-size: 6lh;
+  max-block-size: 16lh;
+  field-sizing: content;
+  resize: vertical;
+}
+.task-model {
+  justify-self: start;
+}
