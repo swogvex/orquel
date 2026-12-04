@@ -94,14 +94,20 @@ test('conversations are saved, searched, renamed, pinned, archived, trashed and 
   try {
     await page.getByRole('button', { name: 'use local models' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'start' }).click();
+    // Ctrl K only works once the new account has loaded (slow machines: wait for it).
+    await expect(page.getByRole('contentinfo')).toContainText('ollama');
     // No conversation yet: no empty list column.
     await expect(list(page)).toHaveCount(0);
+    // An empty new conversation shows no title and no "new" button, only the model chip.
+    await expect(page.locator('.chat-title')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'new', exact: true })).toHaveCount(0);
     await page.keyboard.press('Control+k');
     await page
       .getByRole('dialog', { name: 'model' })
       .getByRole('option', { name: /qwen3:14b/ })
       .dblclick();
 
+    await page.screenshot({ path: join(SHOTS, 'conversations-empty-1280.png') });
     const log = page.getByRole('log', { name: 'messages' });
     await say(page, 'vectors for five million embeddings');
     await expect(log).toContainText('echo: vectors for five million embeddings');

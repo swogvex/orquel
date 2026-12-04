@@ -377,7 +377,11 @@ export function ChatPanel({
   return (
     <section className="chat" aria-labelledby={`${id}-title`} hidden={hidden}>
       <header className="chat-head">
-        <h1 id={`${id}-title`} className="chat-title truncate">
+        {/* An empty new conversation shows no title: only the model chip, until the first message. */}
+        <h1
+          id={`${id}-title`}
+          className={title || turns.length ? 'chat-title truncate' : 'visually-hidden'}
+        >
           {title ?? t('chat.newConversation')}
         </h1>
         <div className="chat-tools">
@@ -404,14 +408,11 @@ export function ChatPanel({
             </span>
             <span aria-hidden="true">▾</span>
           </button>
-          <button
-            type="button"
-            className="button button-small"
-            disabled={conversationId === null && !turns.length}
-            onClick={startNew}
-          >
-            {t('chat.new')}
-          </button>
+          {(conversationId !== null || turns.length > 0) && (
+            <button type="button" className="button button-small" onClick={startNew}>
+              {t('chat.new')}
+            </button>
+          )}
         </div>
       </header>
 
