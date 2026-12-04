@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
 import { SECTIONS, type Section, type Settings, type SettingsPatch } from '../shared/settings';
 import { applySettings, onSystemThemeChange } from './apply-settings';
-import type { RecoveryStatus } from '@orquel/ipc-contract';
+import type { RecoveryStatus, ToMain } from '@orquel/ipc-contract';
 import { LockedScreen, RecoveryNotice, RecoveryScreen } from './Recovery';
 import { SettingsView, type SettingsPage } from './SettingsView';
 import { TitleBar } from './TitleBar';
@@ -20,6 +20,7 @@ import {
   saveSession,
   type Tab,
 } from './layout';
+import { LayoutsMenu } from './LayoutsMenu';
 import { Panels, Tabs } from './Workspace';
 import { ConnectDialog } from './ConnectDialog';
 import { ModelPalette, type ModelChoice } from './ModelPalette';
@@ -165,6 +166,9 @@ export function App({ initial }: { initial: Settings }) {
     );
   }, []);
 
+  // Settings changed in a detached conversation window apply here too.
+  useEffect(() => window.orquel.settings.onChange(setSettings), []);
+
   useEffect(() => {
     applySettings(settings);
     void i18n.changeLanguage(settings.language);
@@ -257,6 +261,18 @@ export function App({ initial }: { initial: Settings }) {
     }
   };
 
+  // Detached windows send their conversation back as a tab, or ask for settings / providers here.
+  const fromWindow = useRef<(m: ToMain) => void>(() => undefined);
+  useEffect(() => {
+    fromWindow.current = (m) => {
+      if (m.type === 'attach') {
+        update({ section: 'conversations' });
+        dispatch({ type: 'open', conversationId: m.conversationId, inNewTab: true });
+      } else onChatAction(m.action);
+    };
+  });
+  useEffect(() => window.orquel.window.onFromWindow((m) => fromWindow.current(m)), []);
+
   const providersPage = damaged ? (
     <p className="empty-body">{t('providers.unavailable')}</p>
   ) : accounts.state === 'error' ? (
@@ -312,17 +328,37 @@ export function App({ initial }: { initial: Settings }) {
       hidden={section !== 'conversations' || !shown}
       compact={several}
       actions={
-        several && (
-          <button
-            type="button"
-            className="button button-small"
-            aria-label={t('panels.close', { n: index + 1 })}
-            title={t('panels.closeHint')}
-            onClick={() => dispatch({ type: 'closePanel', index })}
-          >
-            ×
-          </button>
-        )
+        <>
+          {tab.conversationId && (
+            <button
+              type="button"
+              className="button button-small"
+              aria-label={t('panels.detach')}
+              title={t(live.has(tab.conversationId) ? 'panels.detachBusy' : 'panels.detachHint')}
+              disabled={live.has(tab.conversationId)}
+              onClick={() => {
+                const id = tab.conversationId;
+                if (id)
+                  void window.orquel.window
+                    .detach(id)
+                    .then(() => dispatch({ type: 'closeTab', id: tab.id, choice: tab.choice }));
+              }}
+            >
+              ↗
+            </button>
+          )}
+          {several && (
+            <button
+              type="button"
+              className="button button-small"
+              aria-label={t('panels.close', { n: index + 1 })}
+              title={t('panels.closeHint')}
+              onClick={() => dispatch({ type: 'closePanel', index })}
+            >
+              ×
+            </button>
+          )}
+        </>
       }
     />
   );
@@ -332,6 +368,7 @@ export function App({ initial }: { initial: Settings }) {
         tools={
           inWorkspace && (
             <div className="titlebar-tools">
+              <LayoutsMenu layout={layout} dispatch={dispatch} />
               {narrow && hasConversations && !layout.focus && (
                 <button
                   type="button"

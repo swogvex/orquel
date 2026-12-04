@@ -417,3 +417,83 @@ test('tabs, up to four panels, dividers, focus mode and the layout coming back',
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a conversation in its own window, settings in step, back as a tab; layouts saved and used', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
+  let { app, page } = await launch(dir);
+  try {
+    await page.getByRole('button', { name: 'use local models' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'start' }).click();
+    await expect(page.getByRole('contentinfo')).toContainText('ollama');
+    await page.keyboard.press('Control+k');
+    await page
+      .getByRole('dialog', { name: 'model' })
+      .getByRole('option', { name: /qwen3:14b/ })
+      .dblclick();
+    await say(page, 'gamma');
+    await expect(page.getByRole('log', { name: 'messages' })).toContainText('echo: gamma');
+
+    // ↗ moves it to a window of its own; the tab closes.
+    const opened = app.waitForEvent('window');
+    await page.getByRole('button', { name: 'open in its own window' }).click();
+    const own = await opened;
+    await own.locator('.shell-detached').waitFor();
+    await expect(own.getByRole('log', { name: 'messages' })).toContainText('echo: gamma');
+    await expect(own.locator('.crumbs')).toContainText('gamma');
+    await expect(page.getByRole('tab', { name: 'gamma', exact: true })).toHaveCount(0);
+    await own.screenshot({ path: join(SHOTS, 'detached-window.png') });
+    // It keeps working on its own: send and get the answer there.
+    await own.getByRole('combobox', { name: 'message' }).fill('delta');
+    await own.getByRole('combobox', { name: 'message' }).press('Enter');
+    await expect(own.getByRole('log', { name: 'messages' })).toContainText('echo: delta');
+    // A theme change in the main window reaches it.
+    await page.getByRole('button', { name: 'settings' }).click();
+    await page.getByRole('radiogroup', { name: 'theme' }).getByText('day').click();
+    await expect(own.locator('html')).toHaveAttribute('data-theme', 'day');
+    await page.getByRole('button', { name: 'conversations' }).click();
+
+    // Restart: the window comes back.
+    await app.close();
+    ({ app, page } = await launch(dir));
+    await expect.poll(() => app.windows().length).toBe(2);
+    const back = app.windows().find((w) => w !== page);
+    if (!back) throw new Error('detached window missing');
+    await back.locator('.shell-detached').waitFor();
+    await expect(back.getByRole('log', { name: 'messages' })).toContainText('echo: delta');
+    // "back to main window" closes it and opens the conversation as a tab.
+    await back.getByRole('button', { name: 'back to main window' }).click();
+    await expect.poll(() => app.windows().length).toBe(1);
+    await expect(page.getByRole('tab', { name: 'gamma', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    // Layouts: save two panels with their model, then use it.
+    await page.keyboard.press('Control+Backslash');
+    await page.getByRole('button', { name: 'layouts' }).click();
+    await page.getByRole('menuitem', { name: 'save this layout…' }).click();
+    const nameBox = page.getByRole('dialog', { name: 'save this layout' });
+    await expect(nameBox.getByLabel('name')).toBeFocused();
+    await axe(page);
+    await page.keyboard.type('pair');
+    await page.keyboard.press('Enter');
+    await expect(nameBox).toBeHidden();
+    const tabsBefore = await page.getByRole('tab').count();
+    await page.getByRole('button', { name: 'layouts' }).click();
+    await expect(page.getByRole('menuitem', { name: /pair/ }).first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('tab')).toHaveCount(tabsBefore + 2);
+    await expect(page.locator('.panel:not([hidden])')).toHaveCount(2);
+    await expect(page.locator('.panel:not([hidden]) .chip').first()).toContainText('qwen3:14b');
+    // Delete it.
+    await page.getByRole('button', { name: 'layouts' }).click();
+    await page.getByRole('menuitem', { name: 'delete «pair»' }).click();
+    await page.getByRole('button', { name: 'layouts' }).click();
+    await expect(page.getByRole('menuitem', { name: /pair/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

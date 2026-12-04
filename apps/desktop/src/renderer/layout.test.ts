@@ -8,6 +8,8 @@ import {
   MAX_PANELS,
   MIN_FRACTION,
   parseSession,
+  parseTemplates,
+  templateOf,
   type Layout,
 } from './layout';
 
@@ -91,5 +93,35 @@ describe('layout', () => {
     expect(parseSession({ ...saved, tabs: [] })).toBeNull();
     expect(parseSession('x')).toBeNull();
     expect(parseSession({ ...saved, cols: [5] })?.cols).toEqual([]);
+  });
+});
+
+describe('templates', () => {
+  it('save the shape and models, and applying one opens new conversations in that shape', () => {
+    let l = initialLayout(C, conv(1));
+    l = reduce(l, { type: 'split', choice: null });
+    l = reduce(l, { type: 'resize', axis: 'cols', index: 0, fraction: 0.3, count: 2 });
+    const template = templateOf(l, '  code  ');
+    expect(template).toMatchObject({ name: 'code', panels: [C, null], focus: false });
+    let other = initialLayout(null, conv(9));
+    other = reduce(other, { type: 'applyTemplate', template });
+    expect(other.tabs).toHaveLength(3);
+    expect(shown(other)).toEqual([null, null]);
+    expect(other.tabs[1]?.choice).toEqual(C);
+    expect(other.cols[0]).toBeCloseTo(0.3);
+  });
+
+  it('skip anything malformed', () => {
+    const ok = { name: 'x', panels: [C], cols: [], rows: [], focus: false };
+    expect(
+      parseTemplates([
+        ok,
+        { ...ok, name: '' },
+        { ...ok, panels: [] },
+        { ...ok, panels: [C, C, C, C, C] },
+        7,
+      ]),
+    ).toEqual([ok]);
+    expect(parseTemplates('x')).toEqual([]);
   });
 });

@@ -163,6 +163,14 @@ h1 {
     / 56px minmax(0, 1fr);
   block-size: 100%;
 }
+/* A conversation in a window of its own: no rail. */
+.shell-detached {
+  grid-template:
+    'title' 40px
+    'main' minmax(0, 1fr)
+    'status' 28px
+    / minmax(0, 1fr);
+}
 
 /* ── title bar ─────────────────────────────────────────── */
 
@@ -1897,6 +1905,21 @@ abbr.palette-cap {
 }
 .menu-item.danger:is(:hover, :focus) {
   color: var(--danger);
+}
+.menu-item {
+  gap: var(--space-4);
+}
+.menu-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.menu-hint {
+  margin-inline-start: auto;
+}
+.menu-separator {
+  margin: var(--space-1) 0;
+  border: 0;
+  border-block-start: 1px solid var(--line);
 }
 
 /* ── status dots ───────────────────────────────────────── */

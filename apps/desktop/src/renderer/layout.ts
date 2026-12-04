@@ -78,7 +78,8 @@ export type LayoutAction =
   | { type: 'resize'; axis: 'cols' | 'rows'; index: number; fraction: number; count: number }
   | { type: 'toggleFocus' }
   | { type: 'gone'; conversationId: string }
-  | { type: 'renamed'; conversationId: string; title: string };
+  | { type: 'renamed'; conversationId: string; title: string }
+  | { type: 'applyTemplate'; template: Template };
 
 const patchTab = (l: Layout, id: string, patch: Partial<Tab>): Layout => ({
   ...l,
@@ -177,6 +178,19 @@ export function layoutReducer(l: Layout, a: LayoutAction): Layout {
         ...l,
         tabs: l.tabs.map((t) => (t.conversationId === a.conversationId ? { ...t, ...fresh() } : t)),
       };
+    case 'applyTemplate': {
+      // New conversations in the template's shape; the tabs already open stay in the strip.
+      const tabs = a.template.panels.map((choice) => newTab(choice));
+      return {
+        ...l,
+        tabs: [...l.tabs, ...tabs],
+        panels: tabs.map((t) => t.id),
+        focused: 0,
+        cols: a.template.cols,
+        rows: a.template.rows,
+        focus: a.template.focus,
+      };
+    }
     case 'renamed':
       return {
         ...l,
@@ -262,5 +276,63 @@ export function saveSession(l: Layout): void {
     );
   } catch {
     // Not remembered across restarts; the layout still works now.
+  }
+}
+
+// ── templates: named layouts ("code", "research") to start from ──
+
+/** A saved layout: how many panels, the model of each, their sizes and focus mode. */
+export type Template = {
+  name: string;
+  panels: (ModelChoice | null)[];
+  cols: number[];
+  rows: number[];
+  focus: boolean;
+};
+const TEMPLATES_KEY = 'orquel.templates';
+export const MAX_TEMPLATES = 20;
+
+export function templateOf(l: Layout, name: string): Template {
+  return {
+    name: name.trim().slice(0, 40),
+    panels: l.panels.map((id) => l.tabs.find((t) => t.id === id)?.choice ?? null),
+    cols: l.cols,
+    rows: l.rows,
+    focus: l.focus,
+  };
+}
+
+export function parseTemplates(raw: unknown): Template[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Template[] = [];
+  for (const item of raw.slice(0, MAX_TEMPLATES)) {
+    const t = item as Partial<Record<keyof Template, unknown>> | null;
+    if (!t || !isText(t.name, 40) || !t.name.trim() || !Array.isArray(t.panels)) continue;
+    if (t.panels.length < 1 || t.panels.length > MAX_PANELS) continue;
+    out.push({
+      name: t.name,
+      panels: t.panels.map(toChoice),
+      cols: isFractions(t.cols, 3) ? t.cols : [],
+      rows: isFractions(t.rows, 2) ? t.rows : [],
+      focus: t.focus === true,
+    });
+  }
+  return out;
+}
+
+export function loadTemplates(): Template[] {
+  try {
+    return parseTemplates(JSON.parse(localStorage.getItem(TEMPLATES_KEY) ?? '[]'));
+  } catch {
+    return [];
+  }
+}
+
+/** Saving a name that exists replaces it. */
+export function saveTemplates(list: Template[]): void {
+  try {
+    localStorage.setItem(TEMPLATES_KEY, JSON.stringify(list.slice(0, MAX_TEMPLATES)));
+  } catch {
+    // Not kept; the layout still applies now.
   }
 }

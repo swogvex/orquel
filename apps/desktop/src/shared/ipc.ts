@@ -10,6 +10,7 @@ import type {
   ConversationList,
   ConversationListInput,
   ConversationUpdate,
+  ToMain,
   ExternalLink,
   ModelInfo,
   RecoveryStatus,
@@ -53,6 +54,10 @@ export const CH = {
   restoreConversation: 'conversations:restore',
   deleteConversation: 'conversations:delete',
   openLink: 'links:open',
+  detach: 'window:detach',
+  toMain: 'window:to-main',
+  fromWindow: 'window:from-window',
+  settingsChanged: 'settings:changed',
 } as const;
 
 /** The API the preload exposes as `window.orquel`. */
@@ -63,11 +68,19 @@ export interface OrquelApi {
     close(): void;
     /** Calls back with the maximized state now and on every change; returns an unsubscribe. */
     onMaximizedChange(cb: (maximized: boolean) => void): () => void;
+    /** Opens a saved conversation in a window of its own (or focuses the one it has). */
+    detach(conversationId: string): Promise<void>;
+    /** From a detached window: back to the main window as a tab, or open something there. */
+    toMain(message: ToMain): Promise<void>;
+    /** In the main window: messages from detached windows. Returns an unsubscribe. */
+    onFromWindow(cb: (message: ToMain) => void): () => void;
   };
   settings: {
     get(): Promise<Settings>;
     /** Resolves with the saved settings; rejects when the patch is invalid. */
     set(patch: SettingsPatch): Promise<Settings>;
+    /** Changes made in another window. Returns an unsubscribe. */
+    onChange(cb: (settings: Settings) => void): () => void;
   };
   backup: {
     /** Complete backups, newest first. */

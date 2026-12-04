@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { restoreWindowState } from './window-state';
+import { MAX_DETACHED, restoreWindowState, savedDetached } from './window-state';
 
 const screen = [{ x: 0, y: 0, width: 1920, height: 1040 }];
 const min = { x: 0, y: 0, width: 960, height: 640 };
@@ -35,4 +35,28 @@ describe('restoreWindowState', () => {
       expect(restoreWindowState(raw, screen, min).bounds).toBeUndefined();
     },
   );
+});
+
+describe('savedDetached', () => {
+  const id = (n: number) => `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const w = { x: 10, y: 10, width: 700, height: 600 };
+  it('keeps valid conversation windows, once each, and skips anything else', () => {
+    expect(
+      savedDetached({
+        detached: [
+          { conversationId: id(1), ...w },
+          { conversationId: id(1), ...w },
+          { conversationId: '../x', ...w },
+          { conversationId: id(2), ...w, width: 'big' },
+          null,
+        ],
+      }),
+    ).toEqual([{ conversationId: id(1), ...w }]);
+    expect(savedDetached(null)).toEqual([]);
+    expect(savedDetached({ detached: 'x' })).toEqual([]);
+  });
+  it('brings back at most MAX_DETACHED', () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({ conversationId: id(i), ...w }));
+    expect(savedDetached({ detached: many })).toHaveLength(MAX_DETACHED);
+  });
 });
