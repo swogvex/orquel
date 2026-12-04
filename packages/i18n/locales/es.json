@@ -506,6 +506,43 @@
       "error": "falló"
     }
   },
+  "usage": {
+    "title": "uso y gasto",
+    "subtitle": "medido en este pc · el gasto y los límites por proveedor aún no se muestran",
+    "compare": "comparar modelos",
+    "arena": {
+      "title": "arena personal",
+      "filter": "qué elecciones",
+      "all": "todas",
+      "blindOnly": "solo a ciegas",
+      "hint": "cada vez que te quedas con una respuesta en comparar, ese modelo cuenta como elegido y todos los de la ronda como comparados.",
+      "loading": "cargando…",
+      "error": "no se pudo cargar la arena. vuelve a probar.",
+      "empty": "aún no hay elecciones. compara dos o más modelos y quédate con una respuesta: se cuenta aquí.",
+      "noBlind": "aún no hay elecciones a ciegas. activa «a ciegas» en comparar para ver qué modelo prefieres sin nombres.",
+      "col": {
+        "model": "modelo",
+        "kept": "elegido",
+        "compared": "comparado",
+        "rate": "% elegido"
+      },
+      "percent": "{value} %"
+    },
+    "summary": {
+      "title": "resumen",
+      "choices": "elecciones",
+      "blind": "a ciegas",
+      "models": "modelos"
+    },
+    "manage": {
+      "title": "gestionar",
+      "hint": "borrar elimina de este pc las elecciones guardadas. las conversaciones y las respuestas elegidas se quedan.",
+      "clear": "borrar el historial de la arena",
+      "confirmTitle": "¿borrar la arena personal?",
+      "confirmBody": "{count, plural, one {se borra # elección} other {se borran # elecciones}} para siempre. las conversaciones y las respuestas elegidas no cambian.",
+      "cleared": "arena borrada"
+    }
+  },
   "chat": {
     "newConversation": "conversación nueva",
     "pickModel": "elegir modelo",

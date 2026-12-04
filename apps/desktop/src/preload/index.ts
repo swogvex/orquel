@@ -71,6 +71,10 @@ const api: OrquelApi = {
     branch: (id, messageId) => ipcRenderer.invoke(CH.branchConversation, { id, messageId }),
     export: (id, format) => ipcRenderer.invoke(CH.exportConversation, { id, format }),
   },
+  arena: {
+    stats: (blindOnly) => ipcRenderer.invoke(CH.arenaStats, { blindOnly }),
+    clear: () => ipcRenderer.invoke(CH.arenaClear),
+  },
   drafts: {
     get: (key) => ipcRenderer.invoke(CH.getDraft, key),
     save: (input) => ipcRenderer.invoke(CH.saveDraft, input),

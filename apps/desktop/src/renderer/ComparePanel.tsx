@@ -136,6 +136,7 @@ export function ComparePanel({
       ms: null,
       tokens: null,
     }));
+    const roundId = crypto.randomUUID();
     setRound({ question, columns });
     setFailure('');
     setDraft('');
@@ -150,6 +151,8 @@ export function ComparePanel({
           modelName: col.choice.name,
           effort: col.choice.effort,
           text: question,
+          round: roundId,
+          blind: compare.blind,
         })
         .catch(() => {
           report.current(col.provider, null);

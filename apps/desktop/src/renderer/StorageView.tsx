@@ -114,7 +114,7 @@ export function StorageView({ damaged, locked }: { damaged: boolean; locked: boo
         </p>
       )}
 
-      <div className="storage-grid">
+      <div className="page-grid">
         <section aria-labelledby={`${id}-list`}>
           <div className="section-head">
             <h2 id={`${id}-list`} className="section-title">
@@ -187,7 +187,7 @@ export function StorageView({ damaged, locked }: { damaged: boolean; locked: boo
           </div>
         </section>
 
-        <div className="storage-side">
+        <div className="page-side">
           <section aria-labelledby={`${id}-auto`}>
             <h2 id={`${id}-auto`} className="section-title">
               {t('settings.storage.autoTitle')}

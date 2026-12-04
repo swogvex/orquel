@@ -302,6 +302,8 @@ describe('conversations', () => {
         modelName: 'qwen3:14b',
         effort: null,
         text: 'which?',
+        round: streamId,
+        blind: false,
       });
     compare(stream(50), conv(1));
     await new Promise((r) => setTimeout(r, 100));
@@ -327,6 +329,54 @@ describe('conversations', () => {
     expect(core.handle({ cmd: 'conversations.get', id: conv(2) })).toMatchObject({
       title: 'which?',
       choice: { model: 'qwen3:14b' },
+    });
+  });
+
+  it('the arena counts kept answers against the models they were compared with', async () => {
+    const { core } = setup();
+    let n = 60;
+    const round = async (blind: boolean, keepModel: string, models: string[]) => {
+      const id = stream(++n);
+      const streams = models.map((model) => ({ model, streamId: stream(++n) }));
+      for (const s of streams)
+        core.handle({
+          cmd: 'chat.compare',
+          streamId: s.streamId,
+          conversationId: null,
+          accountId: ACCOUNT,
+          key: null,
+          model: s.model,
+          modelName: s.model.toUpperCase(),
+          effort: null,
+          text: 'q',
+          round: id,
+          blind,
+        });
+      await new Promise((r) => setTimeout(r, 100));
+      const kept = streams.find((s) => s.model === keepModel)?.streamId ?? '';
+      core.handle({ cmd: 'conversations.keep', streamId: kept, conversationId: conv(++n) });
+    };
+    await round(false, 'a', ['a', 'b']);
+    await round(true, 'b', ['a', 'b', 'c']);
+    await round(false, 'a', ['a']); // one model: not a comparison, not counted
+    const all = core.handle({ cmd: 'arena.stats', blindOnly: false });
+    expect(all).toMatchObject({ choices: 2, blind: 1 });
+    expect(all.rows.map((r) => [r.name, r.picked, r.compared])).toEqual([
+      ['A', 1, 2],
+      ['B', 1, 2],
+      ['C', 0, 1],
+    ]);
+    const blind = core.handle({ cmd: 'arena.stats', blindOnly: true });
+    expect(blind.rows.map((r) => [r.name, r.picked, r.compared])).toEqual([
+      ['B', 1, 1],
+      ['A', 0, 1],
+      ['C', 0, 1],
+    ]);
+    core.handle({ cmd: 'arena.clear' });
+    expect(core.handle({ cmd: 'arena.stats', blindOnly: false })).toEqual({
+      choices: 0,
+      blind: 0,
+      rows: [],
     });
   });
 
