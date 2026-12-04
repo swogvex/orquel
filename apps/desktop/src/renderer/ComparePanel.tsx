@@ -20,6 +20,15 @@ type Column = {
 };
 
 const LETTERS = ['A', 'B', 'C', 'D'];
+/** Fisher–Yates: every order equally likely (sorting with a random comparator is not). */
+export function shuffled<T>(list: readonly T[]): T[] {
+  const out = Array.from(list);
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j] as T, out[i] as T];
+  }
+  return out;
+}
 const stateOf = (stopReason: string): State =>
   stopReason === 'error' || stopReason === 'cancelled' || stopReason === 'max_tokens'
     ? stopReason
@@ -125,7 +134,7 @@ export function ComparePanel({
     const question = draft.trim();
     if (!question || running || usable.length < 2) return;
     // Blind: a shuffled order, so the position says nothing about the model either.
-    const order = compare.blind ? [...usable].sort(() => Math.random() - 0.5) : usable;
+    const order = compare.blind ? shuffled(usable) : usable;
     const columns: Column[] = order.map((choice) => ({
       streamId: crypto.randomUUID(),
       choice,

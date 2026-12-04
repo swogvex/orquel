@@ -62,9 +62,9 @@ test.afterAll(() => {
   ollama?.close();
 });
 
-async function launch(userData: string, size = { width: 1280, height: 800 }) {
+async function launch(userData: string, size = { width: 1280, height: 800 }, extra: string[] = []) {
   const app = await electron.launch({
-    args: [MAIN, `--user-data-dir=${userData}`, '--lang=en-US'],
+    args: [MAIN, `--user-data-dir=${userData}`, '--lang=en-US', ...extra],
     env: { ...process.env, ORQUEL_OLLAMA_URL: `http://127.0.0.1:${PORT}` },
   });
   const page = await app.firstWindow();
@@ -816,6 +816,68 @@ test('import a ChatGPT and a Claude export: preview, import, open, and nothing t
     const log = page.getByRole('log', { name: 'messages' });
     await expect(log).toContainText('Entonces HNSW, sin duda.');
     await expect(log.locator('.branch-nav')).toHaveText('‹2/2›');
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('workspace screens at 150 % text: nothing overflows sideways', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
+  // Windows display scaling at 150 %.
+  const { app, page } = await launch(dir, undefined, ['--force-device-scale-factor=1.5']);
+  try {
+    await page.getByRole('button', { name: 'use local models' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'start' }).click();
+    await expect(page.getByRole('contentinfo')).toContainText('ollama');
+    await page.keyboard.press('Control+k');
+    await page
+      .getByRole('dialog', { name: 'model' })
+      .getByRole('option', { name: /qwen3:14b/ })
+      .dblclick();
+    await say(page, 'a question long enough to wrap onto more than one line at a large text size');
+    await expect(page.getByRole('log', { name: 'messages' })).toContainText('echo:');
+    const fits = () => page.evaluate('document.documentElement.scrollWidth <= innerWidth');
+    for (const width of [960, 1280]) {
+      await app.evaluate(({ BrowserWindow }, w) => {
+        BrowserWindow.getAllWindows()[0]?.setContentSize(w, Math.round((w * 10) / 16));
+      }, width);
+      await page.waitForTimeout(150);
+      expect(await page.evaluate('devicePixelRatio')).toBeGreaterThanOrEqual(1.5);
+      expect(await fits()).toBe(true);
+      await page.screenshot({ path: join(SHOTS, `${width}-night-chat-150.png`) });
+      await page.keyboard.press('Control+Backslash');
+      expect(await fits()).toBe(true);
+      // Everything painted in a panel stays inside it (a long title once pushed the chat's
+      // contents under the next panel while the boxes themselves measured fine).
+      const spill = await page.locator('.panel:not([hidden])').evaluateAll((panels) =>
+        panels.map((p) => {
+          const edge = p.getBoundingClientRect().right;
+          let worst = 0;
+          for (const el of p.querySelectorAll('*'))
+            worst = Math.max(worst, el.getBoundingClientRect().right - edge);
+          return worst;
+        }),
+      );
+      expect(Math.max(...spill)).toBeLessThanOrEqual(0.5);
+      // Every header keeps one line: same height in each panel, buttons never stacked.
+      const heads = await page
+        .locator('.panel:not([hidden]) .chat-head')
+        .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+      expect(Math.max(...heads) - Math.min(...heads)).toBeLessThanOrEqual(0.5);
+      expect(Math.max(...heads)).toBeLessThanOrEqual(58);
+      await page.screenshot({ path: join(SHOTS, `${width}-night-panels-150.png`) });
+      await page.getByRole('button', { name: 'close panel 2' }).click();
+      await page.getByRole('button', { name: 'compare', exact: true }).click();
+      expect(await fits()).toBe(true);
+      await page.screenshot({ path: join(SHOTS, `${width}-night-compare-150.png`) });
+      await page.keyboard.press('Control+w');
+      await page.getByRole('button', { name: 'usage and spend' }).click();
+      expect(await fits()).toBe(true);
+      await page.screenshot({ path: join(SHOTS, `${width}-night-usage-150.png`) });
+      await page.getByRole('button', { name: 'conversations' }).click();
+    }
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });
