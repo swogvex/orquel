@@ -21,7 +21,8 @@ const startOllama = () =>
       req.on('end', () => {
         const json = (v: unknown) =>
           res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(v));
-        if (req.url === '/api/tags') return json({ models: [{ name: 'qwen3:14b' }] });
+        if (req.url === '/api/tags')
+          return json({ models: [{ name: 'qwen3:14b' }, { name: 'llama3.2:1b' }] });
         if (req.url === '/api/show')
           return json({
             capabilities: ['completion'],
@@ -630,6 +631,70 @@ test('editing a message makes a new version; ‹ › moves between them; export 
         expect(text).not.toMatch(/<script/i);
       } else expect(text).toContain('"content": "two"'); // every version
     }
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('compare: the same question to two models, blind mode, and keeping one answer', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
+  const { app, page } = await launch(dir);
+  try {
+    await page.getByRole('button', { name: 'use local models' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'start' }).click();
+    await expect(page.getByRole('contentinfo')).toContainText('ollama');
+    const pick = async (name: RegExp) => {
+      await page.keyboard.press('Control+k');
+      await page.getByRole('dialog', { name: 'model' }).getByRole('option', { name }).dblclick();
+    };
+    await pick(/qwen3:14b/);
+    await say(page, 'base');
+    await expect(page.getByRole('log', { name: 'messages' })).toContainText('echo: base');
+
+    // Opens as a tab, with the conversation's model; a second model is needed.
+    await page.getByRole('button', { name: 'compare', exact: true }).click();
+    await expect(page.getByRole('tab', { name: 'compare', selected: true })).toBeVisible();
+    const panel = page.locator('.panel:not([hidden]) .compare');
+    const question = panel.getByRole('textbox', { name: 'question for every model' });
+    await expect(question).toHaveAttribute('placeholder', 'add at least two models (ctrl k)');
+    await pick(/llama3\.2:1b/);
+    await expect(panel.locator('.compare-col')).toHaveCount(2);
+
+    await question.fill('which one?');
+    await question.press('Enter');
+    const cols = panel.locator('.compare-col');
+    await expect(cols.nth(0)).toContainText('echo: which one?');
+    await expect(cols.nth(1)).toContainText('echo: which one?');
+    await expect(cols.nth(0)).toContainText('free · local');
+    await expect(cols.nth(1).locator('.compare-state')).toHaveText('done');
+    // Footers (and their buttons) on one line.
+    const feet = await panel
+      .locator('.compare-col-foot')
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
+    expect(Math.abs((feet[0] ?? 0) - (feet[1] ?? 1))).toBeLessThanOrEqual(0.5);
+    await axe(page);
+    await page.screenshot({ path: join(SHOTS, '1280-night-compare.png') });
+    // Nothing saved yet.
+    await expect(page.getByRole('complementary', { name: 'conversations' })).toContainText('base');
+
+    // Blind mode: names hidden.
+    await panel.getByRole('button', { name: 'blind' }).click();
+    await question.fill('again?');
+    await question.press('Enter');
+    await expect(cols.nth(0).locator('.compare-col-head')).toContainText(/model [AB]/);
+    await expect(cols.nth(0).locator('.compare-metrics')).not.toContainText('local');
+    await expect(cols.nth(0).locator('.compare-metrics')).not.toContainText('tokens');
+    await expect(cols.nth(1).locator('.compare-state')).toHaveText('done');
+    await page.screenshot({ path: join(SHOTS, '1280-night-compare-blind.png') });
+
+    // Keep one: the tab becomes the conversation it came from, with that answer added.
+    await cols.nth(1).getByRole('button', { name: 'keep this answer' }).click();
+    const log = page.getByRole('log', { name: 'messages' });
+    await expect(log).toContainText('echo: base');
+    await expect(log).toContainText('echo: again?');
+    await expect(page.getByRole('tab', { name: 'base' }).first()).toBeVisible();
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

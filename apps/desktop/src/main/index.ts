@@ -24,6 +24,7 @@ import {
   AccountId,
   BackupId,
   ChatSendInput,
+  CompareInput,
   ConnectInput,
   ConversationId,
   ToMain,
@@ -33,6 +34,7 @@ import {
   DraftSave,
   EXTERNAL_LINKS,
   ExportInput,
+  KeepInput,
   ExternalLink,
   checkBaseUrl,
   LOCAL_PROVIDERS,
@@ -368,6 +370,20 @@ function registerProviderIpc(
       streamOwners.delete(req.streamId);
       throw error;
     }
+  });
+  onCore(CH.chatCompare, async (input, sender) => {
+    const req = parse(CompareInput, input);
+    const key = await keyFor(req.accountId);
+    streamOwners.set(req.streamId, sender);
+    try {
+      await core.request({ cmd: 'chat.compare', ...req, key });
+    } catch (error) {
+      streamOwners.delete(req.streamId);
+      throw error;
+    }
+  });
+  onCore(CH.keepAnswer, async (input) => {
+    await core.request({ cmd: 'conversations.keep', ...parse(KeepInput, input) });
   });
   onCore(CH.chatCancel, async (input) => {
     await core.request({ cmd: 'chat.cancel', streamId: parse(StreamId, input) });

@@ -33,7 +33,7 @@ type Turn = UserTurn | AssistantTurn;
 export type Activity = { state: 'waiting' | 'streaming' | 'error'; error?: ProviderErrorInfo };
 
 /** What the chat asks the app to do (things that live outside the panel). */
-export type ChatAction = 'pickModel' | 'providers' | 'connect' | 'settings';
+export type ChatAction = 'pickModel' | 'providers' | 'connect' | 'settings' | 'compare';
 
 /** Slash commands, typed at the start of the message box; the keyboard reaches everything. */
 const COMMANDS = [
@@ -42,6 +42,7 @@ const COMMANDS = [
   'new',
   'retry',
   'stop',
+  'compare',
   'connect',
   'providers',
   'settings',

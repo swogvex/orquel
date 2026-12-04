@@ -67,6 +67,7 @@ const api: OrquelApi = {
     trash: (id) => ipcRenderer.invoke(CH.trashConversation, id),
     restore: (id) => ipcRenderer.invoke(CH.restoreConversation, id),
     delete: (id) => ipcRenderer.invoke(CH.deleteConversation, id),
+    keep: (input) => ipcRenderer.invoke(CH.keepAnswer, input),
     branch: (id, messageId) => ipcRenderer.invoke(CH.branchConversation, { id, messageId }),
     export: (id, format) => ipcRenderer.invoke(CH.exportConversation, { id, format }),
   },
@@ -77,6 +78,7 @@ const api: OrquelApi = {
   chat: {
     send: (input) => ipcRenderer.invoke(CH.chatSend, input),
     cancel: (streamId) => ipcRenderer.invoke(CH.chatCancel, streamId),
+    compare: (input) => ipcRenderer.invoke(CH.chatCompare, input),
     onEvent: (cb) => {
       if (typeof cb !== 'function') throw new TypeError('callback required');
       const listener = (_e: IpcRendererEvent, event: ChatEvent) => cb(event);

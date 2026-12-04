@@ -346,17 +346,83 @@ export function startTurn(
   });
 }
 
-/** Saves a finished answer (also stopped or failed ones). A deleted conversation is ignored. */
-export function finishTurn(
+export type Answer = {
+  content: string;
+  reasoning: string;
+  state: Exclude<StoredTurn['state'], 'streaming'>;
+  error: ProviderErrorInfo | null;
+};
+
+/** What a compare column asked, of which model: enough to save it as a turn. */
+export type ComparedTurn = {
+  text: string;
+  accountId: string;
+  provider: string;
+  model: string;
+  modelName: string;
+  effort: string | null;
+};
+
+/** The branch on screen of a conversation, as the model sees it (none for a new or trashed one). */
+export function compareHistory(db: Db, conversationId: string | null): ChatMessage[] {
+  if (!conversationId) return [];
+  const row = db
+    .prepare('SELECT head_id, trashed_at FROM conversations WHERE id = ?')
+    .get(conversationId) as { head_id: string | null; trashed_at: number | null } | undefined;
+  if (!row || row.trashed_at !== null) return [];
+  return pathTo(allMessages(db, conversationId), row.head_id)
+    .filter((m) => m.content !== '' && (m.role === 'user' || m.state !== 'error'))
+    .slice(-MAX_HISTORY + 1)
+    .map((m) => ({ role: m.role, content: m.content }));
+}
+
+/**
+ * A compared question and the answer the user kept, added after the branch on screen (the
+ * conversation is created when it is new). It becomes the conversation's model.
+ */
+export function appendTurn(
   db: Db,
-  answerId: string,
-  answer: {
-    content: string;
-    reasoning: string;
-    state: Exclude<StoredTurn['state'], 'streaming'>;
-    error: ProviderErrorInfo | null;
-  },
+  conversationId: string,
+  turn: Answer & ComparedTurn,
+  now = Date.now(),
 ): void {
+  transaction(db, () => {
+    const row = db
+      .prepare('SELECT trashed_at, head_id FROM conversations WHERE id = ?')
+      .get(conversationId) as { trashed_at: number | null; head_id: string | null } | undefined;
+    if (row?.trashed_at != null) throw new CoreError('not-found');
+    if (!row)
+      db.prepare(
+        'INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)',
+      ).run(conversationId, titleFrom(turn.text), now, now);
+    const userId = randomUUID();
+    const answerId = randomUUID();
+    db.prepare(
+      "INSERT INTO messages (id, conversation_id, parent_id, role, content, created_at) VALUES (?, ?, ?, 'user', ?, ?)",
+    ).run(userId, conversationId, row?.head_id ?? null, turn.text, now);
+    db.prepare(
+      `INSERT INTO messages (id, conversation_id, parent_id, role, content, reasoning, model, model_name, provider, state, created_at)
+       VALUES (?, ?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      answerId,
+      conversationId,
+      userId,
+      turn.content,
+      turn.reasoning,
+      turn.model,
+      turn.modelName,
+      turn.provider,
+      turn.state,
+      now,
+    );
+    db.prepare(
+      'UPDATE conversations SET updated_at = ?, head_id = ?, account_id = ?, model = ?, model_name = ?, effort = ? WHERE id = ?',
+    ).run(now, answerId, turn.accountId, turn.model, turn.modelName, turn.effort, conversationId);
+  });
+}
+
+/** Saves a finished answer (also stopped or failed ones). A deleted conversation is ignored. */
+export function finishTurn(db: Db, answerId: string, answer: Answer): void {
   db.prepare(
     'UPDATE messages SET content = ?, reasoning = ?, state = ?, error = ? WHERE id = ?',
   ).run(

@@ -288,6 +288,48 @@ describe('conversations', () => {
     expect(fileNameFor('...', 'html')).toBe('conversation.html');
   });
 
+  it('compare saves nothing until an answer is kept, into the conversation it came from', async () => {
+    const { core, send, seen } = setup((h) => [`echo ${h.at(-1)?.content}`]);
+    await send(conv(1), 'context');
+    const compare = (streamId: string, conversationId: string | null) =>
+      core.handle({
+        cmd: 'chat.compare',
+        streamId,
+        conversationId,
+        accountId: ACCOUNT,
+        key: null,
+        model: 'qwen3:14b',
+        modelName: 'qwen3:14b',
+        effort: null,
+        text: 'which?',
+      });
+    compare(stream(50), conv(1));
+    await new Promise((r) => setTimeout(r, 100));
+    // The model saw the conversation's branch, and nothing was added to it.
+    expect(seen.at(-1)?.map((m) => m.content)).toEqual(['context', 'echo context', 'which?']);
+    expect(core.handle({ cmd: 'conversations.get', id: conv(1) }).turns).toHaveLength(2);
+    core.handle({ cmd: 'conversations.keep', streamId: stream(50), conversationId: conv(1) });
+    const turns = core.handle({ cmd: 'conversations.get', id: conv(1) }).turns;
+    expect(turns.map((t) => t.content)).toEqual([
+      'context',
+      'echo context',
+      'which?',
+      'echo which?',
+    ]);
+    // Kept once only; an unknown stream cannot be kept.
+    expect(() =>
+      core.handle({ cmd: 'conversations.keep', streamId: stream(50), conversationId: conv(1) }),
+    ).toThrow('not-found');
+    // From nothing: keeping creates the conversation, titled by the question.
+    compare(stream(51), null);
+    await new Promise((r) => setTimeout(r, 100));
+    core.handle({ cmd: 'conversations.keep', streamId: stream(51), conversationId: conv(2) });
+    expect(core.handle({ cmd: 'conversations.get', id: conv(2) })).toMatchObject({
+      title: 'which?',
+      choice: { model: 'qwen3:14b' },
+    });
+  });
+
   it('titles come from the first line, cut at a word', () => {
     expect(titleFrom('  hola   mundo \nmore')).toBe('hola mundo');
     const long = `${'palabra '.repeat(20)}fin`;

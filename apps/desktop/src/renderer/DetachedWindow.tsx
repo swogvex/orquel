@@ -61,6 +61,7 @@ export function DetachedWindow({ initial, id }: { initial: Settings; id: string 
 
   const onAction = (action: ChatAction) => {
     if (action === 'pickModel') setPaletteRequest((n) => n + 1);
+    // Compare, settings, providers and connect live in the main window.
     else void window.orquel.window.toMain({ type: 'action', action });
   };
   const back = () => {
