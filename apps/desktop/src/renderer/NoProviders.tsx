@@ -8,6 +8,9 @@ import { PROVIDERS, searchText } from './providers';
  * Shown instead of the chat while no account exists: why a key is needed, and the provider list.
  * Local runtimes are looked for once, so "use local models" is offered only when one really runs.
  */
+/** A host name may wrap after a dot, never inside a word (console.anthropic.co|m). */
+const breakAfterDots = (host: string) => host.replace(/\./g, '.​');
+
 export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void }) {
   const { t } = useTranslation();
   const id = useId();
@@ -26,9 +29,9 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
       live = false;
     };
   }, []);
-  // Claude Code is the user's plan, not a local model: it gets its own line.
-  const firstLocal = PROVIDERS.find((p) => p.id !== 'claude-code' && running.includes(p.id));
-  const planReady = running.includes('claude-code');
+  // A CLI (Claude Code, Copilot) is the user's plan, not a local model: each gets its own line.
+  const firstLocal = PROVIDERS.find((p) => !p.cli && running.includes(p.id));
+  const plans = PROVIDERS.filter((p) => p.cli && running.includes(p.id));
 
   const filtered = PROVIDERS.filter((p) => searchText(p, t).includes(query.trim().toLowerCase()));
 
@@ -43,20 +46,24 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
           {t('providers.none.title')}
         </h1>
         <p className="mute">{t('providers.none.body')}</p>
-        {firstLocal && (
-          <div className="note note-row">
-            <span>{t('providers.none.localRunning', { provider: firstLocal.name })}</span>
-            <button type="button" className="link" onClick={() => onConnect(firstLocal.id)}>
-              {t('providers.none.useLocal')}
-            </button>
-          </div>
-        )}
-        {planReady && (
-          <div className="note note-row">
-            <span>{t('providers.none.planReady')}</span>
-            <button type="button" className="link" onClick={() => onConnect('claude-code')}>
-              {t('providers.none.usePlan')}
-            </button>
+        {(firstLocal || plans.length > 0) && (
+          <div className="note-stack">
+            {firstLocal && (
+              <div className="note note-row">
+                <span>{t('providers.none.localRunning', { provider: firstLocal.name })}</span>
+                <button type="button" className="link" onClick={() => onConnect(firstLocal.id)}>
+                  {t('providers.none.useLocal')}
+                </button>
+              </div>
+            )}
+            {plans.map((p) => (
+              <div key={p.id} className="note note-row">
+                <span>{t('providers.none.planReady', { name: p.name })}</span>
+                <button type="button" className="link" onClick={() => onConnect(p.id)}>
+                  {t('providers.none.usePlan', { plan: p.cli?.plan })}
+                </button>
+              </div>
+            ))}
           </div>
         )}
         <p className="mute small">{t('providers.none.noAccount')}</p>
@@ -85,10 +92,10 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
             <li key={p.id} className="provider-row">
               <span className={p.tint}>{p.name}</span>
               <span className="mute provider-row-note">
-                {p.id === 'claude-code'
+                {p.cli
                   ? t(running.includes(p.id) ? 'providers.none.cliFound' : 'providers.none.cliAt', {
                       family: t(`providers.family.${p.id}`),
-                      host: p.keyHost,
+                      host: breakAfterDots(p.keyHost),
                     })
                   : p.local
                     ? t(
@@ -100,7 +107,7 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
                       ? t('providers.family.custom')
                       : t('providers.none.keyAt', {
                           family: t(`providers.family.${p.id}`),
-                          host: p.keyHost,
+                          host: breakAfterDots(p.keyHost),
                         })}
               </span>
               <button

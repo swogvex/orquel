@@ -86,9 +86,9 @@ test('a custom OpenAI-compatible server: connect without a key, chat with reason
   const dir = freshDir();
   const { app, page } = await launch(dir);
   try {
-    // All 14 providers are offered (13 with a key or local, plus Claude Code), and the list keeps its own scroll.
+    // All 15 providers are offered (13 with a key or local, plus Claude Code and Copilot), and the list keeps its own scroll.
     const rows = page.locator('.provider-rows > li');
-    await expect(rows).toHaveCount(14);
+    await expect(rows).toHaveCount(15);
     await page.getByRole('button', { name: 'connect openai-compatible' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'connect an openai-compatible server' });

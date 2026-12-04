@@ -323,7 +323,7 @@
     "none": {
       "status": "no provider connected",
       "title": "orquel needs at least one key to talk to a model.",
-      "body": "connect a provider with its own api key, use your claude plan through claude code, or use free local models with ollama. free models of each provider work too.",
+      "body": "connect a provider with its own api key, use your claude or copilot plan through their own apps, or use free local models with ollama. free models of each provider work too.",
       "useLocal": "use local models",
       "noAccount": "orquel has no account of its own: no orquel user or password. each provider connects with its own api key, kept encrypted on this pc, or through its own app signed in to your account.",
       "listTitle": "connect a provider",
@@ -332,8 +332,8 @@
       "keyAt": "{family} · key at {host}",
       "more": "missing yours? connect it as \"openai-compatible\" with its address.",
       "localRunning": "{provider} is running on this pc",
-      "planReady": "claude code is signed in on this pc",
-      "usePlan": "use your claude plan",
+      "planReady": "{name} is signed in on this pc",
+      "usePlan": "use your {plan} plan",
       "cliFound": "{family} · signed in on this pc",
       "cliAt": "{family} · install from {host}"
     },
@@ -352,15 +352,16 @@
       "ollama": "llama, qwen, gemma…",
       "lmstudio": "any downloaded model",
       "claude-code": "your claude plan · via cli",
+      "copilot": "gpt, claude, gemini… · your copilot plan · via cli",
       "custom": "any openai-compatible server (groq, llama.cpp, vllm…)"
     },
     "cli": {
-      "where": "runs claude code installed on this pc, signed in to your own account",
+      "where": "runs {name} installed on this pc, signed in to your own account",
       "limits": "your plan's · unknown",
       "planNote": "uses your plan's limits, not api credit; several panels at once use them faster.",
-      "installHint": "install claude code from anthropic, sign in, then test again:",
-      "signInHint": "claude code is installed but nobody is signed in.",
-      "signIn": "open claude code sign-in",
+      "installHint": "install {name} from {maker}, sign in, then test again:",
+      "signInHint": "{name} is installed but nobody is signed in.",
+      "signIn": "open {name} sign-in",
       "alias": "my plan"
     }
   },

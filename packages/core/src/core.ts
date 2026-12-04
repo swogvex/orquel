@@ -2,7 +2,7 @@ import type { ChatEvent, CoreRequest, CoreResult, RecoveryStatus } from '@orquel
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { logActivity, pruneActivity } from './log/activity';
-import { openSignIn } from './providers/claude-code';
+import { openSignIn } from './providers/cli';
 import {
   createBackup,
   DB_FILE,
@@ -232,7 +232,7 @@ export class Core {
         this.tasks.resumeAll();
         return null;
       case 'cli.signIn':
-        openSignIn();
+        openSignIn(request.provider);
         return null;
       case 'chat.cancel':
         this.providers.cancel(request.streamId);

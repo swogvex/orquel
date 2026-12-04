@@ -54,12 +54,22 @@ export const ProviderId = z.enum([
   'ollama',
   'lmstudio',
   'claude-code',
+  'copilot',
   'custom',
 ]);
 export type ProviderId = z.infer<typeof ProviderId>;
 
-/** Providers that run on this PC and need no key (Claude Code: the user's own CLI and plan). */
-export const LOCAL_PROVIDERS: readonly ProviderId[] = ['ollama', 'lmstudio', 'claude-code'];
+/** Providers reached through the user's own CLI and plan (ADR-025). */
+export const CliProvider = z.enum(['claude-code', 'copilot']);
+export type CliProvider = z.infer<typeof CliProvider>;
+
+/** Providers that run on this PC and need no key (Claude Code, Copilot: the user's own CLI and plan). */
+export const LOCAL_PROVIDERS: readonly ProviderId[] = [
+  'ollama',
+  'lmstudio',
+  'claude-code',
+  'copilot',
+];
 /** Providers whose key may be left empty (a local server or gateway that needs none). */
 export const OPTIONAL_KEY: readonly ProviderId[] = ['custom'];
 
@@ -443,7 +453,7 @@ export type TaskState = z.infer<typeof TaskState>;
 
 /** How many tasks of one provider run at once. One CLI install = one person's plan; a local model = this PC. */
 export const queueLimit = (provider: ProviderId): number =>
-  provider === 'claude-code' || LOCAL_PROVIDERS.includes(provider) ? 1 : 3;
+  LOCAL_PROVIDERS.includes(provider) ? 1 : 3;
 
 export const TaskId = z.uuid();
 export const TaskTitle = z.string().trim().min(1).max(120);
@@ -513,6 +523,8 @@ export const ModelsListInput = z.strictObject({ accountId: AccountId, refresh: z
 /** Fixed external pages the app may open in the browser; the renderer never sends a URL. */
 export const EXTERNAL_LINKS = {
   'claude-code-install': 'https://code.claude.com/docs/en/setup',
+  'copilot-install':
+    'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli',
   'anthropic-keys': 'https://console.anthropic.com/settings/keys',
   'anthropic-billing': 'https://console.anthropic.com/settings/billing',
   'openai-keys': 'https://platform.openai.com/api-keys',
@@ -605,7 +617,7 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('app.startFresh') }),
   z.strictObject({ cmd: z.literal('storage.summary') }),
   /** Opens Claude Code's own sign-in in a console window; Orquel never sees the login. */
-  z.strictObject({ cmd: z.literal('cli.signIn') }),
+  z.strictObject({ cmd: z.literal('cli.signIn'), provider: CliProvider }),
   z.strictObject({ cmd: z.literal('tasks.list') }),
   z.strictObject({ cmd: z.literal('tasks.get'), id: TaskId }),
   z.strictObject({

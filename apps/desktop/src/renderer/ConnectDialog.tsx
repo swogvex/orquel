@@ -38,7 +38,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
   const [showKey, setShowKey] = useState(false);
   const [test, setTest] = useState<Test>({ state: startsLocal ? 'testing' : 'idle' });
   const localAlias = (p: ProviderId) =>
-    t(p === 'claude-code' ? 'providers.cli.alias' : 'providers.connect.localAlias');
+    t(providerOf(p).cli ? 'providers.cli.alias' : 'providers.connect.localAlias');
   const [alias, setAlias] = useState(
     startsLocal && initialProvider ? localAlias(initialProvider) : '',
   );
@@ -374,25 +374,23 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
                 t('providers.connect.detecting', { provider: meta.name })}
               {failed && errorText(t, failed)}
             </p>
-            {failed && provider === 'claude-code' && failed.kind === 'auth' ? (
+            {failed && meta.cli && failed.kind === 'auth' ? (
               <p className="mute">
-                {t('providers.cli.signInHint')}{' '}
+                {t('providers.cli.signInHint', { name: meta.name })}{' '}
                 <button
                   type="button"
                   className="link"
-                  onClick={() => void window.orquel.cli.signIn()}
+                  onClick={() => meta.cli && void window.orquel.cli.signIn(meta.cli.id)}
                 >
-                  {t('providers.cli.signIn')}
+                  {t('providers.cli.signIn', { name: meta.name })}
                 </button>
               </p>
             ) : (
               failed && (
                 <p className="mute">
-                  {t(
-                    provider === 'claude-code' && failed.kind === 'unavailable'
-                      ? 'providers.cli.installHint'
-                      : `providers.hint.${failed.kind}`,
-                  )}{' '}
+                  {meta.cli && failed.kind === 'unavailable'
+                    ? t('providers.cli.installHint', { name: meta.name, maker: meta.cli.maker })
+                    : t(`providers.hint.${failed.kind}`)}{' '}
                   <button
                     type="button"
                     className="link"
@@ -403,7 +401,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
                 </p>
               )
             )}
-            {provider === 'claude-code' && <p className="mute">{t('providers.cli.planNote')}</p>}
+            {meta.cli && <p className="mute">{t('providers.cli.planNote')}</p>}
           </>
         )}
 
@@ -420,7 +418,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
               {' · '}
               {result.limits ? (
                 <LimitsText limits={result.limits} />
-              ) : provider === 'claude-code' ? (
+              ) : meta.cli ? (
                 <span className="mute">{t('providers.cli.limits')}</span>
               ) : (
                 <span className="mute">{t('providers.limits.unknown')}</span>
@@ -479,7 +477,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
                 {t('providers.connect.stored')} {t('providers.connect.balanceNote')}
               </p>
             )}
-            {provider === 'claude-code' && <p className="mute">{t('providers.cli.planNote')}</p>}
+            {meta.cli && <p className="mute">{t('providers.cli.planNote')}</p>}
           </>
         )}
 

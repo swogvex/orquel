@@ -4,6 +4,7 @@ import {
   AccountInfo,
   checkBaseUrl,
   isPrivateIp,
+  CliProvider,
   LOCAL_PROVIDERS,
   ApiLimits,
   ModelInfo,
@@ -30,6 +31,7 @@ import { CoreError } from '../errors';
 import { logActivity } from '../log/activity';
 import type { Db } from '../storage/db';
 import { anthropicAdapter } from './anthropic';
+import { acpAdapter, COPILOT } from './acp';
 import { claudeCodeAdapter } from './claude-code';
 import { ollamaAdapter } from './ollama';
 import { compatAdapter, mistralModels, openRouterModels } from './compat';
@@ -186,6 +188,7 @@ export function createAdapters(
       usage: true,
     }),
     'claude-code': claudeCodeAdapter(),
+    copilot: acpAdapter(COPILOT),
     custom: compatAdapter(userHosts, { provider: 'custom', baseURL: null, usage: true }),
   };
 }
@@ -386,7 +389,9 @@ export class ProviderService {
     const { provider, baseUrl } = this.account(accountId);
     const cached = this.cachedModels(accountId);
     // Local runtimes answer instantly and change when the user installs a model: always ask them.
-    const live = refresh || LOCAL_PROVIDERS.includes(provider);
+    // A CLI (the user's plan) takes seconds to start and its list rarely changes: cached like the cloud.
+    const cli = (CliProvider.options as readonly string[]).includes(provider);
+    const live = refresh || (LOCAL_PROVIDERS.includes(provider) && !cli);
     if (cached && !live && Date.now() - cached.fetchedAt < MODELS_TTL_MS) return cached.models;
     try {
       const { models, limits } = await this.adapters[provider].listModels(key, undefined, baseUrl);
