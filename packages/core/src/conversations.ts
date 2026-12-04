@@ -17,6 +17,8 @@ import { searchMessages, toFtsQuery } from './storage/search';
 
 /** Conversations in the trash are deleted for good after this long. */
 export const TRASH_DAYS = 30;
+/** Drafts nobody touched for this long are dropped at start. */
+export const DRAFT_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
 /** Most messages sent to a model at once (oldest dropped first); providers cut by context anyway. */
 const MAX_HISTORY = 500;
@@ -192,6 +194,23 @@ export function tidyConversations(db: Db, now = Date.now()): void {
     now - TRASH_DAYS * DAY,
   );
   db.prepare("UPDATE messages SET state = 'cancelled' WHERE state = 'streaming'").run();
+  db.prepare('DELETE FROM drafts WHERE updated_at < ?').run(now - DRAFT_DAYS * DAY);
+}
+
+export function getDraft(db: Db, key: string): string | null {
+  return (
+    (db.prepare('SELECT text FROM drafts WHERE key = ?').get(key) as { text: string } | undefined)
+      ?.text ?? null
+  );
+}
+
+/** Empty text deletes the draft (sent, or cleared). */
+export function saveDraft(db: Db, key: string, text: string, now = Date.now()): void {
+  if (!text) db.prepare('DELETE FROM drafts WHERE key = ?').run(key);
+  else
+    db.prepare(
+      'INSERT INTO drafts (key, text, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at',
+    ).run(key, text, now);
 }
 
 export type TurnStart = {

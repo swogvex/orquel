@@ -10,6 +10,7 @@ import type {
   ConversationList,
   ConversationListInput,
   ConversationUpdate,
+  DraftSave,
   ToMain,
   ExternalLink,
   ModelInfo,
@@ -53,6 +54,8 @@ export const CH = {
   trashConversation: 'conversations:trash',
   restoreConversation: 'conversations:restore',
   deleteConversation: 'conversations:delete',
+  getDraft: 'drafts:get',
+  saveDraft: 'drafts:save',
   openLink: 'links:open',
   detach: 'window:detach',
   toMain: 'window:to-main',
@@ -124,6 +127,12 @@ export interface OrquelApi {
     restore(id: string): Promise<void>;
     /** For good; only for conversations already in the trash. */
     delete(id: string): Promise<void>;
+  };
+  drafts: {
+    /** Unsent text kept for a conversation (or a new one, by the id it will get); null if none. */
+    get(key: string): Promise<string | null>;
+    /** '' deletes it. */
+    save(input: DraftSave): Promise<void>;
   };
   chat: {
     /** Saves the message and starts a stream; output arrives through onEvent with the same streamId. */

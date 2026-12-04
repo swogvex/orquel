@@ -29,6 +29,8 @@ import { CoreError } from './errors';
 import {
   deleteConversation,
   getConversation,
+  getDraft,
+  saveDraft,
   listConversations,
   restoreConversation,
   tidyConversations,
@@ -171,6 +173,11 @@ export class Core {
         return null;
       case 'conversations.delete':
         deleteConversation(this.requireDb(), request.id);
+        return null;
+      case 'drafts.get':
+        return getDraft(this.requireDb(), request.key);
+      case 'drafts.save':
+        saveDraft(this.requireDb(), request.key, request.text);
         return null;
       case 'app.recoveryStatus':
         return this.status;

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { ChatEvent, ChatMessage } from '@orquel/ipc-contract';
 import { afterEach, describe, expect, it } from 'vitest';
 import { titleFrom } from '@orquel/ipc-contract';
-import { TRASH_DAYS } from './conversations';
+import { DRAFT_DAYS, TRASH_DAYS } from './conversations';
 import { Core } from './core';
 import { createAdapters } from './providers/service';
 import { ProviderError } from './providers/types';
@@ -187,6 +187,27 @@ describe('conversations', () => {
     expect(again.handle({ cmd: 'conversations.get', id: conv(2) }).turns.at(-1)?.state).toBe(
       'cancelled',
     );
+    again.close();
+  });
+
+  it('keeps drafts in the database, replaces them, deletes empty ones and drops old ones', async () => {
+    const { core, dir } = setup();
+    const key = conv(7);
+    expect(core.handle({ cmd: 'drafts.get', key })).toBeNull();
+    core.handle({ cmd: 'drafts.save', key, text: 'half' });
+    core.handle({ cmd: 'drafts.save', key, text: 'half written' });
+    expect(core.handle({ cmd: 'drafts.get', key })).toBe('half written');
+    core.handle({ cmd: 'drafts.save', key, text: '' });
+    expect(core.handle({ cmd: 'drafts.get', key })).toBeNull();
+    core.handle({ cmd: 'drafts.save', key, text: 'old' });
+    core.close();
+    const { openDb } = await import('./storage/db');
+    const db = openDb(join(dir, 'orquel.db'), KEY);
+    db.prepare('UPDATE drafts SET updated_at = ?').run(Date.now() - (DRAFT_DAYS + 1) * DAY);
+    db.close();
+    const again = new Core(dir, KEY, undefined, () => undefined, createAdapters());
+    again.start();
+    expect(again.handle({ cmd: 'drafts.get', key })).toBeNull();
     again.close();
   });
 

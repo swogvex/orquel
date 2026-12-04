@@ -33,6 +33,15 @@ const startOllama = () =>
           const line = (v: unknown) => res.write(JSON.stringify(v) + '\n');
           line({ message: { role: 'assistant', content: 'echo: ' }, done: false });
           if (last?.content === 'slow') return;
+          // "long" answers with many lines, so the reader can scroll.
+          if (last?.content === 'long')
+            line({
+              message: {
+                role: 'assistant',
+                content: Array.from({ length: 300 }, (_, i) => `line ${i + 1}`).join('\n'),
+              },
+              done: false,
+            });
           line({ message: { role: 'assistant', content: last?.content ?? '' }, done: false });
           line({ message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop' });
           return res.end();
@@ -492,6 +501,64 @@ test('a conversation in its own window, settings in step, back as a tab; layouts
     await page.getByRole('button', { name: 'layouts' }).click();
     await expect(page.getByRole('menuitem', { name: /pair/ })).toHaveCount(0);
     await page.keyboard.press('Escape');
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the reading position and unsent drafts come back after a tab switch and a restart', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
+  let { app, page } = await launch(dir);
+  try {
+    await page.getByRole('button', { name: 'use local models' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'start' }).click();
+    await expect(page.getByRole('contentinfo')).toContainText('ollama');
+    await page.keyboard.press('Control+k');
+    await page
+      .getByRole('dialog', { name: 'model' })
+      .getByRole('option', { name: /qwen3:14b/ })
+      .dblclick();
+    await say(page, 'long');
+    const log = page.getByRole('log', { name: 'messages' });
+    await expect(log).toContainText('line 300');
+    // Read from the middle and leave a draft.
+    await log.evaluate((el) => {
+      el.scrollTop = 1200;
+      el.dispatchEvent(new Event('scroll'));
+    });
+    const box = page.getByRole('combobox', { name: 'message' });
+    await box.fill('unsent words');
+    await page.waitForTimeout(800); // past the save delays (500 ms draft, 300 ms position)
+
+    // Another tab on this panel and back: same place, same draft.
+    await page.keyboard.press('Control+t');
+    await expect(box).toHaveValue('');
+    await page.keyboard.press('Control+Shift+Tab');
+    await expect(box).toHaveValue('unsent words');
+    expect(await log.evaluate((el) => el.scrollTop)).toBe(1200);
+
+    // Restart: both come back.
+    await app.close();
+    ({ app, page } = await launch(dir));
+    const again = page.getByRole('log', { name: 'messages' });
+    await expect(again).toContainText('line 300');
+    await expect(page.getByRole('combobox', { name: 'message' })).toHaveValue('unsent words');
+    await expect.poll(() => again.evaluate((el) => el.scrollTop)).toBe(1200);
+
+    // Sending clears the draft for good; reading to the end forgets the position.
+    await page.getByRole('combobox', { name: 'message' }).press('Enter');
+    await expect(again).toContainText('echo: unsent words');
+    await page.waitForTimeout(800);
+    await app.close();
+    ({ app, page } = await launch(dir));
+    const last = page.getByRole('log', { name: 'messages' });
+    await expect(last).toContainText('echo: unsent words');
+    await expect(page.getByRole('combobox', { name: 'message' })).toHaveValue('');
+    await expect
+      .poll(() => last.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
+      .toBeLessThan(40);
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

@@ -68,6 +68,10 @@ const api: OrquelApi = {
     restore: (id) => ipcRenderer.invoke(CH.restoreConversation, id),
     delete: (id) => ipcRenderer.invoke(CH.deleteConversation, id),
   },
+  drafts: {
+    get: (key) => ipcRenderer.invoke(CH.getDraft, key),
+    save: (input) => ipcRenderer.invoke(CH.saveDraft, input),
+  },
   chat: {
     send: (input) => ipcRenderer.invoke(CH.chatSend, input),
     cancel: (streamId) => ipcRenderer.invoke(CH.chatCancel, streamId),

@@ -258,6 +258,13 @@ export const ToMain = z.discriminatedUnion('type', [
 ]);
 export type ToMain = z.infer<typeof ToMain>;
 
+/** Unsent text of a conversation (or of a new one, by the id it will get); '' deletes it. */
+export const DraftSave = z.strictObject({
+  key: z.uuid(),
+  text: z.string().max(200_000),
+});
+export type DraftSave = z.infer<typeof DraftSave>;
+
 export const ConversationView = z.enum(['active', 'archived', 'trash']);
 export type ConversationView = z.infer<typeof ConversationView>;
 
@@ -443,6 +450,8 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('conversations.trash'), id: ConversationId }),
   z.strictObject({ cmd: z.literal('conversations.restore'), id: ConversationId }),
   z.strictObject({ cmd: z.literal('conversations.delete'), id: ConversationId }),
+  z.strictObject({ cmd: z.literal('drafts.get'), key: z.uuid() }),
+  z.strictObject({ cmd: z.literal('drafts.save'), ...DraftSave.shape }),
   z.strictObject({ cmd: z.literal('backup.list') }),
   z.strictObject({ cmd: z.literal('backup.create') }),
   z.strictObject({ cmd: z.literal('backup.restore'), id: BackupId }),
@@ -471,6 +480,8 @@ export const CoreResult = {
   'conversations.trash': z.null(),
   'conversations.restore': z.null(),
   'conversations.delete': z.null(),
+  'drafts.get': z.string().nullable(),
+  'drafts.save': z.null(),
   'backup.list': z.array(BackupInfo),
   'backup.create': BackupInfo,
   'backup.restore': z.null(),
