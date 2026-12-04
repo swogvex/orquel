@@ -28,6 +28,7 @@ import {
   ToMain,
   ConversationListInput,
   ConversationUpdate,
+  DraftSave,
   EXTERNAL_LINKS,
   ExternalLink,
   checkBaseUrl,
@@ -192,6 +193,12 @@ function registerIpc() {
   onCore(CH.getConversation, async (input) =>
     core.request({ cmd: 'conversations.get', id: parse(ConversationId, input) }),
   );
+  onCore(CH.getDraft, async (input) =>
+    core.request({ cmd: 'drafts.get', key: parse(ConversationId, input) }),
+  );
+  onCore(CH.saveDraft, async (input) => {
+    await core.request({ cmd: 'drafts.save', ...parse(DraftSave, input) });
+  });
   onCore(CH.updateConversation, async (input) => {
     await core.request({ cmd: 'conversations.update', ...parse(ConversationUpdate, input) });
   });

@@ -8,6 +8,7 @@ import { titleFrom } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChatField } from './ChatField';
+import { readScroll, writeScroll } from './scroll';
 import type { ModelChoice } from './ModelPalette';
 import { errorText, providerOf } from './providers';
 
@@ -135,6 +136,11 @@ export function ChatPanel({
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
+  // Where the reader left each conversation (null = at the latest message): kept here for tab
+  // switches (a hidden panel loses its scroll position) and on disk for the next start.
+  const lastTop = useRef(new Map<string, number | null>());
+  const restoreTo = useRef<number | null>(null);
+  const scrollSave = useRef<number | undefined>(undefined);
   // The latest callbacks, read by listeners registered once.
   const callbacks = useRef({ onActivity, onSaved, onLive, onTitle, onChoice, onConversation });
   useEffect(() => {
@@ -147,7 +153,22 @@ export function ChatPanel({
   // A saved conversation whose messages have not arrived yet: no welcome text in between.
   const loading = conversationId !== null && screen.key !== key;
   const draft = drafts[key] ?? '';
-  const setDraft = (text: string) => setDrafts((d) => ({ ...d, [key]: text }));
+  // Drafts are saved in the encrypted database half a second after typing stops, and at once when
+  // the panel goes away or the window closes, so they survive a restart.
+  const unsaved = useRef(new Map<string, string>());
+  const saveTimer = useRef<number | undefined>(undefined);
+  const flushDrafts = useRef(() => {
+    for (const [k, text] of unsaved.current)
+      void window.orquel.drafts.save({ key: k, text }).catch(() => undefined);
+    unsaved.current.clear();
+  });
+  const keepDraft = (k: string, text: string) => {
+    setDrafts((d) => ({ ...d, [k]: text }));
+    unsaved.current.set(k, text);
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => flushDrafts.current(), 500);
+  };
+  const setDraft = (text: string) => keepDraft(key, text);
   const account = accounts.find((a) => a.id === choice?.accountId);
   const usable = choice && account ? choice : null;
   const meta = account ? providerOf(account.provider) : undefined;
@@ -180,6 +201,11 @@ export function ChatPanel({
         const loaded = detail.turns.map(fromStored);
         if (active && loaded.at(-1)?.role === 'assistant')
           loaded[loaded.length - 1] = { ...active[1].turn, streamId: active[0] };
+        const saved = lastTop.current.has(conversationId)
+          ? (lastTop.current.get(conversationId) ?? null)
+          : readScroll(conversationId);
+        restoreTo.current = saved;
+        stick.current = saved === null;
         setScreen({ key: conversationId, turns: loaded, failure: '' });
         callbacks.current.onTitle(detail.title);
         callbacks.current.onChoice(detail.choice);
@@ -191,6 +217,28 @@ export function ChatPanel({
       stale = true;
     };
   }, [conversationId]);
+
+  // A draft from an earlier session comes back the first time its conversation is shown.
+  useEffect(() => {
+    if (key in drafts) return;
+    let stale = false;
+    window.orquel.drafts.get(key).then(
+      (text) => !stale && setDrafts((d) => (key in d ? d : { ...d, [key]: text ?? '' })),
+      () => undefined,
+    );
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per conversation key
+  }, [key]);
+  useEffect(() => {
+    const flush = () => flushDrafts.current();
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
 
   // Closing the tab stops what it is still writing; the core saves the answer as stopped.
   useEffect(
@@ -249,8 +297,23 @@ export function ChatPanel({
 
   useEffect(() => {
     const el = log.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (restoreTo.current !== null && screen.key === conversationId) {
+      el.scrollTop = restoreTo.current;
+      restoreTo.current = null;
+    } else if (stick.current) el.scrollTop = el.scrollHeight;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when what is on screen changes
   }, [screen]);
+
+  // Shown again (another tab was on this panel): back to where the reader was.
+  useEffect(() => {
+    const el = log.current;
+    if (hidden || !el) return;
+    const top = lastTop.current.get(key);
+    if (top !== undefined && top !== null) el.scrollTop = top;
+    else if (stick.current) el.scrollTop = el.scrollHeight;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the panel is shown again
+  }, [hidden]);
 
   // Resizing the window keeps the latest message in view when the reader was at the bottom.
   useEffect(() => {
@@ -318,7 +381,7 @@ export function ChatPanel({
             () => before,
             t(String(error).includes('key-missing') ? 'chat.keyMissing' : 'chat.sendFailed'),
           );
-          if (text) setDrafts((d) => ({ ...d, [conversation]: text }));
+          if (text) keepDraft(conversation, text);
         },
       );
   };
@@ -445,7 +508,15 @@ export function ChatPanel({
           tabIndex={0}
           onScroll={(e) => {
             const el = e.currentTarget;
+            // A hidden panel has no height: its scroll events say nothing about the reader.
+            if (el.clientHeight === 0) return;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+            const top = stick.current ? null : el.scrollTop;
+            lastTop.current.set(key, top);
+            const id = conversationId;
+            if (!id) return;
+            window.clearTimeout(scrollSave.current);
+            scrollSave.current = window.setTimeout(() => writeScroll(id, top), 300);
           }}
         >
           {!turns.length && !loading && !usable && noProviders}
