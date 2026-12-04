@@ -433,6 +433,29 @@
     "deleteBody": "\"{title}\" and all its messages are deleted from this pc. this cannot be undone; backups made before still hold it.",
     "renameLabel": "new name"
   },
+  "tabs": {
+    "label": "open conversations",
+    "loading": "…",
+    "writing": "writing",
+    "close": "close {title}",
+    "closeHint": "close · ctrl w · middle click",
+    "new": "new tab",
+    "newHint": "new tab · ctrl t",
+    "keys": "delete or ctrl w closes it"
+  },
+  "panels": {
+    "dividerV": "panel width",
+    "dividerH": "panel height",
+    "dropHint": "drop here to open it in its own panel",
+    "close": "close panel {n}",
+    "closeHint": "close this panel (its tab stays open)",
+    "split": "split",
+    "splitHint": "one more panel beside the others · ctrl \\ · up to 4",
+    "focus": "focus",
+    "focusHint": "focus mode: hides the rail and the list · ctrl .",
+    "list": "list",
+    "listHint": "show the conversation list (it folds away when panels get narrow)"
+  },
   "chat": {
     "newConversation": "new conversation",
     "pickModel": "choose model",
@@ -471,7 +494,8 @@
     "addCredit": "add credit at {host}",
     "useLocal": "use a free local model",
     "thinking": "thinking…",
-    "freeBusy": "free models are shared and often busy. pick another free model, or \"openrouter/free\", which routes to one that is free right now."
+    "freeBusy": "free models are shared and often busy. pick another free model, or \"openrouter/free\", which routes to one that is free right now.",
+    "placeholderShort": "write a message"
   },
   "app": {
     "preparing": "preparing encrypted storage…",

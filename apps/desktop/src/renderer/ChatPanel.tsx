@@ -86,6 +86,10 @@ type Props = {
   noProviders?: ReactNode;
   /** Hidden while another section is shown; it stays mounted so a running answer is not lost. */
   hidden?: boolean;
+  /** Several panels share the window: no living background, a shorter box, no key hints. */
+  compact?: boolean;
+  /** Extra buttons for the header (close panel). */
+  actions?: ReactNode;
 };
 
 /** One panel: messages, streaming answers, stop, retry, slash commands and the composer. */
@@ -104,6 +108,8 @@ export function ChatPanel({
   onLive,
   noProviders,
   hidden = false,
+  compact = false,
+  actions,
 }: Props) {
   const { t } = useTranslation();
   const id = useId();
@@ -185,6 +191,17 @@ export function ChatPanel({
       stale = true;
     };
   }, [conversationId]);
+
+  // Closing the tab stops what it is still writing; the core saves the answer as stopped.
+  useEffect(
+    () => () => {
+      for (const [sid, l] of live.current) {
+        void window.orquel.chat.cancel(sid);
+        callbacks.current.onActivity(l.provider, null);
+      }
+    },
+    [],
+  );
 
   // Stream output: every live answer is followed; only the one on screen is drawn.
   useEffect(
@@ -413,12 +430,13 @@ export function ChatPanel({
               {t('chat.new')}
             </button>
           )}
+          {actions}
         </div>
       </header>
 
       {/* The field lives behind the log; with messages, a plain lane keeps them easy to read. */}
       <div className="chat-stage">
-        <ChatField active={!hidden} />
+        {!compact && <ChatField active={!hidden} />}
         <div
           ref={log}
           className={turns.length ? 'chat-log has-turns' : 'chat-log'}
@@ -542,7 +560,11 @@ export function ChatPanel({
             className="field composer-input"
             rows={1}
             maxLength={200_000}
-            placeholder={usable ? t('chat.placeholder') : t('chat.chooseBody')}
+            placeholder={
+              usable
+                ? t(compact ? 'chat.placeholderShort' : 'chat.placeholder')
+                : t('chat.chooseBody')
+            }
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={menuOpen}
@@ -572,9 +594,11 @@ export function ChatPanel({
             </button>
           )}
         </div>
-        <p className="composer-hint mute small">
-          {t(streamId ? 'chat.keysStreaming' : 'chat.keys')}
-        </p>
+        {!compact && (
+          <p className="composer-hint mute small">
+            {t(streamId ? 'chat.keysStreaming' : 'chat.keys')}
+          </p>
+        )}
       </form>
     </section>
   );

@@ -1,8 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-/** Own 40 px title bar: brand, where you are, and window controls. The bar itself drags the window. */
-export function TitleBar({ trail }: { trail: string[] }) {
+/**
+ * Own 40 px title bar: brand, where you are (or the open tabs), tools and window controls. The empty
+ * parts of the bar drag the window.
+ */
+export function TitleBar({
+  trail,
+  children,
+  tools,
+}: {
+  trail: string[];
+  /** The tabs, in the conversations section. */
+  children?: ReactNode;
+  /** Buttons just before the window controls. */
+  tools?: ReactNode;
+}) {
   const { t } = useTranslation();
   const [maximized, setMaximized] = useState(false);
   useEffect(() => window.orquel.window.onMaximizedChange(setMaximized), []);
@@ -19,14 +32,20 @@ export function TitleBar({ trail }: { trail: string[] }) {
           orquel<span className="brand-underscore">_</span>
         </span>
       </span>
-      <p className="crumbs">
-        {trail.map((part) => (
-          <span key={part}>
-            <span aria-hidden="true"> / </span>
-            {part}
-          </span>
-        ))}
-      </p>
+      {children}
+      {trail.length > 0 ? (
+        <p className="crumbs">
+          {trail.map((part) => (
+            <span key={part}>
+              <span aria-hidden="true"> / </span>
+              {part}
+            </span>
+          ))}
+        </p>
+      ) : (
+        <span className="titlebar-fill" />
+      )}
+      {tools}
       <div className="window-controls">
         <button
           type="button"

@@ -158,7 +158,7 @@ test('a custom OpenAI-compatible server: connect without a key, chat with reason
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'day'));
     await page.waitForTimeout(400);
     await page.screenshot({ path: join(SHOTS, 'chat-field-day-960.png') });
-    await page.getByRole('button', { name: 'new' }).click();
+    await page.getByRole('button', { name: 'new', exact: true }).click();
     await page.waitForTimeout(400);
     await page.screenshot({ path: join(SHOTS, 'chat-field-day-empty-960.png') });
     await page.evaluate("window.orquel.settings.set({ theme: 'night' })");

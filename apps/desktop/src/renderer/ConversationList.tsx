@@ -30,7 +30,8 @@ type Props = {
   version: number;
   /** Each change focuses the search box (ctrl shift f). */
   searchRequest: number;
-  onOpen: (id: string) => void;
+  /** Ctrl click or middle click opens it in a new tab. */
+  onOpen: (id: string, inNewTab?: boolean) => void;
   /** The open conversation went to the trash or was deleted. */
   onGone: (id: string) => void;
   onTitle: (id: string, title: string) => void;
@@ -210,7 +211,9 @@ export function ConversationList({
           className="list-item conv-item"
           data-id={c.id}
           aria-current={c.id === openId ? 'page' : undefined}
-          onClick={() => onOpen(c.id)}
+          onClick={(e) => onOpen(c.id, e.ctrlKey)}
+          onAuxClick={(e) => e.button === 1 && onOpen(c.id, true)}
+          onMouseDown={(e) => e.button === 1 && e.preventDefault()}
           onKeyDown={(e) => onRowKey(e, c)}
           onContextMenu={(e) => onContext(e, c)}
         >
