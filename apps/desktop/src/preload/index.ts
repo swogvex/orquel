@@ -116,7 +116,7 @@ const api: OrquelApi = {
     },
   },
   cli: {
-    signIn: () => ipcRenderer.invoke(CH.cliSignIn),
+    signIn: (provider) => ipcRenderer.invoke(CH.cliSignIn, provider),
   },
   app: {
     recoveryStatus: () => ipcRenderer.invoke(CH.recoveryStatus),

@@ -45,6 +45,7 @@ import {
   RenameInput,
   UpdateKeyInput,
   StreamId,
+  CliProvider,
   TaskActInput,
   TaskCreateInput,
   TaskId,
@@ -451,8 +452,8 @@ function registerProviderIpc(
     await core.request({ cmd: 'tasks.resumeAll' });
   });
   onCore(CH.cliSignIn, async (input) => {
-    if (input !== undefined) throw new Error('invalid input');
-    await core.request({ cmd: 'cli.signIn' });
+    const provider = parse(CliProvider, input);
+    await core.request({ cmd: 'cli.signIn', provider });
   });
 }
 

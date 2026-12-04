@@ -204,8 +204,8 @@ export interface OrquelApi {
     onChanged(cb: () => void): () => void;
   };
   cli: {
-    /** Opens Claude Code's own sign-in in a console window. */
-    signIn(): Promise<void>;
+    /** Opens the CLI's own sign-in (Claude Code, Copilot) in a console window. */
+    signIn(provider: 'claude-code' | 'copilot'): Promise<void>;
   };
   app: {
     /** How the previous session ended, so the UI can show the recovery screen or notice. */

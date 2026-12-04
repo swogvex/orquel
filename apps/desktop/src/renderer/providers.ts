@@ -22,6 +22,8 @@ interface ProviderMeta {
   keyHost: string;
   /** Where to add credit; null when there is no such page. */
   billingLink: ExternalLink | null;
+  /** An external agent (ADR-025): the user's own CLI and plan. `maker` and `plan` are names for copy. */
+  cli?: { id: 'claude-code' | 'copilot'; maker: string; plan: string };
 }
 
 const cloud = (
@@ -91,6 +93,19 @@ export const PROVIDERS: readonly ProviderMeta[] = [
     keyLink: 'claude-code-install',
     keyHost: 'code.claude.com',
     billingLink: null,
+    cli: { id: 'claude-code', maker: 'anthropic', plan: 'claude' },
+  },
+  {
+    id: 'copilot',
+    name: 'github copilot',
+    tint: 'tint-other',
+    local: true,
+    keyNeed: 'none',
+    address: 'fixed',
+    keyLink: 'copilot-install',
+    keyHost: 'docs.github.com',
+    billingLink: null,
+    cli: { id: 'copilot', maker: 'github', plan: 'copilot' },
   },
   {
     id: 'custom',

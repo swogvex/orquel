@@ -1102,6 +1102,17 @@ h1 {
   gap: var(--space-2) var(--space-4);
   font-size: var(--text-13);
 }
+/* Ready-to-use options (local models, signed-in plans) as one compact stack, not spread apart. */
+.note-stack {
+  display: grid;
+  gap: var(--space-2);
+}
+.note-stack .note {
+  margin: 0;
+}
+.note-row .link {
+  white-space: nowrap;
+}
 
 /* ── connect dialog ────────────────────────────────────── */
 

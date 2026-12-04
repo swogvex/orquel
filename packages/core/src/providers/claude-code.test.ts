@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { claudeCodeAdapter, cliEnv, toPrompt, type Spawner } from './claude-code';
+import { claudeCodeAdapter } from './claude-code';
+import { cliEnv, toPrompt, type Spawner } from './cli';
 import { ProviderError, type SendRequest, type StreamPart } from './types';
 
 /** A fake CLI: records its arguments and stdin, then prints `lines` (or fails to start). */
