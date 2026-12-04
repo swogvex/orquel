@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 252" width="1200" height="252" role="img" aria-label="Hoja de ruta: la base y los modelos están hechos, los agentes están en curso empezando por el motor de tareas, después ampliar y publicar.">
+  <style>
+    text { font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, Consolas, monospace; }
+    .cap { font-size: 14px; fill: #8d8f94; }
+    .box { fill: #131416; stroke: #2c2f34; stroke-width: 1.5; }
+    .wire { fill: none; stroke: #2c2f34; stroke-width: 1.5; }
+    .pulse { fill: none; stroke: #5eead4; stroke-width: 2; stroke-dasharray: 10 230; stroke-dashoffset: 240; animation: flow 2.4s linear infinite; }
+    .cursor { animation: blink 1.1s steps(1) infinite; }
+    .now { animation: ping 1.8s ease-out infinite; transform-origin: center; transform-box: fill-box; }
+    @keyframes flow { to { stroke-dashoffset: 0; } }
+    @keyframes blink { 50% { opacity: 0; } }
+    @keyframes ping { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.4); } }
+    @media (prefers-reduced-motion: reduce) { .pulse, .cursor, .now { animation: none; } .pulse { stroke-dasharray: none; stroke-dashoffset: 0; stroke: #2f7f74; } .now { opacity: 0; } }
+  </style>
+  <rect width="1200" height="252" fill="#0b0c0d"/>
+  <line x1="52" y1="60" x2="504" y2="60" stroke="#5eead4" stroke-width="2"/>
+  <line x1="504" y1="60" x2="1150" y2="60" stroke="#2c2f34" stroke-width="2"/>
+  <polygon points="1150,54 1160,60 1150,66" fill="#2c2f34"/>
+  <circle cx="52" cy="60" r="7" fill="#5eead4"/>
+  <text x="40" y="106" font-size="18" font-weight="700" fill="#e8e6e1">base</text>
+  <text x="40" y="128" font-size="13" fill="#5eead4">hecho</text>
+  <text x="40" y="166" font-size="14" fill="#5eead4">✓</text><text x="60" y="166" font-size="14" fill="#e8e6e1">repo y ci</text>
+  <text x="40" y="196" font-size="14" fill="#5eead4">✓</text><text x="60" y="196" font-size="14" fill="#e8e6e1">carcasa de la app</text>
+  <text x="40" y="226" font-size="14" fill="#5eead4">✓</text><text x="60" y="226" font-size="14" fill="#e8e6e1">almacén y secretos</text>
+  <circle cx="278" cy="60" r="7" fill="#5eead4"/>
+  <text x="266" y="106" font-size="18" font-weight="700" fill="#e8e6e1">modelos</text>
+  <text x="266" y="128" font-size="13" fill="#5eead4">hecho</text>
+  <text x="266" y="166" font-size="14" fill="#5eead4">✓</text><text x="286" y="166" font-size="14" fill="#e8e6e1">capa de proveedores</text>
+  <text x="266" y="196" font-size="14" fill="#5eead4">✓</text><text x="286" y="196" font-size="14" fill="#e8e6e1">espacio y comparar</text>
+  <circle class="now" cx="504" cy="60" r="7" fill="none" stroke="#5eead4" stroke-width="2"/><circle cx="504" cy="60" r="7" fill="#0b0c0d" stroke="#5eead4" stroke-width="2"/><circle cx="504" cy="60" r="3" fill="#5eead4"/>
+  <text x="492" y="106" font-size="18" font-weight="700" fill="#e8e6e1">agentes</text>
+  <text x="492" y="128" font-size="13" fill="#5eead4">en curso</text>
+  <text x="492" y="166" font-size="14" fill="#5eead4">▸</text><text x="512" y="166" font-size="14" fill="#e8e6e1">motor de tareas</text>
+  <text x="492" y="196" font-size="14" fill="#4a4d53">○</text><text x="512" y="196" font-size="14" fill="#8d8f94">permisos y deshacer</text>
+  <text x="492" y="226" font-size="14" fill="#4a4d53">○</text><text x="512" y="226" font-size="14" fill="#8d8f94">navegador</text>
+  <circle cx="730" cy="60" r="7" fill="#0b0c0d" stroke="#2c2f34" stroke-width="2"/>
+  <text x="718" y="106" font-size="18" font-weight="700" fill="#8d8f94">ampliar</text>
+  <text x="718" y="128" font-size="13" fill="#8d8f94">siguiente</text>
+  <text x="718" y="166" font-size="14" fill="#4a4d53">○</text><text x="738" y="166" font-size="14" fill="#8d8f94">skills, mcp, memoria</text>
+  <text x="718" y="196" font-size="14" fill="#4a4d53">○</text><text x="738" y="196" font-size="14" fill="#8d8f94">cuentas y gasto</text>
+  <text x="718" y="226" font-size="14" fill="#4a4d53">○</text><text x="738" y="226" font-size="14" fill="#8d8f94">licencia y bloqueo</text>
+  <circle cx="956" cy="60" r="7" fill="#0b0c0d" stroke="#2c2f34" stroke-width="2"/>
+  <text x="944" y="106" font-size="18" font-weight="700" fill="#8d8f94">publicar</text>
+  <text x="944" y="128" font-size="13" fill="#8d8f94">después</text>
+  <text x="944" y="166" font-size="14" fill="#4a4d53">○</text><text x="964" y="166" font-size="14" fill="#8d8f94">beta privada</text>
+  <text x="944" y="196" font-size="14" fill="#4a4d53">○</text><text x="964" y="196" font-size="14" fill="#8d8f94">web y lista de espera</text>
+  <text x="944" y="226" font-size="14" fill="#4a4d53">○</text><text x="964" y="226" font-size="14" fill="#8d8f94">lanzamiento público</text>
+
+</svg>

@@ -81,27 +81,9 @@ Orquel uses official APIs only. It does not log in with consumer subscriptions a
 
 ## ── how it works
 
-<p align="center"><img src="assets/readme/how-it-works.svg" alt="Models on the left send requests through orquel, which checks permissions before reaching your files, browser, terminal, you and the activity log" width="100%"></p>
+<p align="center"><img src="assets/readme/how-it-works.svg" alt="Claude, GPT-5, Gemini, DeepSeek and Ollama send requests to orquel, which queues them per provider, coordinates, checks permissions and logs every action before it reaches your files, browser, terminal, you and the activity log" width="100%"></p>
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor You
-  participant O as orquel_
-  participant C as Claude
-  participant G as GPT-5
-  You->>O: refactor auth, then review it
-  O->>You: plan · #1 claude refactors · #2 gpt-5 reviews
-  You-->>O: approve plan
-  O->>C: task #1
-  C-->>O: wants to create refresh.test.ts
-  O->>You: [!] allow?
-  You-->>O: allow
-  C-->>O: done · 19/19 tests
-  O->>G: task #2 (depends on #1)
-  G-->>O: review · 1 low-risk issue
-  O->>You: summary, diffs, spend 0,59 €
-```
+<p align="center"><img src="assets/readme/task-flow.svg" alt="Example: you ask orquel to refactor auth and review it. Orquel proposes a plan, you approve it, Claude does the refactor and asks before creating a file, GPT-5 reviews it, and you get a summary, diffs and the spend" width="100%"></p>
 
 ## ── install
 
@@ -132,15 +114,7 @@ Updates install from inside the app: **update and restart**. No reinstall.
 
 ## ── roadmap
 
-```mermaid
-timeline
-  title orquel_ roadmap
-  foundation : repo & ci : app shell : storage & secrets
-  models : provider layer : workspace & compare
-  agents : task engine : permissions & undo : browser
-  extend : skills, mcp, memory : accounts, spend, licence
-  ship : private beta : website & waitlist : public launch
-```
+<p align="center"><img src="assets/readme/roadmap.svg" alt="Roadmap: foundation and models are done, agents are in progress starting with the task engine, then extend and ship" width="100%"></p>
 
 - [x] specification and design
 - [ ] private beta (Windows)

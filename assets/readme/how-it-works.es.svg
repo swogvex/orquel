@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-label="Claude, GPT-5, Gemini, DeepSeek y Ollama envían peticiones a orquel, que las pone en cola por proveedor, coordina, comprueba permisos y registra cada acción antes de llegar a tus archivos, navegador, terminal, a ti y al registro.">
+  <style>
+    text { font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, Consolas, monospace; }
+    .cap { font-size: 14px; fill: #8d8f94; }
+    .box { fill: #131416; stroke: #2c2f34; stroke-width: 1.5; }
+    .wire { fill: none; stroke: #2c2f34; stroke-width: 1.5; }
+    .pulse { fill: none; stroke: #5eead4; stroke-width: 2; stroke-dasharray: 10 230; stroke-dashoffset: 240; animation: flow 2.4s linear infinite; }
+    .cursor { animation: blink 1.1s steps(1) infinite; }
+    .now { animation: ping 1.8s ease-out infinite; transform-origin: center; transform-box: fill-box; }
+    @keyframes flow { to { stroke-dashoffset: 0; } }
+    @keyframes blink { 50% { opacity: 0; } }
+    @keyframes ping { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.4); } }
+    @media (prefers-reduced-motion: reduce) { .pulse, .cursor, .now { animation: none; } .pulse { stroke-dasharray: none; stroke-dashoffset: 0; stroke: #2f7f74; } .now { opacity: 0; } }
+  </style>
+  <rect width="1200" height="430" fill="#0b0c0d"/>
+  <text class="cap" x="40" y="44">── modelos que conectas</text>
+  <text class="cap" x="450" y="44">── orquel</text>
+  <text class="cap" x="940" y="44">── tu pc</text>
+  <rect class="box" x="40" y="64" width="240" height="56"/><rect x="56" y="80" width="8" height="8" fill="#d9a07a"/>
+  <text x="74" y="89" font-size="17" fill="#e8e6e1">claude</text><text x="74" y="109" font-size="13" fill="#8d8f94">api de anthropic</text>
+  <rect class="box" x="40" y="134" width="240" height="56"/><rect x="56" y="150" width="8" height="8" fill="#9ad0a0"/>
+  <text x="74" y="159" font-size="17" fill="#e8e6e1">gpt-5</text><text x="74" y="179" font-size="13" fill="#8d8f94">api de openai</text>
+  <rect class="box" x="40" y="204" width="240" height="56"/><rect x="56" y="220" width="8" height="8" fill="#8fb4ff"/>
+  <text x="74" y="229" font-size="17" fill="#e8e6e1">gemini</text><text x="74" y="249" font-size="13" fill="#8d8f94">ai studio</text>
+  <rect class="box" x="40" y="274" width="240" height="56"/><rect x="56" y="290" width="8" height="8" fill="#a9a3e8"/>
+  <text x="74" y="299" font-size="17" fill="#e8e6e1">deepseek</text><text x="74" y="319" font-size="13" fill="#8d8f94">clave de api</text>
+  <rect class="box" x="40" y="344" width="240" height="56"/><rect x="56" y="360" width="8" height="8" fill="#b9bbc0"/>
+  <text x="74" y="369" font-size="17" fill="#e8e6e1">ollama</text><text x="74" y="389" font-size="13" fill="#8d8f94">local · sin conexión</text>
+  <path class="wire" d="M280 92 C365 92 365 204 450 204"/><path class="wire" d="M750 204 C835 204 835 92 932 92"/>
+  <path class="wire" d="M280 162 C365 162 365 218 450 218"/><path class="wire" d="M750 218 C835 218 835 162 932 162"/>
+  <path class="wire" d="M280 232 C365 232 365 232 450 232"/><path class="wire" d="M750 232 C835 232 835 232 932 232"/>
+  <path class="wire" d="M280 302 C365 302 365 246 450 246"/><path class="wire" d="M750 246 C835 246 835 302 932 302"/>
+  <path class="wire" d="M280 372 C365 372 365 260 450 260"/><path class="wire" d="M750 260 C835 260 835 372 932 372"/>
+  <path class="pulse" style="animation-delay:0.00s" d="M280 92 C365 92 365 204 450 204"/><path class="pulse" style="animation-delay:-1.20s" d="M750 204 C835 204 835 92 932 92"/>
+  <path class="pulse" style="animation-delay:-0.48s" d="M280 162 C365 162 365 218 450 218"/><path class="pulse" style="animation-delay:-1.68s" d="M750 218 C835 218 835 162 932 162"/>
+  <path class="pulse" style="animation-delay:-0.96s" d="M280 232 C365 232 365 232 450 232"/><path class="pulse" style="animation-delay:-2.16s" d="M750 232 C835 232 835 232 932 232"/>
+  <path class="pulse" style="animation-delay:-1.44s" d="M280 302 C365 302 365 246 450 246"/><path class="pulse" style="animation-delay:-2.64s" d="M750 246 C835 246 835 302 932 302"/>
+  <path class="pulse" style="animation-delay:-1.92s" d="M280 372 C365 372 365 260 450 260"/><path class="pulse" style="animation-delay:-3.12s" d="M750 260 C835 260 835 372 932 372"/>
+  <rect class="box" x="450" y="64" width="300" height="336" style="stroke:#4a4d53"/>
+  <text x="474" y="106" font-size="26" font-weight="700" fill="#e8e6e1">orquel<tspan class="cursor" fill="#5eead4">_</tspan></text>
+  <line x1="474" y1="124" x2="726" y2="124" stroke="#2c2f34"/>
+  <text x="474" y="162" font-size="16" fill="#5eead4">▤</text><text x="500" y="162" font-size="16" fill="#e8e6e1">cola por proveedor</text>
+  <text x="500" y="182" font-size="13" fill="#8d8f94">un límite no frena a otros</text>
+  <text x="474" y="218" font-size="16" fill="#5eead4">⇉</text><text x="500" y="218" font-size="16" fill="#e8e6e1">coordinador</text>
+  <text x="500" y="238" font-size="13" fill="#8d8f94">plan primero, tú apruebas</text>
+  <text x="474" y="274" font-size="16" fill="#5eead4">◇</text><text x="500" y="274" font-size="16" fill="#e8e6e1">control de permisos</text>
+  <text x="500" y="294" font-size="13" fill="#8d8f94">cada acción, unas reglas</text>
+  <text x="474" y="330" font-size="16" fill="#5eead4">≡</text><text x="500" y="330" font-size="16" fill="#e8e6e1">registro local</text>
+  <text x="500" y="350" font-size="13" fill="#8d8f94">quién, qué, qué regla</text>
+  <text x="474" y="384" font-size="13" fill="#8d8f94">se ejecuta en tu pc · sin servidor</text>
+  <polygon points="932,87 940,92 932,97" fill="#8d8f94"/>
+  <rect class="box" x="940" y="64" width="220" height="56"/><text x="956" y="89" font-size="17" font-weight="700" fill="#e8e6e1">tus archivos</text><text x="956" y="109" font-size="13" fill="#8d8f94">solo carpetas de proyecto</text>
+  <polygon points="932,157 940,162 932,167" fill="#8d8f94"/>
+  <rect class="box" x="940" y="134" width="220" height="56"/><text x="956" y="159" font-size="17" font-weight="700" fill="#e8e6e1">navegador</text><text x="956" y="179" font-size="13" fill="#8d8f94">perfiles aislados</text>
+  <polygon points="932,227 940,232 932,237" fill="#8d8f94"/>
+  <rect class="box" x="940" y="204" width="220" height="56"/><text x="956" y="229" font-size="17" font-weight="700" fill="#e8e6e1">terminal</text><text x="956" y="249" font-size="13" fill="#8d8f94">lista permitida</text>
+  <polygon points="932,297 940,302 932,307" fill="#8d8f94"/>
+  <rect class="box" x="940" y="274" width="220" height="56"/><text x="956" y="299" font-size="17" font-weight="700" fill="#e8a66a">tú</text><text x="956" y="319" font-size="13" fill="#8d8f94">aceptas o rechazas</text>
+  <polygon points="932,367 940,372 932,377" fill="#8d8f94"/>
+  <rect class="box" x="940" y="344" width="220" height="56"/><text x="956" y="369" font-size="17" font-weight="700" fill="#e8e6e1">registro</text><text x="956" y="389" font-size="13" fill="#8d8f94">se queda en tu disco</text>
+
+</svg>
