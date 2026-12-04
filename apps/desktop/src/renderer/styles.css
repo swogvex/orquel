@@ -1562,6 +1562,8 @@ abbr.palette-cap {
 }
 .panel {
   display: grid;
+  /* One column that fits the cell: a long unbroken title can never push the chat wider. */
+  grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
   min-block-size: 0;
 }
@@ -1623,6 +1625,8 @@ abbr.palette-cap {
   /* Reading lane shared by header, messages and composer; compare uses a wider one. */
   --lane: 880px;
   display: grid;
+  /* Its one column fits the panel: a long unbroken title truncates instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto auto;
 }
 .chat-head {
@@ -1639,16 +1643,29 @@ abbr.palette-cap {
   border-block-end: 1px solid var(--line);
 }
 .chat-title {
+  /* Takes only the room the tools leave (basis 0), so the tools never shrink for its sake. */
+  flex: 1 1 0;
   min-inline-size: 0;
   font-size: var(--text-13);
   font-weight: 700;
 }
+/* One line always: in a narrow panel the title truncates first, then the model name; the buttons
+   never wrap under each other. */
 .chat-tools {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
   gap: var(--space-2);
+  min-inline-size: 0;
   /* Stays on the right also when the title is hidden (empty new conversation). */
   margin-inline-start: auto;
+}
+.chat-tools > * {
+  flex: none;
+}
+.chat-tools > .chip {
+  flex: 0 1 auto;
+  min-inline-size: 0;
 }
 .chip {
   display: inline-flex;
