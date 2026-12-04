@@ -227,6 +227,7 @@ h1 {
   padding-inline: var(--space-3);
   color: var(--mute);
   font-size: var(--text-11);
+  white-space: nowrap;
 }
 .title-tool:hover:not(:disabled),
 .title-tool[aria-pressed='true'] {

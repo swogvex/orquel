@@ -6,7 +6,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { OrquelApi } from '../src/shared/ipc';
@@ -33,6 +33,18 @@ test('opens with our own chrome only', async () => {
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'sections' })).toBeVisible();
   await expect(page.getByText('no providers connected')).toBeVisible();
+  await app.close();
+});
+
+test('downloads nothing on its own (no spellchecker dictionary)', async () => {
+  const dir = freshDir();
+  const { app } = await launch(dir);
+  expect(await app.evaluate(({ session }) => session.defaultSession.isSpellCheckerEnabled())).toBe(
+    false,
+  );
+  // The dictionary used to arrive from Google ~3 s after a first start.
+  await new Promise((r) => setTimeout(r, 5000));
+  expect(existsSync(join(dir, 'Dictionaries'))).toBe(false);
   await app.close();
 });
 
