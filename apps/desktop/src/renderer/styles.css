@@ -1217,16 +1217,19 @@ h1 {
 }
 .provider-row {
   display: grid;
-  grid-template-columns: 9ch minmax(0, 1fr) auto;
+  /* Fits the longest name ("claude code", "openrouter") on one line. */
+  grid-template-columns: 11ch minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-2) var(--space-4);
+  white-space: nowrap;
 }
 .provider-row + .provider-row {
   border-block-start: 1px solid var(--line);
 }
 .provider-row-note {
   font-size: var(--text-11);
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 

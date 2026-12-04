@@ -30,6 +30,7 @@ import { CoreError } from '../errors';
 import { logActivity } from '../log/activity';
 import type { Db } from '../storage/db';
 import { anthropicAdapter } from './anthropic';
+import { claudeCodeAdapter } from './claude-code';
 import { ollamaAdapter } from './ollama';
 import { compatAdapter, mistralModels, openRouterModels } from './compat';
 import { googleAdapter } from './google';
@@ -184,6 +185,7 @@ export function createAdapters(
       local: true,
       usage: true,
     }),
+    'claude-code': claudeCodeAdapter(),
     custom: compatAdapter(userHosts, { provider: 'custom', baseURL: null, usage: true }),
   };
 }

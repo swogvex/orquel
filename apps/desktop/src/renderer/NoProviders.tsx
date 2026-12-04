@@ -26,7 +26,9 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
       live = false;
     };
   }, []);
-  const firstLocal = PROVIDERS.find((p) => running.includes(p.id));
+  // Claude Code is the user's plan, not a local model: it gets its own line.
+  const firstLocal = PROVIDERS.find((p) => p.id !== 'claude-code' && running.includes(p.id));
+  const planReady = running.includes('claude-code');
 
   const filtered = PROVIDERS.filter((p) => searchText(p, t).includes(query.trim().toLowerCase()));
 
@@ -46,6 +48,14 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
             <span>{t('providers.none.localRunning', { provider: firstLocal.name })}</span>
             <button type="button" className="link" onClick={() => onConnect(firstLocal.id)}>
               {t('providers.none.useLocal')}
+            </button>
+          </div>
+        )}
+        {planReady && (
+          <div className="note note-row">
+            <span>{t('providers.none.planReady')}</span>
+            <button type="button" className="link" onClick={() => onConnect('claude-code')}>
+              {t('providers.none.usePlan')}
             </button>
           </div>
         )}
@@ -75,18 +85,23 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
             <li key={p.id} className="provider-row">
               <span className={p.tint}>{p.name}</span>
               <span className="mute provider-row-note">
-                {p.local
-                  ? t(
-                      running.includes(p.id)
-                        ? 'providers.none.localFound'
-                        : 'providers.none.localHint',
-                    )
-                  : p.keyNeed === 'optional'
-                    ? t('providers.family.custom')
-                    : t('providers.none.keyAt', {
-                        family: t(`providers.family.${p.id}`),
-                        host: p.keyHost,
-                      })}
+                {p.id === 'claude-code'
+                  ? t(running.includes(p.id) ? 'providers.none.cliFound' : 'providers.none.cliAt', {
+                      family: t(`providers.family.${p.id}`),
+                      host: p.keyHost,
+                    })
+                  : p.local
+                    ? t(
+                        running.includes(p.id)
+                          ? 'providers.none.localFound'
+                          : 'providers.none.localHint',
+                      )
+                    : p.keyNeed === 'optional'
+                      ? t('providers.family.custom')
+                      : t('providers.none.keyAt', {
+                          family: t(`providers.family.${p.id}`),
+                          host: p.keyHost,
+                        })}
               </span>
               <button
                 type="button"

@@ -82,6 +82,17 @@ export const PROVIDERS: readonly ProviderMeta[] = [
     billingLink: null,
   },
   {
+    id: 'claude-code',
+    name: 'claude code',
+    tint: 'tint-claude',
+    local: true,
+    keyNeed: 'none',
+    address: 'fixed',
+    keyLink: 'claude-code-install',
+    keyHost: 'code.claude.com',
+    billingLink: null,
+  },
+  {
     id: 'custom',
     name: 'openai-compatible',
     tint: 'tint-other',

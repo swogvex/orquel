@@ -37,7 +37,11 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
   const [key, setKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [test, setTest] = useState<Test>({ state: startsLocal ? 'testing' : 'idle' });
-  const [alias, setAlias] = useState(startsLocal ? t('providers.connect.localAlias') : '');
+  const localAlias = (p: ProviderId) =>
+    t(p === 'claude-code' ? 'providers.cli.alias' : 'providers.connect.localAlias');
+  const [alias, setAlias] = useState(
+    startsLocal && initialProvider ? localAlias(initialProvider) : '',
+  );
   const [preferred, setPreferred] = useState(true);
   const [saving, setSaving] = useState<'idle' | 'busy' | 'failed'>('idle');
   const [region, setRegion] = useState<QwenRegion | 'workspace'>('singapore');
@@ -56,7 +60,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
     setKey('');
     setShowKey(false);
     setTest({ state: 'idle' });
-    setAlias(providerOf(p).local ? t('providers.connect.localAlias') : '');
+    setAlias(providerOf(p).local ? localAlias(p) : '');
     setPreferred(true);
     setSaving('idle');
     setEndpoint('');
@@ -370,18 +374,36 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
                 t('providers.connect.detecting', { provider: meta.name })}
               {failed && errorText(t, failed)}
             </p>
-            {failed && (
+            {failed && provider === 'claude-code' && failed.kind === 'auth' ? (
               <p className="mute">
-                {t(`providers.hint.${failed.kind}`)}{' '}
+                {t('providers.cli.signInHint')}{' '}
                 <button
                   type="button"
                   className="link"
-                  onClick={() => meta.keyLink && void window.orquel.links.open(meta.keyLink)}
+                  onClick={() => void window.orquel.cli.signIn()}
                 >
-                  {meta.keyHost}
+                  {t('providers.cli.signIn')}
                 </button>
               </p>
+            ) : (
+              failed && (
+                <p className="mute">
+                  {t(
+                    provider === 'claude-code' && failed.kind === 'unavailable'
+                      ? 'providers.cli.installHint'
+                      : `providers.hint.${failed.kind}`,
+                  )}{' '}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => meta.keyLink && void window.orquel.links.open(meta.keyLink)}
+                  >
+                    {meta.keyHost}
+                  </button>
+                </p>
+              )
             )}
+            {provider === 'claude-code' && <p className="mute">{t('providers.cli.planNote')}</p>}
           </>
         )}
 
@@ -398,6 +420,8 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
               {' · '}
               {result.limits ? (
                 <LimitsText limits={result.limits} />
+              ) : provider === 'claude-code' ? (
+                <span className="mute">{t('providers.cli.limits')}</span>
               ) : (
                 <span className="mute">{t('providers.limits.unknown')}</span>
               )}
@@ -455,6 +479,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
                 {t('providers.connect.stored')} {t('providers.connect.balanceNote')}
               </p>
             )}
+            {provider === 'claude-code' && <p className="mute">{t('providers.cli.planNote')}</p>}
           </>
         )}
 

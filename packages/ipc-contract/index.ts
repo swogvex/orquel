@@ -53,12 +53,13 @@ export const ProviderId = z.enum([
   'openrouter',
   'ollama',
   'lmstudio',
+  'claude-code',
   'custom',
 ]);
 export type ProviderId = z.infer<typeof ProviderId>;
 
-/** Providers that run on this PC and need no key. */
-export const LOCAL_PROVIDERS: readonly ProviderId[] = ['ollama', 'lmstudio'];
+/** Providers that run on this PC and need no key (Claude Code: the user's own CLI and plan). */
+export const LOCAL_PROVIDERS: readonly ProviderId[] = ['ollama', 'lmstudio', 'claude-code'];
 /** Providers whose key may be left empty (a local server or gateway that needs none). */
 export const OPTIONAL_KEY: readonly ProviderId[] = ['custom'];
 
@@ -446,6 +447,7 @@ export const ModelsListInput = z.strictObject({ accountId: AccountId, refresh: z
 
 /** Fixed external pages the app may open in the browser; the renderer never sends a URL. */
 export const EXTERNAL_LINKS = {
+  'claude-code-install': 'https://code.claude.com/docs/en/setup',
   'anthropic-keys': 'https://console.anthropic.com/settings/keys',
   'anthropic-billing': 'https://console.anthropic.com/settings/billing',
   'openai-keys': 'https://platform.openai.com/api-keys',
@@ -537,6 +539,8 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('app.recoveryStatus') }),
   z.strictObject({ cmd: z.literal('app.startFresh') }),
   z.strictObject({ cmd: z.literal('storage.summary') }),
+  /** Opens Claude Code's own sign-in in a console window; Orquel never sees the login. */
+  z.strictObject({ cmd: z.literal('cli.signIn') }),
   z.strictObject({ cmd: z.literal('shutdown') }),
 ]);
 export type CoreRequest = z.infer<typeof CoreRequest>;
@@ -552,6 +556,7 @@ export const CoreResult = {
   'models.list': z.array(ModelInfo),
   'chat.send': z.null(),
   'chat.cancel': z.null(),
+  'cli.signIn': z.null(),
   'chat.compare': z.null(),
   'conversations.keep': z.null(),
   'arena.stats': ArenaStats,

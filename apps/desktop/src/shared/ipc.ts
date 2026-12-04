@@ -71,6 +71,7 @@ export const CH = {
   exportConversation: 'conversations:export',
   saveDraft: 'drafts:save',
   openLink: 'links:open',
+  cliSignIn: 'cli:sign-in',
   detach: 'window:detach',
   toMain: 'window:to-main',
   fromWindow: 'window:from-window',
@@ -178,6 +179,10 @@ export interface OrquelApi {
   links: {
     /** Opens one of the fixed external pages in the default browser. */
     open(link: ExternalLink): Promise<void>;
+  };
+  cli: {
+    /** Opens Claude Code's own sign-in in a console window. */
+    signIn(): Promise<void>;
   };
   app: {
     /** How the previous session ended, so the UI can show the recovery screen or notice. */

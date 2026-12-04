@@ -99,6 +99,9 @@ const api: OrquelApi = {
   links: {
     open: (link) => ipcRenderer.invoke(CH.openLink, link),
   },
+  cli: {
+    signIn: () => ipcRenderer.invoke(CH.cliSignIn),
+  },
   app: {
     recoveryStatus: () => ipcRenderer.invoke(CH.recoveryStatus),
     startFresh: () => ipcRenderer.invoke(CH.startFresh),
