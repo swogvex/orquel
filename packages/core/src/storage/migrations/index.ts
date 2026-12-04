@@ -5,6 +5,7 @@ import conversationTurns from './0004_conversation_turns.sql?raw';
 import drafts from './0005_drafts.sql?raw';
 import branches from './0006_branches.sql?raw';
 import arena from './0007_arena.sql?raw';
+import importSource from './0008_import_source.sql?raw';
 
 export interface Migration {
   version: number;
@@ -21,4 +22,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 5, name: 'drafts', sql: drafts },
   { version: 6, name: 'branches', sql: branches },
   { version: 7, name: 'arena', sql: arena },
+  { version: 8, name: 'import_source', sql: importSource },
 ];

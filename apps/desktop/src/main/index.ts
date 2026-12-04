@@ -383,6 +383,23 @@ function registerProviderIpc(
       throw error;
     }
   });
+  // The user picks the files in the native dialog; the page never names a path.
+  onCore(CH.importChoose, async (input, sender) => {
+    if (input !== undefined) throw new Error('invalid input');
+    const win = BrowserWindow.fromWebContents(sender);
+    const options: Electron.OpenDialogOptions = {
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'ChatGPT / Claude export', extensions: ['zip', 'json'] }],
+    };
+    const choice = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (choice.canceled || !choice.filePaths.length) return null;
+    return core.request({ cmd: 'import.preview', paths: choice.filePaths.slice(0, 16) });
+  });
+  onCore(CH.importRun, async (input) =>
+    core.request({ cmd: 'import.run', id: parse(ConversationId, input) }),
+  );
   onCore(CH.arenaStats, async (input) =>
     core.request({ cmd: 'arena.stats', ...parse(ArenaStatsInput, input) }),
   );

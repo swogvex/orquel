@@ -154,12 +154,17 @@ export function App({ initial }: { initial: Settings }) {
     return () => observer.disconnect();
   }, []);
 
+  // Checked again each time the conversations open: an import elsewhere may have added some.
   useEffect(() => {
+    if (settings.section !== 'conversations') return;
     window.orquel.conversations.list({ view: 'active', query: '', limit: 1 }).then(
-      (r) => setHasConversations(r.counts.active + r.counts.archived + r.counts.trash > 0),
-      () => setHasConversations(false),
+      (r) => {
+        setHasConversations(r.counts.active + r.counts.archived + r.counts.trash > 0);
+        setListVersion((n) => n + 1);
+      },
+      () => setHasConversations((h) => h ?? false),
     );
-  }, []);
+  }, [settings.section]);
 
   useEffect(() => {
     // If the core cannot answer, the storage page shows its own error state.
@@ -485,6 +490,11 @@ export function App({ initial }: { initial: Settings }) {
             damaged={damaged}
             locked={locked}
             providers={providersPage}
+            onOpenConversations={() => {
+              setHasConversations(true);
+              setListVersion((n) => n + 1);
+              update({ section: 'conversations' });
+            }}
           />
         ) : section === 'usage' ? (
           <div className="settings-page usage-page">

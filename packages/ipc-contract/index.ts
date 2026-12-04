@@ -311,6 +311,24 @@ export const ArenaStats = z.strictObject({
 export type ArenaStats = z.infer<typeof ArenaStats>;
 export const ArenaStatsInput = z.strictObject({ blindOnly: z.boolean() });
 
+/** What an export holds before anything is written; `id` is passed back to import it. */
+export const ImportPreview = z.strictObject({
+  id: z.uuid(),
+  sources: z.array(z.enum(['chatgpt', 'claude'])),
+  /** New conversations (already imported ones are not counted here). */
+  conversations: z.number().int(),
+  messages: z.number().int(),
+  alreadyHere: z.number().int(),
+  from: z.number().int().nullable(),
+  to: z.number().int().nullable(),
+});
+export type ImportPreview = z.infer<typeof ImportPreview>;
+export const ImportResult = z.strictObject({
+  imported: z.number().int(),
+  skipped: z.number().int(),
+});
+export type ImportResult = z.infer<typeof ImportResult>;
+
 export const ConversationView = z.enum(['active', 'archived', 'trash']);
 export type ConversationView = z.infer<typeof ConversationView>;
 
@@ -496,6 +514,12 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('conversations.keep'), ...KeepInput.shape }),
   z.strictObject({ cmd: z.literal('arena.stats'), ...ArenaStatsInput.shape }),
   z.strictObject({ cmd: z.literal('arena.clear') }),
+  /** Paths come from the native open dialog in main, never from the page. */
+  z.strictObject({
+    cmd: z.literal('import.preview'),
+    paths: z.array(z.string().min(1).max(1024)).min(1).max(16),
+  }),
+  z.strictObject({ cmd: z.literal('import.run'), id: z.uuid() }),
   z.strictObject({ cmd: z.literal('conversations.list'), ...ConversationListInput.shape }),
   z.strictObject({ cmd: z.literal('conversations.get'), id: ConversationId }),
   z.strictObject({ cmd: z.literal('conversations.update'), ...ConversationUpdate.shape }),
@@ -532,6 +556,8 @@ export const CoreResult = {
   'conversations.keep': z.null(),
   'arena.stats': ArenaStats,
   'arena.clear': z.null(),
+  'import.preview': ImportPreview,
+  'import.run': ImportResult,
   'conversations.list': ConversationList,
   'conversations.get': ConversationDetail,
   'conversations.update': z.null(),

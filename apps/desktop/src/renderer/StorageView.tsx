@@ -2,6 +2,7 @@ import type { BackupInfo, StorageSummary } from '@orquel/ipc-contract';
 import { Fragment, useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog, RestoreDialog } from './ConfirmDialog';
+import { ImportSection } from './ImportSection';
 import { formatBytes, formatWhen } from './format';
 
 /** A path that may wrap only after its backslashes. */
@@ -20,7 +21,16 @@ type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: 
  * Settings › storage and backups: real sizes, the backup list, restore, a manual backup and deleting
  * manual backups. `locked`: the database key is unreadable, so only the list and sizes are shown.
  */
-export function StorageView({ damaged, locked }: { damaged: boolean; locked: boolean }) {
+export function StorageView({
+  damaged,
+  locked,
+  onOpenConversations,
+}: {
+  damaged: boolean;
+  locked: boolean;
+  /** After an import: go to the conversations. */
+  onOpenConversations: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const id = useId();
@@ -115,83 +125,88 @@ export function StorageView({ damaged, locked }: { damaged: boolean; locked: boo
       )}
 
       <div className="page-grid">
-        <section aria-labelledby={`${id}-list`}>
-          <div className="section-head">
-            <h2 id={`${id}-list`} className="section-title">
-              {t('settings.storage.listTitle')}
-            </h2>
-            <p role="status" className={message.error ? 'status-line danger' : 'status-line'}>
-              {message.text}
-            </p>
-          </div>
-          {backups.state === 'loading' && (
-            <p className="list-state" aria-busy="true">
-              {t('settings.storage.loading')}
-            </p>
-          )}
-          {backups.state === 'error' && (
-            <div className="list-state">
-              <p className="danger">{t('settings.storage.error')}</p>
-              <button type="button" className="button" onClick={load}>
-                {t('common.retry')}
-              </button>
+        <div className="page-main">
+          <section aria-labelledby={`${id}-list`}>
+            <div className="section-head">
+              <h2 id={`${id}-list`} className="section-title">
+                {t('settings.storage.listTitle')}
+              </h2>
+              <p role="status" className={message.error ? 'status-line danger' : 'status-line'}>
+                {message.text}
+              </p>
             </div>
-          )}
-          {backups.state === 'ok' && backups.data.length === 0 && (
-            <p className="list-state mute">{t('settings.storage.empty')}</p>
-          )}
-          {backups.state === 'ok' && backups.data.length > 0 && (
-            <ul className="backup-list">
-              {backups.data.map((b) => {
-                const when = formatWhen(b.createdAt, lang, t);
-                return (
-                  <li key={b.id} className="backup-row">
-                    <span className="backup-when">{when}</span>
-                    <span className="backup-reason">
-                      {t(`settings.storage.reason.${b.reason}`)}
-                    </span>
-                    <span className="backup-size num">{formatBytes(b.bytes, lang)}</span>
-                    {!locked && (
-                      <span className="backup-actions">
-                        {b.reason === 'manual' && (
+            {backups.state === 'loading' && (
+              <p className="list-state" aria-busy="true">
+                {t('settings.storage.loading')}
+              </p>
+            )}
+            {backups.state === 'error' && (
+              <div className="list-state">
+                <p className="danger">{t('settings.storage.error')}</p>
+                <button type="button" className="button" onClick={load}>
+                  {t('common.retry')}
+                </button>
+              </div>
+            )}
+            {backups.state === 'ok' && backups.data.length === 0 && (
+              <p className="list-state mute">{t('settings.storage.empty')}</p>
+            )}
+            {backups.state === 'ok' && backups.data.length > 0 && (
+              <ul className="backup-list">
+                {backups.data.map((b) => {
+                  const when = formatWhen(b.createdAt, lang, t);
+                  return (
+                    <li key={b.id} className="backup-row">
+                      <span className="backup-when">{when}</span>
+                      <span className="backup-reason">
+                        {t(`settings.storage.reason.${b.reason}`)}
+                      </span>
+                      <span className="backup-size num">{formatBytes(b.bytes, lang)}</span>
+                      {!locked && (
+                        <span className="backup-actions">
+                          {b.reason === 'manual' && (
+                            <button
+                              type="button"
+                              className="button button-small"
+                              aria-label={t('settings.storage.deleteLabel', { when })}
+                              onClick={() => setToDelete(b)}
+                            >
+                              {t('settings.storage.delete')}
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="button button-small"
-                            aria-label={t('settings.storage.deleteLabel', { when })}
-                            onClick={() => setToDelete(b)}
+                            aria-label={t('settings.storage.restoreLabel', { when })}
+                            onClick={() => setToRestore(b)}
                           >
-                            {t('settings.storage.delete')}
+                            {t('settings.storage.restore')}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          className="button button-small"
-                          aria-label={t('settings.storage.restoreLabel', { when })}
-                          onClick={() => setToRestore(b)}
-                        >
-                          {t('settings.storage.restore')}
-                        </button>
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <div className="note">
-            <p className="live">
-              <span aria-hidden="true">✓ </span>
-              {t('settings.storage.secretsNote')}
-            </p>
-            <p className="mute">{t('settings.storage.secretsNoteBody')}</p>
-          </div>
-        </section>
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="note">
+              <p className="live">
+                <span aria-hidden="true">✓ </span>
+                {t('settings.storage.secretsNote')}
+              </p>
+              <p className="mute">{t('settings.storage.secretsNoteBody')}</p>
+            </div>
+          </section>
+          {!damaged && !locked && <ImportSection onOpen={onOpenConversations} />}
+        </div>
 
         <div className="page-side">
           <section aria-labelledby={`${id}-auto`}>
-            <h2 id={`${id}-auto`} className="section-title">
-              {t('settings.storage.autoTitle')}
-            </h2>
+            <div className="section-head">
+              <h2 id={`${id}-auto`} className="section-title">
+                {t('settings.storage.autoTitle')}
+              </h2>
+            </div>
             <dl className="facts">
               <div className="fact">
                 <dt>{t('settings.storage.frequency')}</dt>
@@ -209,9 +224,11 @@ export function StorageView({ damaged, locked }: { damaged: boolean; locked: boo
             <span className="setting-hint">{t('settings.storage.keepHint')}</span>
           </section>
           <section aria-labelledby={`${id}-disk`}>
-            <h2 id={`${id}-disk`} className="section-title">
-              {t('settings.storage.diskTitle')}
-            </h2>
+            <div className="section-head">
+              <h2 id={`${id}-disk`} className="section-title">
+                {t('settings.storage.diskTitle')}
+              </h2>
+            </div>
             <dl className="facts">
               <div className="fact">
                 <dt>{t('settings.storage.database')}</dt>

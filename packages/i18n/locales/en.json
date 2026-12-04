@@ -543,6 +543,29 @@
       "cleared": "arena cleared"
     }
   },
+  "importer": {
+    "title": "import conversations",
+    "hint": "bring your chatgpt or claude history here: choose the export you downloaded (the zip files, or conversations.json). it is read on this pc only.",
+    "choose": "choose export files…",
+    "reading": "reading…",
+    "importing": "importing…",
+    "source": {
+      "chatgpt": "chatgpt export",
+      "claude": "claude export"
+    },
+    "counts": "{conversations, plural, one {# conversation} other {# conversations}} · {messages, plural, one {# message} other {# messages}}",
+    "range": "from {from} to {to}",
+    "alreadyHere": "{count, plural, one {# conversation is already here and is skipped} other {# conversations are already here and are skipped}}",
+    "nothingNew": "nothing new: everything in this export is already here.",
+    "run": "{count, plural, one {import # conversation} other {import # conversations}}",
+    "done": "{count, plural, =0 {nothing new to import} one {# conversation imported} other {# conversations imported}}",
+    "open": "open conversations",
+    "error": {
+      "too-big": "a file is over 1 GB: import the export in smaller parts.",
+      "bad-export": "this is not a chatgpt or claude export (no conversations inside).",
+      "failed": "could not import. nothing was changed; try again."
+    }
+  },
   "chat": {
     "newConversation": "new conversation",
     "pickModel": "choose model",

@@ -15,6 +15,8 @@ import type {
   DraftSave,
   KeepInput,
   ExportFormat,
+  ImportPreview,
+  ImportResult,
   ToMain,
   ExternalLink,
   ModelInfo,
@@ -55,6 +57,8 @@ export const CH = {
   keepAnswer: 'conversations:keep',
   arenaStats: 'arena:stats',
   arenaClear: 'arena:clear',
+  importChoose: 'import:choose',
+  importRun: 'import:run',
   chatEvent: 'chat:event',
   listConversations: 'conversations:list',
   getConversation: 'conversations:get',
@@ -143,6 +147,12 @@ export interface OrquelApi {
     branch(id: string, messageId: string): Promise<void>;
     /** Asks where to save, then writes the file; false when the user cancelled. */
     export(id: string, format: ExportFormat): Promise<boolean>;
+  };
+  imports: {
+    /** Opens the file picker; null when cancelled, else what the export holds (nothing written). */
+    choose(): Promise<ImportPreview | null>;
+    /** Imports what `choose` read; conversations already here are skipped. */
+    run(id: string): Promise<ImportResult>;
   };
   arena: {
     /** Per model: kept answers out of compares it took part in. */

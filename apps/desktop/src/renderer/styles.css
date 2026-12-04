@@ -777,6 +777,36 @@ h1 {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-9);
 }
+.page-main {
+  display: grid;
+  align-content: start;
+  gap: var(--space-9);
+  min-inline-size: 0;
+}
+.import-hint {
+  display: block;
+  margin-block-end: var(--space-3);
+}
+.import-preview {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+}
+.import-source {
+  font-weight: 700;
+}
+.import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+}
+.import-actions-start {
+  justify-content: flex-start;
+  margin-block-start: 0;
+}
 .page-side {
   display: grid;
   align-content: start;

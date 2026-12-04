@@ -29,6 +29,14 @@ import { CoreError } from './errors';
 import { exportConversation } from './export';
 import { arenaStats, clearArena } from './arena';
 import {
+  parseExports,
+  previewImport,
+  readExportFiles,
+  runImport,
+  type ImportedConversation,
+} from './import';
+import { randomUUID } from 'node:crypto';
+import {
   deleteConversation,
   getConversation,
   getDraft,
@@ -59,6 +67,8 @@ export { CoreError };
 export class Core {
   private db: Db | undefined;
   private status: RecoveryStatus = { state: 'ok' };
+  /** The export read by the last preview, until it is imported or another one is read. */
+  private pendingImport: { id: string; conversations: ImportedConversation[] } | null = null;
   private readonly providers: ProviderService;
 
   constructor(
@@ -164,6 +174,28 @@ export class Core {
       case 'conversations.keep':
         this.providers.keep(request.streamId, request.conversationId);
         return null;
+      case 'import.preview': {
+        const db = this.requireDb();
+        let conversations: ImportedConversation[];
+        try {
+          const texts = readExportFiles(request.paths);
+          // No conversations file anywhere: not an export (users.json alone, a random zip…).
+          if (!texts.length) throw new CoreError('bad-export');
+          conversations = parseExports(texts);
+        } catch (error) {
+          if (error instanceof CoreError) throw error;
+          throw new CoreError('bad-export');
+        }
+        const id = randomUUID();
+        this.pendingImport = { id, conversations };
+        return { id, ...previewImport(db, conversations) };
+      }
+      case 'import.run': {
+        if (this.pendingImport?.id !== request.id) throw new CoreError('not-found');
+        const result = runImport(this.requireDb(), this.pendingImport.conversations);
+        this.pendingImport = null;
+        return result;
+      }
       case 'arena.stats':
         return arenaStats(this.requireDb(), request.blindOnly);
       case 'arena.clear':
