@@ -8,7 +8,8 @@
   --bg: #0b0c0d;
   --panel: #131416;
   --line: #232529;
-  --line-strong: #2c2f34;
+  /* Borders of fields and buttons: >= 3:1 on --bg and --panel (WCAG 1.4.11). */
+  --line-strong: #63666c;
   --ink: #e8e6e1;
   --mute: #8d8f94;
   --live: #5eead4;
@@ -48,7 +49,7 @@
   --bg: #f4f3ef;
   --panel: #ffffff;
   --line: #d6d4cd;
-  --line-strong: #bdbab2;
+  --line-strong: #8a877f;
   --ink: #141516;
   --mute: #5e6066;
   /* live/attention darkened from the canvas values (#0f8f7d, #b4561c) to reach AA on --bg */

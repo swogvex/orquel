@@ -57,6 +57,7 @@ const kindOf = async (promise: Promise<unknown>) => {
 };
 const signal = () => new AbortController().signal;
 const msgs = [{ role: 'user' as const, content: 'hola' }];
+const CONV = '0b5f6a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 
 const cap = (supported: boolean) => ({ supported });
 const claudeModel = (id: string, lifecycle = 'active') => ({
@@ -657,7 +658,9 @@ describe('provider service (through the core)', () => {
       accountId: ids.a,
       key: null,
       model: 'm',
-      messages: msgs,
+      conversationId: CONV,
+      modelName: 'm',
+      text: 'hola',
       effort: null,
     });
     await until(() => events.some((e) => e.type === 'done'));
@@ -752,7 +755,9 @@ describe('provider service (through the core)', () => {
         accountId: ids.a,
         key: null,
         model: 'm',
-        messages: msgs,
+        conversationId: CONV,
+        modelName: 'm',
+        text: 'hola',
         effort: null,
       });
     send(stream(1));
@@ -776,7 +781,9 @@ describe('provider service (through the core)', () => {
         accountId: ids.a,
         key: null,
         model: 'm',
-        messages: msgs,
+        conversationId: CONV,
+        modelName: 'm',
+        text: 'hola',
         effort: null,
       });
     for (let i = 0; i < MAX_STREAMS; i++) sendSlow(stream(10 + i));

@@ -167,6 +167,12 @@ test('connect local models, choose one with ctrl k, stream an answer and stop on
     await box.press('Enter');
     await expect(log.getByText('answering…')).toBeVisible();
     await expect(dot).toHaveAccessibleName('ollama: writing the answer');
+    // Every dot runs on the document clock, so any number of them breathe in step.
+    expect(
+      await page
+        .locator('.statusbar .dot')
+        .evaluateAll((dots) => dots.flatMap((d) => d.getAnimations().map((a) => a.startTime))),
+    ).toEqual([0]);
     // The answer keeps running while another section is open.
     await page.getByRole('button', { name: 'settings' }).click();
     await page.getByRole('button', { name: 'conversations' }).click();
@@ -258,8 +264,21 @@ test('keys stay in main, encrypted; bad inputs and unknown links are refused', a
     );
     await refused((o) => o.links.open('https://example.com' as never));
     await refused((o) =>
-      o.chat.send({ streamId: 'nope', accountId: 'x', model: 'm', messages: [], effort: null }),
+      o.chat.send({
+        streamId: 'nope',
+        conversationId: 'x',
+        accountId: 'x',
+        model: 'm',
+        modelName: 'm',
+        effort: null,
+        text: 'hi',
+      }),
     );
+    await refused((o) => o.conversations.get('not-an-id'));
+    await refused((o) =>
+      o.conversations.update({ id: '00000000-0000-4000-8000-000000000000', title: '' }),
+    );
+    await refused((o) => o.conversations.delete('../x'));
     await refused((o) => o.models.list('00000000-0000-4000-8000-000000000000'));
 
     await api(page, async (o) => {

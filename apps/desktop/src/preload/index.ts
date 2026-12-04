@@ -45,6 +45,14 @@ const api: OrquelApi = {
   models: {
     list: (accountId, refresh = false) => ipcRenderer.invoke(CH.listModels, { accountId, refresh }),
   },
+  conversations: {
+    list: (input) => ipcRenderer.invoke(CH.listConversations, input),
+    get: (id) => ipcRenderer.invoke(CH.getConversation, id),
+    update: (input) => ipcRenderer.invoke(CH.updateConversation, input),
+    trash: (id) => ipcRenderer.invoke(CH.trashConversation, id),
+    restore: (id) => ipcRenderer.invoke(CH.restoreConversation, id),
+    delete: (id) => ipcRenderer.invoke(CH.deleteConversation, id),
+  },
   chat: {
     send: (input) => ipcRenderer.invoke(CH.chatSend, input),
     cancel: (streamId) => ipcRenderer.invoke(CH.chatCancel, streamId),

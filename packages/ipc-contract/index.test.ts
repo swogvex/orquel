@@ -40,14 +40,20 @@ describe('ipc contract', () => {
     const send = {
       streamId: '10000000-0000-4000-8000-000000000001',
       accountId: '00000000-0000-4000-8000-000000000001',
+      conversationId: '30000000-0000-4000-8000-000000000001',
       model: 'm',
-      messages: [{ role: 'user', content: 'hola' }],
+      modelName: 'm',
+      text: 'hola',
       effort: null,
     };
     expect(ChatSendInput.safeParse(send).success).toBe(true);
+    expect(ChatSendInput.safeParse({ ...send, text: null }).success).toBe(true);
     expect(ChatSendInput.safeParse({ ...send, key: 'sk-smuggled-key' }).success).toBe(false);
+    // The renderer never sends a history: the core keeps it.
     expect(
       ChatSendInput.safeParse({ ...send, messages: [{ role: 'system', content: 'x' }] }).success,
     ).toBe(false);
+    expect(ChatSendInput.safeParse({ ...send, text: '' }).success).toBe(false);
+    expect(ChatSendInput.safeParse({ ...send, conversationId: '../x' }).success).toBe(false);
   });
 });

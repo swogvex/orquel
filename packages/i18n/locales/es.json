@@ -6,7 +6,9 @@
     "retry": "reintentar",
     "today": "hoy",
     "yesterday": "ayer",
-    "close": "cerrar"
+    "close": "cerrar",
+    "now": "ahora",
+    "minutes": "{count} min"
   },
   "language": {
     "en": "english",
@@ -384,6 +386,53 @@
     "noCaps": "solo texto",
     "free": "gratis"
   },
+  "conversations": {
+    "listLabel": "conversaciones",
+    "back": "conversaciones",
+    "search": "buscar conversaciones",
+    "searchIn": {
+      "active": "buscar · ctrl shift f",
+      "archived": "buscar en archivadas",
+      "trash": "buscar en la papelera"
+    },
+    "filterLabel": "filtrar por proveedor",
+    "all": "todos",
+    "failed": "no se pudieron cargar las conversaciones. vuelve a probar en un momento.",
+    "trashNote": "se borran para siempre 30 días después de llegar aquí.",
+    "pinned": "fijadas",
+    "group": {
+      "active": "recientes",
+      "archived": "archivadas",
+      "trash": "papelera"
+    },
+    "noMatch": "no hay coincidencias.",
+    "empty": {
+      "active": "aún no hay conversaciones. el primer mensaje empieza una.",
+      "archived": "nada archivado.",
+      "trash": "la papelera está vacía."
+    },
+    "showMore": "{count, plural, one {# más…} other {# más…}}",
+    "viewsLabel": "otras vistas",
+    "view": {
+      "archived": "archivadas · {count}",
+      "trash": "papelera · {count}"
+    },
+    "actionsFor": "acciones de {title}",
+    "menu": {
+      "rename": "renombrar",
+      "pin": "fijar",
+      "unpin": "dejar de fijar",
+      "archive": "archivar",
+      "unarchive": "sacar del archivo",
+      "trash": "mover a la papelera",
+      "restore": "recuperar",
+      "delete": "borrar para siempre"
+    },
+    "deleteTitle": "¿borrar para siempre?",
+    "deleteForever": "borrar para siempre",
+    "deleteBody": "«{title}» y todos sus mensajes se borran de este pc. no se puede deshacer; las copias hechas antes aún la contienen.",
+    "renameLabel": "nuevo nombre"
+  },
   "chat": {
     "newConversation": "conversación nueva",
     "pickModel": "elegir modelo",
@@ -391,7 +440,7 @@
     "new": "nueva",
     "messages": "mensajes",
     "emptyTitle": "hablando con {model}",
-    "emptyBody": "escribe abajo. esta conversación aún no se guarda: al cerrar orquel se borra.",
+    "emptyBody": "escribe abajo. se guarda en este pc mientras hablas.",
     "chooseTitle": "elige un modelo para empezar",
     "chooseBody": "pulsa ctrl k para elegir un modelo",
     "you": "tú",
