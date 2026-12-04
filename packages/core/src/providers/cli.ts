@@ -13,7 +13,8 @@ import { ProviderError } from './types';
 
 const MAX_LINE = 4 * 1024 * 1024;
 /** Variables that would make the CLI bill an API key or another endpoint instead of the plan. */
-const DROPPED_ENV = /^(ANTHROPIC_|CLAUDE_CODE_USE_|ELECTRON_|ORQUEL_)/;
+const DROPPED_ENV =
+  /^(ANTHROPIC_|CLAUDE_CODE_USE_|OPENAI_|CODEX_API_KEY|CODEX_ACCESS_TOKEN|ELECTRON_|ORQUEL_)/;
 
 /** Where the CLI lives: PATH first, then the official native installer's folder (PATH not refreshed yet). */
 function claudeBinary(): string {
@@ -37,10 +38,23 @@ function copilotBinary(): string {
   return process.platform === 'win32' && existsSync(local) ? local : 'copilot';
 }
 
+/** Codex CLI: the official winget install links it here, else PATH. */
+function codexBinary(): string {
+  const linked = join(
+    process.env['LOCALAPPDATA'] ?? join(homedir(), 'AppData', 'Local'),
+    'Microsoft',
+    'WinGet',
+    'Links',
+    'codex.exe',
+  );
+  return process.platform === 'win32' && existsSync(linked) ? linked : 'codex';
+}
+
 /** The CLIs Orquel can run, how to find each one and how it signs in (its own command, its own flow). */
 export const CLIS = {
   'claude-code': { title: 'Claude Code', binary: claudeBinary, signIn: ['auth', 'login'] },
   copilot: { title: 'GitHub Copilot', binary: copilotBinary, signIn: ['login'] },
+  codex: { title: 'Codex', binary: codexBinary, signIn: ['login'] },
 } as const satisfies Partial<
   Record<ProviderId, { title: string; binary: () => string; signIn: readonly string[] }>
 >;
@@ -55,7 +69,7 @@ export function cliEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv 
 }
 
 /**
- * Opens the CLI's own sign-in (`claude auth login`, `copilot login`) in its own console window: the user signs in inside the CLI's flow and
+ * Opens the CLI's own sign-in (`claude auth login`, `copilot login`, `codex login`) in its own console window: the user signs in inside the CLI's flow and
  * Orquel never sees it. The path and arguments come from CLIS (no quotes possible); nothing from the page.
  */
 let lastSignIn = 0;

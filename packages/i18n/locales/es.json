@@ -323,7 +323,7 @@
     "none": {
       "status": "ningún proveedor conectado",
       "title": "orquel necesita al menos una clave para hablar con un modelo.",
-      "body": "conecta un proveedor con su propia clave de api, usa tu plan de claude o copilot con sus propias apps o usa modelos locales gratis con ollama. los modelos gratuitos de cada proveedor también funcionan.",
+      "body": "conecta un proveedor con su propia clave de api, usa tu plan de claude, chatgpt o copilot con sus propias apps o usa modelos locales gratis con ollama. los modelos gratuitos de cada proveedor también funcionan.",
       "useLocal": "usar modelos locales",
       "noAccount": "orquel no tiene cuenta propia: no hay usuario ni contraseña de orquel. cada proveedor se conecta con su propia clave de api, guardada cifrada en este pc, o con su propia app con tu cuenta.",
       "listTitle": "conectar un proveedor",
@@ -353,6 +353,7 @@
       "lmstudio": "cualquier modelo descargado",
       "claude-code": "tu plan de claude · vía cli",
       "copilot": "gpt, claude, gemini… · tu plan de copilot · vía cli",
+      "codex": "gpt · tu plan de chatgpt · vía cli",
       "custom": "cualquier servidor compatible con openai (groq, llama.cpp, vllm…)"
     },
     "cli": {

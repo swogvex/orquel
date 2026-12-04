@@ -6,6 +6,7 @@ import type {
   BackupInfo,
   ChatEvent,
   ChatSendInput,
+  CliProvider,
   CompareInput,
   ConnectInput,
   ConversationDetail,
@@ -204,8 +205,8 @@ export interface OrquelApi {
     onChanged(cb: () => void): () => void;
   };
   cli: {
-    /** Opens the CLI's own sign-in (Claude Code, Copilot) in a console window. */
-    signIn(provider: 'claude-code' | 'copilot'): Promise<void>;
+    /** Opens the CLI's own sign-in (Claude Code, Copilot, Codex) in a console window. */
+    signIn(provider: CliProvider): Promise<void>;
   };
   app: {
     /** How the previous session ended, so the UI can show the recovery screen or notice. */

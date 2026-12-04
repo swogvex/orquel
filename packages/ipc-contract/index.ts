@@ -55,20 +55,20 @@ export const ProviderId = z.enum([
   'lmstudio',
   'claude-code',
   'copilot',
+  'codex',
   'custom',
 ]);
 export type ProviderId = z.infer<typeof ProviderId>;
 
 /** Providers reached through the user's own CLI and plan (ADR-025). */
-export const CliProvider = z.enum(['claude-code', 'copilot']);
+export const CliProvider = z.enum(['claude-code', 'copilot', 'codex']);
 export type CliProvider = z.infer<typeof CliProvider>;
 
-/** Providers that run on this PC and need no key (Claude Code, Copilot: the user's own CLI and plan). */
+/** Providers that run on this PC and need no key (local models, and every CLI: the user's own plan). */
 export const LOCAL_PROVIDERS: readonly ProviderId[] = [
   'ollama',
   'lmstudio',
-  'claude-code',
-  'copilot',
+  ...CliProvider.options,
 ];
 /** Providers whose key may be left empty (a local server or gateway that needs none). */
 export const OPTIONAL_KEY: readonly ProviderId[] = ['custom'];
@@ -523,6 +523,7 @@ export const ModelsListInput = z.strictObject({ accountId: AccountId, refresh: z
 /** Fixed external pages the app may open in the browser; the renderer never sends a URL. */
 export const EXTERNAL_LINKS = {
   'claude-code-install': 'https://code.claude.com/docs/en/setup',
+  'codex-install': 'https://learn.chatgpt.com/docs/cli',
   'copilot-install':
     'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli',
   'anthropic-keys': 'https://console.anthropic.com/settings/keys',
