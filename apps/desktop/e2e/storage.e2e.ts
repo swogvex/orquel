@@ -280,6 +280,11 @@ for (const [w, h] of [
     await openStorage(page);
     await page.getByRole('button', { name: 'back up now' }).click();
     await expect(page.locator('.backup-list').getByRole('listitem')).toHaveCount(2);
+    // Main and side column titles share one line when side by side.
+    const tops = await page
+      .locator('.section-head .section-title')
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
+    if (w >= 1280) expect(Math.abs((tops[0] ?? 0) - (tops[2] ?? 1))).toBeLessThanOrEqual(0.5);
     await page.screenshot({ path: join(SHOTS, `${w}-night-storage.png`) });
     await page.getByRole('button', { name: 'appearance' }).click();
     await page.getByRole('radiogroup', { name: 'theme' }).getByText('day').click();

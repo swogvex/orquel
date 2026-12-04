@@ -1,0 +1,154 @@
+[
+  {
+    "uuid": "5d1c2b8e-7a3f-4c41-9b0e-1f2a3b4c5d6e",
+    "name": "Índice HNSW o IVF-PQ",
+    "summary": "",
+    "created_at": "2025-03-02T10:00:00.000000Z",
+    "updated_at": "2025-03-02T10:06:30.000000Z",
+    "account": { "uuid": "0a0b0c0d-0000-4000-8000-000000000001" },
+    "chat_messages": [
+      {
+        "uuid": "a1000000-0000-4000-8000-000000000001",
+        "text": "",
+        "content": [
+          {
+            "start_timestamp": "2025-03-02T10:00:00.000000Z",
+            "stop_timestamp": "2025-03-02T10:00:00.000000Z",
+            "type": "text",
+            "text": "¿HNSW o IVF-PQ para 5 millones de embeddings que cambian a diario?",
+            "citations": []
+          }
+        ],
+        "sender": "human",
+        "created_at": "2025-03-02T10:00:00.000000Z",
+        "updated_at": "2025-03-02T10:00:00.000000Z",
+        "attachments": [],
+        "files": [],
+        "parent_message_uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      {
+        "uuid": "a1000000-0000-4000-8000-000000000002",
+        "text": "",
+        "content": [
+          {
+            "type": "thinking",
+            "thinking": "Compare recall, memory and update cost.",
+            "summaries": []
+          },
+          {
+            "type": "text",
+            "text": "Usa HNSW si priorizas recall con poca latencia y te cabe el índice en memoria.",
+            "citations": []
+          }
+        ],
+        "sender": "assistant",
+        "created_at": "2025-03-02T10:00:20.000000Z",
+        "updated_at": "2025-03-02T10:00:20.000000Z",
+        "attachments": [],
+        "files": [],
+        "parent_message_uuid": "a1000000-0000-4000-8000-000000000001"
+      },
+      {
+        "uuid": "a1000000-0000-4000-8000-000000000003",
+        "text": "",
+        "content": [{ "type": "text", "text": "¿Y si la RAM es limitada?", "citations": [] }],
+        "sender": "human",
+        "created_at": "2025-03-02T10:02:00.000000Z",
+        "updated_at": "2025-03-02T10:02:00.000000Z",
+        "attachments": [],
+        "files": [],
+        "parent_message_uuid": "a1000000-0000-4000-8000-000000000002"
+      },
+      {
+        "uuid": "a1000000-0000-4000-8000-000000000004",
+        "text": "",
+        "content": [
+          {
+            "type": "tool_use",
+            "name": "web_search",
+            "input": { "query": "IVF-PQ memory footprint" }
+          },
+          {
+            "type": "tool_result",
+            "name": "web_search",
+            "content": [{ "type": "text", "text": "…" }]
+          },
+          {
+            "type": "text",
+            "text": "Entonces IVF-PQ con re-ranking: ocupa mucha menos memoria.",
+            "citations": []
+          }
+        ],
+        "sender": "assistant",
+        "created_at": "2025-03-02T10:02:30.000000Z",
+        "updated_at": "2025-03-02T10:02:30.000000Z",
+        "attachments": [],
+        "files": [],
+        "parent_message_uuid": "a1000000-0000-4000-8000-000000000003"
+      },
+      {
+        "uuid": "a1000000-0000-4000-8000-000000000005",
+        "text": "",
+        "content": [{ "type": "text", "text": "¿Y si la RAM sobra?", "citations": [] }],
+        "sender": "human",
+        "created_at": "2025-03-02T10:06:00.000000Z",
+        "updated_at": "2025-03-02T10:06:00.000000Z",
+        "attachments": [],
+        "files": [],
+        "parent_message_uuid": "a1000000-0000-4000-8000-000000000002"
+      },
+      {
+        "uuid": "a1000000-0000-4000-8000-000000000006",
+        "text": "",
+        "content": [{ "type": "text", "text": "Entonces HNSW, sin duda.", "citations": [] }],
+        "sender": "assistant",
+        "created_at": "2025-03-02T10:06:30.000000Z",
+        "updated_at": "2025-03-02T10:06:30.000000Z",
+        "attachments": [],
+        "files": [],
+        "parent_message_uuid": "a1000000-0000-4000-8000-000000000005"
+      }
+    ]
+  },
+  {
+    "uuid": "6e2d3c9f-8b4a-4d52-8c1f-2a3b4c5d6e7f",
+    "name": "",
+    "summary": "",
+    "created_at": "2025-03-05T08:00:00.000000Z",
+    "updated_at": "2025-03-05T08:00:10.000000Z",
+    "account": { "uuid": "0a0b0c0d-0000-4000-8000-000000000001" },
+    "chat_messages": [
+      {
+        "uuid": "b2000000-0000-4000-8000-000000000001",
+        "text": "Receta rápida de ramen",
+        "content": [],
+        "sender": "human",
+        "created_at": "2025-03-05T08:00:00.000000Z",
+        "updated_at": "2025-03-05T08:00:00.000000Z",
+        "attachments": [],
+        "files": [{ "file_name": "foto.jpg" }],
+        "parent_message_uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      {
+        "uuid": "b2000000-0000-4000-8000-000000000002",
+        "text": "",
+        "content": [{ "type": "text", "text": "Caldo, miso, fideos y huevo.", "citations": [] }],
+        "sender": "assistant",
+        "created_at": "2025-03-05T08:00:10.000000Z",
+        "updated_at": "2025-03-05T08:00:10.000000Z",
+        "attachments": [],
+        "files": [],
+        "parent_message_uuid": "b2000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  {
+    "uuid": "7f3e4d0a-9c5b-4e63-9d2a-3b4c5d6e7f80",
+    "name": "Vacía",
+    "summary": "",
+    "created_at": "2025-03-06T08:00:00.000000Z",
+    "updated_at": "2025-03-06T08:00:00.000000Z",
+    "account": { "uuid": "0a0b0c0d-0000-4000-8000-000000000001" },
+    "chat_messages": []
+  }
+]

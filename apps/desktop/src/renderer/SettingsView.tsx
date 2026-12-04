@@ -16,6 +16,8 @@ type Props = {
   locked: boolean;
   /** Settings › providers, built by the app (it owns the accounts and the connect dialog). */
   providers: ReactNode;
+  /** After an import: go to the conversations. */
+  onOpenConversations: () => void;
 };
 
 export function SettingsView({
@@ -26,6 +28,7 @@ export function SettingsView({
   damaged,
   locked,
   providers,
+  onOpenConversations,
 }: Props) {
   const { t } = useTranslation();
   const choice = <K extends keyof Settings>(
@@ -63,7 +66,11 @@ export function SettingsView({
       </nav>
       <div className="settings-page">
         {page === 'storage' ? (
-          <StorageView damaged={damaged} locked={locked} />
+          <StorageView
+            damaged={damaged}
+            locked={locked}
+            onOpenConversations={onOpenConversations}
+          />
         ) : page === 'providers' ? (
           providers
         ) : (

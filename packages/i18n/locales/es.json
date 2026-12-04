@@ -543,6 +543,29 @@
       "cleared": "arena borrada"
     }
   },
+  "importer": {
+    "title": "importar conversaciones",
+    "hint": "trae aquí tu historial de chatgpt o claude: elige la exportación que descargaste (los zip, o conversations.json). se lee solo en este pc.",
+    "choose": "elegir archivos de exportación…",
+    "reading": "leyendo…",
+    "importing": "importando…",
+    "source": {
+      "chatgpt": "exportación de chatgpt",
+      "claude": "exportación de claude"
+    },
+    "counts": "{conversations, plural, one {# conversación} other {# conversaciones}} · {messages, plural, one {# mensaje} other {# mensajes}}",
+    "range": "del {from} al {to}",
+    "alreadyHere": "{count, plural, one {# conversación ya está aquí y se omite} other {# conversaciones ya están aquí y se omiten}}",
+    "nothingNew": "nada nuevo: todo lo de esta exportación ya está aquí.",
+    "run": "{count, plural, one {importar # conversación} other {importar # conversaciones}}",
+    "done": "{count, plural, =0 {nada nuevo que importar} one {# conversación importada} other {# conversaciones importadas}}",
+    "open": "abrir conversaciones",
+    "error": {
+      "too-big": "un archivo pasa de 1 GB: importa la exportación en partes más pequeñas.",
+      "bad-export": "esto no es una exportación de chatgpt o claude (no hay conversaciones dentro).",
+      "failed": "no se pudo importar. no se cambió nada; vuelve a probar."
+    }
+  },
   "chat": {
     "newConversation": "conversación nueva",
     "pickModel": "elegir modelo",

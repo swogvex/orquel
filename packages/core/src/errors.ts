@@ -2,7 +2,16 @@
 export class CoreError extends Error {
   constructor(
     readonly code:
-      'not-ready' | 'not-found' | 'damaged' | 'newer-version' | 'too-soon' | 'busy' | 'failed',
+      | 'not-ready'
+      | 'not-found'
+      | 'damaged'
+      | 'newer-version'
+      | 'too-soon'
+      | 'busy'
+      | 'failed'
+      // Import: a file over the size limit, or one that is not a ChatGPT or Claude export.
+      | 'too-big'
+      | 'bad-export',
   ) {
     super(code);
   }

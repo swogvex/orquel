@@ -756,3 +756,68 @@ test('compare: the same question to two models, blind mode, and keeping one answ
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('import a ChatGPT and a Claude export: preview, import, open, and nothing twice', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
+  const { app, page } = await launch(dir);
+  try {
+    await page.getByRole('button', { name: 'use local models' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'start' }).click();
+    await expect(page.getByRole('contentinfo')).toContainText('ollama');
+    const fixtures = join(__dirname, '../../../packages/core/test-fixtures/imports');
+    const files = [
+      join(fixtures, 'chatgpt-conversations.json'),
+      join(fixtures, 'claude-conversations.json'),
+    ];
+    await app.evaluate(({ dialog }, paths) => {
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: paths })) as never;
+    }, files);
+
+    await page.getByRole('button', { name: 'settings' }).click();
+    await page
+      .getByRole('navigation', { name: 'settings sections' })
+      .getByRole('button', { name: 'storage and backups' })
+      .click();
+    const section = page.getByRole('region', { name: 'import conversations' });
+    await section.getByRole('button', { name: 'choose export files…' }).click();
+    const box = section.locator('.import-preview');
+    await expect(box).toContainText('chatgpt export + claude export');
+    await expect(box).toContainText('4 conversations · 14 messages');
+    await expect(box).toContainText('from');
+    await axe(page);
+    await page.screenshot({ path: join(SHOTS, '1280-night-import-preview.png') });
+    await box.getByRole('button', { name: 'import 4 conversations' }).click();
+    await expect(section.getByRole('status')).toHaveText('4 conversations imported');
+
+    // Again: nothing new.
+    await section.getByRole('button', { name: 'choose export files…' }).click();
+    await expect(box).toContainText('nothing new');
+    await expect(box).toContainText('4 conversations are already here');
+    await box.getByRole('button', { name: 'close' }).click();
+    await section.getByRole('button', { name: 'choose export files…' }).click();
+    await box.getByRole('button', { name: 'close' }).click();
+
+    // Not an export: a clear message, nothing changes.
+    await app.evaluate(
+      ({ dialog }, path) => {
+        dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as never;
+      },
+      join(fixtures, 'README.md'),
+    );
+    await section.getByRole('button', { name: 'choose export files…' }).click();
+    await expect(section.getByRole('status')).toContainText('not a chatgpt or claude export');
+
+    // The imported conversations are there, with their versions.
+    await page.getByRole('button', { name: 'conversations' }).click();
+    const list = page.getByRole('complementary', { name: 'conversations' });
+    await expect(list.locator('.conv-item')).toHaveCount(4);
+    await list.getByRole('button', { name: 'Índice HNSW o IVF-PQ', exact: true }).click();
+    const log = page.getByRole('log', { name: 'messages' });
+    await expect(log).toContainText('Entonces HNSW, sin duda.');
+    await expect(log.locator('.branch-nav')).toHaveText('‹2/2›');
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
