@@ -118,7 +118,9 @@ test('conversations are saved, searched, renamed, pinned, archived, trashed and 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'vectors for five million embeddings',
     );
-    await expect(page.locator('.crumbs')).toContainText('vectors for five million embeddings');
+    await expect(
+      page.getByRole('tab', { name: 'vectors for five million embeddings', selected: true }),
+    ).toBeVisible();
 
     await page.getByRole('button', { name: 'new', exact: true }).click();
     await expect(log).not.toContainText('vectors');
@@ -273,6 +275,143 @@ test('conversations are saved, searched, renamed, pinned, archived, trashed and 
         await page.screenshot({ path: join(SHOTS, `${width}-${theme}-conversations-list.png`) });
       }
     }
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('tabs, up to four panels, dividers, focus mode and the layout coming back', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
+  let { app, page } = await launch(dir);
+  try {
+    await page.getByRole('button', { name: 'use local models' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'start' }).click();
+    await expect(page.getByRole('contentinfo')).toContainText('ollama');
+    await page.keyboard.press('Control+k');
+    await page
+      .getByRole('dialog', { name: 'model' })
+      .getByRole('option', { name: /qwen3:14b/ })
+      .dblclick();
+    const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+    const panels = page.locator('.panel:not([hidden])');
+
+    await say(page, 'alpha');
+    await expect(tab('alpha')).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Control+t');
+    await expect(page.getByRole('tab', { name: 'new conversation' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await say(page, 'beta');
+    await expect(tab('beta')).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Control+Tab');
+    await expect(tab('alpha')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('log', { name: 'messages' }).first()).toContainText('echo: alpha');
+
+    // Ctrl \ opens the hidden tab beside; the focused panel is marked.
+    await page.keyboard.press('Control+Backslash');
+    await expect(panels).toHaveCount(2);
+    await expect(page.locator('.panel[data-focused]')).toContainText('echo: beta');
+    // The divider moves with the arrow keys and stops at 20 %.
+    const divider = page.getByRole('separator', { name: 'panel width' });
+    await divider.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(divider).toHaveAttribute('aria-valuenow', '55');
+    for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft');
+    await expect(divider).toHaveAttribute('aria-valuenow', '20');
+    await divider.dblclick();
+    await expect(divider).toHaveAttribute('aria-valuenow', '50');
+
+    // Four panels make a 2 x 2 grid; side by side panels share their header line.
+    await page.getByRole('button', { name: 'split' }).click();
+    await page.getByRole('button', { name: 'split' }).click();
+    await expect(panels).toHaveCount(4);
+    await expect(page.getByRole('button', { name: 'split' })).toBeDisabled();
+    const heads = await page.locator('.panel:not([hidden]) .chat-head').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, bottom: r.bottom, width: r.width };
+      }),
+    );
+    expect(Math.abs((heads[0]?.bottom ?? 0) - (heads[1]?.bottom ?? 1))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((heads[2]?.bottom ?? 0) - (heads[3]?.bottom ?? 1))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((heads[0]?.x ?? 0) - (heads[2]?.x ?? 1))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((heads[0]?.width ?? 0) - (heads[1]?.width ?? 1))).toBeLessThanOrEqual(1.5);
+    expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+    await axe(page);
+    for (const theme of ['night', 'day'] as const) {
+      await page.evaluate(`window.orquel.settings.set({ theme: '${theme}' })`);
+      await page.reload();
+      await expect(panels).toHaveCount(4);
+      for (const width of [960, 1280, 1920]) {
+        await app.evaluate(({ BrowserWindow }, w) => {
+          BrowserWindow.getAllWindows()[0]?.setContentSize(w, Math.round((w * 10) / 16));
+        }, width);
+        await page.waitForTimeout(150);
+        expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(
+          true,
+        );
+        // Narrow panels fold the list away; nothing is cut off at the top of a panel.
+        await expect(page.getByRole('complementary', { name: 'conversations' })).toHaveCount(
+          width === 960 ? 0 : 1,
+        );
+        const tops = await page.locator('.panel:not([hidden])').evaluateAll((els) =>
+          els.map((el) => {
+            // Welcome text of an empty panel: it must start inside the panel.
+            const log = el.querySelector('.chat-log');
+            const first = log?.querySelector('.chat-empty');
+            return first && log
+              ? first.getBoundingClientRect().top - log.getBoundingClientRect().top
+              : 0;
+          }),
+        );
+        expect(Math.min(...tops)).toBeGreaterThanOrEqual(0);
+        // Tabs keep their full width when there is room for them.
+        if (width === 1920)
+          expect((await page.getByRole('tab').first().boundingBox())?.width).toBeGreaterThan(200);
+        // The selected tab is fully in view.
+        const strip = await page.locator('.tab-strip').boundingBox();
+        const selected = await page.getByRole('tab', { selected: true }).boundingBox();
+        expect((selected?.x ?? 0) + (selected?.width ?? 0)).toBeLessThanOrEqual(
+          (strip?.x ?? 0) + (strip?.width ?? 0) + 0.5,
+        );
+        await page.screenshot({ path: join(SHOTS, `${width}-${theme}-panels-4.png`) });
+      }
+    }
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800);
+    });
+
+    // Closing a panel keeps its tab; Ctrl W closes the focused tab.
+    await page.getByRole('button', { name: 'close panel 4' }).click();
+    await expect(panels).toHaveCount(3);
+    await expect(page.getByRole('tab')).toHaveCount(4);
+
+    // Focus mode hides the rail and the list.
+    await page.keyboard.press('Control+.');
+    await expect(page.getByRole('navigation', { name: 'sections' })).toBeHidden();
+    await expect(page.getByRole('complementary', { name: 'conversations' })).toHaveCount(0);
+    await page.screenshot({ path: join(SHOTS, '1280-night-focus-mode.png') });
+    await page.keyboard.press('Control+.');
+    await expect(page.getByRole('navigation', { name: 'sections' })).toBeVisible();
+
+    // An answer keeps going in its panel while another panel is used.
+    await page.locator('.panel[data-focused] .composer-input').fill('slow');
+    await page.locator('.panel[data-focused] .composer-input').press('Enter');
+    await expect(page.locator('.panel[data-focused]')).toContainText('answering…');
+    await page.locator('.panel:not([hidden])').first().click();
+    await expect(page.locator('.panel:not([hidden])').nth(2)).toContainText('answering…');
+
+    // The layout comes back after a restart.
+    await app.close();
+    ({ app, page } = await launch(dir));
+    await expect(page.locator('.panel:not([hidden])')).toHaveCount(3);
+    await expect(page.getByRole('tab')).toHaveCount(4);
+    await expect(page.getByRole('tab', { name: 'alpha', exact: true })).toBeVisible();
+    await page.keyboard.press('Control+w');
+    await expect(page.getByRole('tab')).toHaveCount(3);
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

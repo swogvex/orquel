@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
 import { SECTIONS, type Section, type Settings, type SettingsPatch } from '../shared/settings';
@@ -12,6 +12,15 @@ import type { ProviderId } from '@orquel/ipc-contract';
 import { ChatPanel, type Activity, type ChatAction } from './ChatPanel';
 import { ConversationList } from './ConversationList';
 import { StatusBar } from './StatusBar';
+import {
+  arrangement,
+  initialLayout,
+  layoutReducer,
+  loadSession,
+  saveSession,
+  type Tab,
+} from './layout';
+import { Panels, Tabs } from './Workspace';
 import { ConnectDialog } from './ConnectDialog';
 import { ModelPalette, type ModelChoice } from './ModelPalette';
 import { NoProviders } from './NoProviders';
@@ -41,21 +50,14 @@ function loadChoice(): ModelChoice | null {
   }
 }
 
-const OPEN_KEY = 'orquel.conversation';
-/** The conversation open when the app last closed; per PC, like the model choice. */
+/** The conversation open before tabs existed: it becomes the first tab once. */
 function loadOpen(): string | null {
   try {
-    return localStorage.getItem(OPEN_KEY);
+    const id = localStorage.getItem('orquel.conversation');
+    localStorage.removeItem('orquel.conversation');
+    return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
   } catch {
     return null;
-  }
-}
-function saveOpen(id: string | null) {
-  try {
-    if (id) localStorage.setItem(OPEN_KEY, id);
-    else localStorage.removeItem(OPEN_KEY);
-  } catch {
-    // Not remembered across restarts; nothing else depends on it.
   }
 }
 const remember = (c: ModelChoice) => {
@@ -65,6 +67,9 @@ const remember = (c: ModelChoice) => {
     // Not remembered across restarts; the choice still applies now.
   }
 };
+
+/** Width of the conversation list column (styles.css .workspace). */
+const LIST_WIDTH = 264;
 
 const GLYPH: Record<Section, string> = {
   conversations: '[c]',
@@ -91,32 +96,59 @@ export function App({ initial }: { initial: Settings }) {
   // Each request opens the palette (a counter, not a flag: Esc then Ctrl K fast must reopen it).
   const [paletteRequest, setPaletteRequest] = useState(0);
   const openPalette = () => setPaletteRequest((n) => n + 1);
-  const [choice, setChoice] = useState<ModelChoice | null>(loadChoice);
-  const [activity, setActivity] = useState<Partial<Record<ProviderId, Activity>>>({});
-  const onActivity = (provider: ProviderId, a: Activity | null) =>
-    setActivity((all) =>
-      a
-        ? { ...all, [provider]: a }
-        : Object.fromEntries(Object.entries(all).filter(([key]) => key !== provider)),
-    );
+  const [layout, dispatch] = useReducer(
+    layoutReducer,
+    null,
+    () => loadSession() ?? initialLayout(loadChoice(), loadOpen()),
+  );
+  useEffect(() => saveSession(layout), [layout]);
+  const focusedTab = layout.tabs.find((tab) => tab.id === layout.panels[layout.focused]);
+  const choice = focusedTab?.choice ?? null;
+  // What each tab is doing, merged per provider for the status bar (writing beats waiting beats
+  // failed), and which conversations are being written, for the list and the tabs.
+  const [activities, setActivities] = useState<
+    Record<string, Partial<Record<ProviderId, Activity>>>
+  >({});
+  const [liveByTab, setLiveByTab] = useState<Record<string, ReadonlySet<string>>>({});
+  const tabIds = new Set(layout.tabs.map((tab) => tab.id));
+  const activity = useMemo(() => {
+    const rank = { streaming: 3, waiting: 2, error: 1 } as const;
+    const merged: Partial<Record<ProviderId, Activity>> = {};
+    for (const [tabId, perTab] of Object.entries(activities)) {
+      if (!layout.tabs.some((tab) => tab.id === tabId)) continue;
+      for (const [provider, a] of Object.entries(perTab) as [ProviderId, Activity][]) {
+        const now = merged[provider];
+        if (!now || rank[a.state] > rank[now.state]) merged[provider] = a;
+      }
+    }
+    return merged;
+  }, [activities, layout.tabs]);
+  const live = useMemo(
+    () =>
+      new Set(
+        Object.entries(liveByTab)
+          .filter(([tabId]) => tabIds.has(tabId))
+          .flatMap(([, ids]) => [...ids]),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tabIds is derived from layout.tabs
+    [liveByTab, layout.tabs],
+  );
   const accountList = accounts.state === 'ok' ? accounts.data : [];
-  const [openId, setOpenId] = useState<string | null>(loadOpen);
-  const [openTitle, setOpenTitle] = useState<string | null>(null);
   const [listVersion, setListVersion] = useState(0);
-  const [live, setLive] = useState<ReadonlySet<string>>(new Set());
   const [searchRequest, setSearchRequest] = useState(0);
   // Whether any conversation is stored (any view); null until the core answers.
   const [hasConversations, setHasConversations] = useState<boolean | null>(null);
-  // The id a new conversation will get; a fresh one each time a new conversation starts.
-  const [draftKey, setDraftKey] = useState(() => crypto.randomUUID());
-  const open = (id: string | null) => {
-    setOpenId(id);
-    saveOpen(id);
-    if (id === null) {
-      setDraftKey(crypto.randomUUID());
-      setOpenTitle(null);
-    }
-  };
+  const [workspaceWidth, setWorkspaceWidth] = useState(0);
+  const [listOpen, setListOpen] = useState(false);
+  // Stable, so the observer is set up once per mount, not on every render.
+  const measureWorkspace = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setWorkspaceWidth(entry?.contentRect.width ?? 0),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     window.orquel.conversations.list({ view: 'active', query: '', limit: 1 }).then(
@@ -150,11 +182,39 @@ export function App({ initial }: { initial: Settings }) {
   const locked = recovery === 'locked';
   const damaged = recovery === 'corrupt' || locked;
 
+  const closeTab = (id: string) => dispatch({ type: 'closeTab', id, choice: loadChoice() });
+  const newTab = () => {
+    update({ section: 'conversations' });
+    dispatch({ type: 'newTab', choice: choice ?? loadChoice() });
+  };
+
   // Ctrl K opens the model palette from anywhere once a provider is connected.
   const canPick = accountList.length > 0 && !damaged;
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && canPick) {
+      const ctrl = e.ctrlKey && !e.altKey;
+      const inWorkspace = section === 'conversations' && !damaged;
+      if (ctrl && !e.shiftKey && e.key.toLowerCase() === 't' && !damaged) {
+        e.preventDefault();
+        newTab();
+      } else if (ctrl && !e.shiftKey && e.key.toLowerCase() === 'w' && inWorkspace) {
+        e.preventDefault();
+        if (focusedTab) closeTab(focusedTab.id);
+      } else if (ctrl && e.key === 'Tab' && inWorkspace) {
+        e.preventDefault();
+        dispatch({ type: 'cycleTab', step: e.shiftKey ? -1 : 1 });
+      } else if (ctrl && !e.shiftKey && e.key === '\\' && inWorkspace) {
+        // Ctrl \ opens one more panel beside the others (up to four).
+        e.preventDefault();
+        dispatch({ type: 'split', choice });
+      } else if (ctrl && !e.shiftKey && e.key === '.' && inWorkspace) {
+        // Ctrl . toggles focus mode: no rail and no list, only the panels.
+        e.preventDefault();
+        dispatch({ type: 'toggleFocus' });
+      } else if (ctrl && !e.shiftKey && /^[1-4]$/.test(e.key) && inWorkspace) {
+        e.preventDefault();
+        dispatch({ type: 'focusPanel', index: Number(e.key) - 1 });
+      } else if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && canPick) {
         e.preventDefault();
         openPalette();
       } else if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
@@ -170,21 +230,22 @@ export function App({ initial }: { initial: Settings }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canPick]);
+  });
 
   const choose = (c: ModelChoice) => {
-    setChoice(c);
+    if (focusedTab) dispatch({ type: 'setChoice', tabId: focusedTab.id, choice: c });
     remember(c);
     if (section !== 'conversations') update({ section: 'conversations' });
   };
   /** Opening a conversation picks its last model again, when that account is still connected. */
   const resume = (
+    tab: Tab,
     c: { accountId: string; model: string; modelName: string; effort: string | null } | null,
   ) => {
     if (!c || !accountList.some((a) => a.id === c.accountId)) return;
     const next = { accountId: c.accountId, model: c.model, name: c.modelName, effort: c.effort };
-    setChoice(next);
-    remember(next);
+    if (JSON.stringify(next) !== JSON.stringify(tab.choice))
+      dispatch({ type: 'setChoice', tabId: tab.id, choice: next });
   };
   const openConnect = (provider?: ProviderId) => setConnect({ open: true, provider });
   const onChatAction = (action: ChatAction) => {
@@ -215,15 +276,107 @@ export function App({ initial }: { initial: Settings }) {
   // The workspace (list + chat) shows once a provider is connected or a conversation exists.
   const workspace =
     !damaged && accounts.state === 'ok' && (accountList.length > 0 || hasConversations === true);
+  const several = layout.panels.length > 1;
+  // Panels narrower than ~360 px fold the list away; the "list" button brings it back.
+  const panelsWidth = workspaceWidth - LIST_WIDTH;
+  const narrow = several && panelsWidth / arrangement(layout.panels.length, panelsWidth).cols < 360;
+  const showList = hasConversations === true && !layout.focus && (!narrow || listOpen);
+  const inWorkspace = section === 'conversations' && workspace;
+  const chat = (tab: Tab, shown: boolean, index: number) => (
+    <ChatPanel
+      accounts={accountList}
+      choice={tab.choice}
+      conversationId={tab.conversationId}
+      draftKey={tab.draftKey}
+      title={tab.title}
+      onAction={onChatAction}
+      onActivity={(provider, a) =>
+        setActivities((all) => {
+          const others = Object.entries(all[tab.id] ?? {}).filter(([p]) => p !== provider);
+          return { ...all, [tab.id]: Object.fromEntries(a ? [...others, [provider, a]] : others) };
+        })
+      }
+      onConversation={(id) =>
+        dispatch({ type: 'setConversation', tabId: tab.id, conversationId: id })
+      }
+      onChoice={(c) => resume(tab, c)}
+      onTitle={(title) =>
+        tab.title !== title && dispatch({ type: 'setTitle', tabId: tab.id, title })
+      }
+      onSaved={() => {
+        setHasConversations(true);
+        setListVersion((n) => n + 1);
+      }}
+      onLive={(ids) => setLiveByTab((all) => ({ ...all, [tab.id]: ids }))}
+      noProviders={accountList.length ? undefined : <NoProviders onConnect={openConnect} />}
+      hidden={section !== 'conversations' || !shown}
+      compact={several}
+      actions={
+        several && (
+          <button
+            type="button"
+            className="button button-small"
+            aria-label={t('panels.close', { n: index + 1 })}
+            title={t('panels.closeHint')}
+            onClick={() => dispatch({ type: 'closePanel', index })}
+          >
+            ×
+          </button>
+        )
+      }
+    />
+  );
   return (
-    <div className="shell">
+    <div className="shell" data-focus-mode={(inWorkspace && layout.focus) || undefined}>
       <TitleBar
-        trail={[
-          t(`section.${section}`),
-          ...(section === 'settings' ? [t(`settings.${settingsPage}.title`)] : []),
-          ...(section === 'conversations' && openTitle ? [openTitle] : []),
-        ]}
-      />
+        tools={
+          inWorkspace && (
+            <div className="titlebar-tools">
+              {narrow && hasConversations && !layout.focus && (
+                <button
+                  type="button"
+                  className="title-tool"
+                  aria-pressed={listOpen}
+                  title={t('panels.listHint')}
+                  onClick={() => setListOpen((o) => !o)}
+                >
+                  {t('panels.list')}
+                </button>
+              )}
+              <button
+                type="button"
+                className="title-tool"
+                title={t('panels.splitHint')}
+                disabled={layout.panels.length >= 4}
+                onClick={() => dispatch({ type: 'split', choice })}
+              >
+                {t('panels.split')}
+              </button>
+              <button
+                type="button"
+                className="title-tool"
+                aria-pressed={layout.focus}
+                title={t('panels.focusHint')}
+                onClick={() => dispatch({ type: 'toggleFocus' })}
+              >
+                {t('panels.focus')}
+              </button>
+            </div>
+          )
+        }
+        trail={
+          inWorkspace
+            ? []
+            : [
+                t(`section.${section}`),
+                ...(section === 'settings' ? [t(`settings.${settingsPage}.title`)] : []),
+              ]
+        }
+      >
+        {inWorkspace && (
+          <Tabs layout={layout} dispatch={dispatch} live={live} onNew={newTab} onClose={closeTab} />
+        )}
+      </TitleBar>
       <Rail current={section} onSelect={(s) => update({ section: s })} />
       <main className="main" aria-label={t(`section.${section}`)}>
         {recovery === 'recovered' && <RecoveryNotice onDismiss={() => setRecovery('ok')} />}
@@ -258,39 +411,34 @@ export function App({ initial }: { initial: Settings }) {
         {/* Always mounted once it is shown: a running answer survives switching sections. */}
         {workspace && (
           <div
-            className={hasConversations ? 'workspace' : 'workspace workspace-single'}
+            ref={measureWorkspace}
+            className={showList ? 'workspace' : 'workspace workspace-single'}
             hidden={section !== 'conversations'}
           >
-            {hasConversations && (
+            {showList && (
               <ConversationList
-                openId={openId}
+                openId={focusedTab?.conversationId ?? null}
                 live={live}
                 version={listVersion}
                 searchRequest={searchRequest}
-                onOpen={open}
-                onGone={(id) => id === openId && open(null)}
-                onTitle={(id, title) => id === openId && setOpenTitle(title)}
+                onOpen={(id, inNewTab) => dispatch({ type: 'open', conversationId: id, inNewTab })}
+                onGone={(id) => dispatch({ type: 'gone', conversationId: id })}
+                onTitle={(id, title) => dispatch({ type: 'renamed', conversationId: id, title })}
                 onAny={setHasConversations}
               />
             )}
-            <ChatPanel
-              accounts={accountList}
-              choice={choice}
-              conversationId={openId}
-              draftKey={draftKey}
-              title={openTitle}
-              onAction={onChatAction}
-              onActivity={onActivity}
-              onConversation={open}
-              onChoice={resume}
-              onTitle={setOpenTitle}
-              onSaved={() => {
-                setHasConversations(true);
-                setListVersion((n) => n + 1);
+            <Panels
+              layout={layout}
+              dispatch={dispatch}
+              render={chat}
+              onDropTab={(id, panel) => {
+                if (layout.panels.includes(id) || layout.panels.length < 4)
+                  dispatch({ type: 'split', id, choice });
+                else if (panel !== null) {
+                  dispatch({ type: 'focusPanel', index: panel });
+                  dispatch({ type: 'selectTab', id });
+                }
               }}
-              onLive={setLive}
-              noProviders={accountList.length ? undefined : <NoProviders onConnect={openConnect} />}
-              hidden={section !== 'conversations'}
             />
           </div>
         )}

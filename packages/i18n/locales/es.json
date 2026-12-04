@@ -433,6 +433,29 @@
     "deleteBody": "«{title}» y todos sus mensajes se borran de este pc. no se puede deshacer; las copias hechas antes aún la contienen.",
     "renameLabel": "nuevo nombre"
   },
+  "tabs": {
+    "label": "conversaciones abiertas",
+    "loading": "…",
+    "writing": "escribiendo",
+    "close": "cerrar {title}",
+    "closeHint": "cerrar · ctrl w · clic central",
+    "new": "pestaña nueva",
+    "newHint": "pestaña nueva · ctrl t",
+    "keys": "supr o ctrl w la cierra"
+  },
+  "panels": {
+    "dividerV": "ancho del panel",
+    "dividerH": "alto del panel",
+    "dropHint": "suelta aquí para abrirla en su propio panel",
+    "close": "cerrar panel {n}",
+    "closeHint": "cerrar este panel (su pestaña sigue abierta)",
+    "split": "dividir",
+    "splitHint": "un panel más junto a los otros · ctrl \\ · hasta 4",
+    "focus": "foco",
+    "focusHint": "modo foco: oculta la barra lateral y la lista · ctrl .",
+    "list": "lista",
+    "listHint": "mostrar la lista de conversaciones (se pliega cuando los paneles se estrechan)"
+  },
   "chat": {
     "newConversation": "conversación nueva",
     "pickModel": "elegir modelo",
@@ -471,7 +494,8 @@
     "addCredit": "añadir saldo en {host}",
     "useLocal": "usar un modelo local gratis",
     "thinking": "pensando…",
-    "freeBusy": "los modelos gratis se comparten y a menudo están saturados. elige otro modelo gratis, u «openrouter/free», que te lleva a uno libre en ese momento."
+    "freeBusy": "los modelos gratis se comparten y a menudo están saturados. elige otro modelo gratis, u «openrouter/free», que te lleva a uno libre en ese momento.",
+    "placeholderShort": "escribe un mensaje"
   },
   "app": {
     "preparing": "preparando el almacenamiento cifrado…",
