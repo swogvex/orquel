@@ -157,6 +157,12 @@ export class Core {
       case 'chat.send':
         this.providers.send(request);
         return null;
+      case 'chat.compare':
+        this.providers.compare(request);
+        return null;
+      case 'conversations.keep':
+        this.providers.keep(request.streamId, request.conversationId);
+        return null;
       case 'chat.cancel':
         this.providers.cancel(request.streamId);
         return null;

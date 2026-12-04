@@ -14,7 +14,17 @@ import {
   type TestResult,
 } from '@orquel/ipc-contract';
 import { z } from 'zod';
-import { finishTurn, startTurn } from '../conversations';
+import {
+  appendTurn,
+  compareHistory,
+  finishTurn,
+  startTurn,
+  type Answer,
+  type ComparedTurn,
+} from '../conversations';
+
+/** Compare answers held for `keep` (4 columns, a few rounds). */
+const MAX_COMPARED = 16;
 import { CoreError } from '../errors';
 import { logActivity } from '../log/activity';
 import type { Db } from '../storage/db';
@@ -213,6 +223,8 @@ const parseJson = <T>(schema: z.ZodType<T>, raw: string | null): T | null => {
  */
 export class ProviderService {
   private readonly streams = new Map<string, AbortController>();
+  /** Finished compare answers, by stream id, until kept or pushed out. */
+  private readonly compared = new Map<string, Answer & ComparedTurn>();
   /** Key verdicts from this session's calls; a restart starts from `unknown` again. */
   private readonly keyStates = new Map<string, 'ok' | 'rejected'>();
 
@@ -402,12 +414,71 @@ export class ProviderService {
     const controller = new AbortController();
     this.streams.set(input.streamId, controller);
     const info = this.cachedModels(input.accountId)?.models.find((m) => m.id === input.model);
+    const finish = (answer: Answer) => finishTurn(this.db(), answerId, answer);
     void this.run(
       provider,
-      { ...input, baseUrl, history, answerId },
+      { ...input, baseUrl, history, finish },
       info,
       controller.signal,
     ).finally(() => this.streams.delete(input.streamId));
+  }
+
+  /**
+   * Compare: the same message to one model, with the history of the conversation it comes from
+   * (if any), saved nowhere. The finished answer is held here so `keep` can save it; the page never
+   * sends the text back.
+   */
+  compare(input: {
+    streamId: string;
+    conversationId: string | null;
+    accountId: string;
+    key: string | null;
+    model: string;
+    modelName: string;
+    effort: string | null;
+    text: string;
+  }): void {
+    const { provider, baseUrl } = this.account(input.accountId);
+    if (this.streams.has(input.streamId) || this.streams.size >= MAX_STREAMS)
+      throw new CoreError('busy');
+    const history = [
+      ...compareHistory(this.db(), input.conversationId),
+      { role: 'user' as const, content: input.text },
+    ];
+    const controller = new AbortController();
+    this.streams.set(input.streamId, controller);
+    const info = this.cachedModels(input.accountId)?.models.find((m) => m.id === input.model);
+    const finish = (answer: Answer) => {
+      // Only what a turn needs: never the key.
+      const { text, accountId, model, modelName, effort } = input;
+      this.compared.set(input.streamId, {
+        ...answer,
+        text,
+        accountId,
+        provider,
+        model,
+        modelName,
+        effort,
+      });
+      // Only the latest few are kept: older ones can no longer be kept.
+      for (const old of [...this.compared.keys()].slice(0, -MAX_COMPARED))
+        this.compared.delete(old);
+    };
+    void this.run(
+      provider,
+      { ...input, baseUrl, history, finish },
+      info,
+      controller.signal,
+    ).finally(() => this.streams.delete(input.streamId));
+  }
+
+  /** Saves a compared answer (and its question) into a conversation, new or existing. */
+  keep(streamId: string, conversationId: string): void {
+    const answer = this.compared.get(streamId);
+    if (!answer || (answer.state !== 'done' && answer.state !== 'max_tokens'))
+      throw new CoreError('not-found');
+    appendTurn(this.db(), conversationId, answer);
+    this.compared.delete(streamId);
   }
 
   cancel(streamId: string): void {
@@ -421,10 +492,15 @@ export class ProviderService {
 
   private async run(
     provider: ProviderId,
-    input: Parameters<ProviderService['send']>[0] & {
+    input: {
+      streamId: string;
+      accountId: string;
+      key: string | null;
+      model: string;
+      effort: string | null;
       baseUrl: string | null;
       history: ChatMessage[];
-      answerId: string;
+      finish: (answer: Answer) => void;
     },
     info: ModelInfo | undefined,
     signal: AbortSignal,
@@ -474,7 +550,7 @@ export class ProviderService {
       }
     }
     try {
-      finishTurn(this.db(), input.answerId, {
+      input.finish({
         content,
         reasoning,
         state:

@@ -10,10 +10,12 @@ import { TitleBar } from './TitleBar';
 import { arrowFocus } from './keyboard';
 import type { ProviderId } from '@orquel/ipc-contract';
 import { ChatPanel, type Activity, type ChatAction } from './ChatPanel';
+import { ComparePanel } from './ComparePanel';
 import { ConversationList } from './ConversationList';
 import { StatusBar } from './StatusBar';
 import {
   arrangement,
+  MAX_COMPARED_MODELS,
   initialLayout,
   layoutReducer,
   loadSession,
@@ -237,6 +239,18 @@ export function App({ initial }: { initial: Settings }) {
   });
 
   const choose = (c: ModelChoice) => {
+    // In a compare tab the palette adds a model to the columns instead.
+    const cmp = focusedTab?.compare;
+    if (focusedTab && cmp) {
+      const same = (m: ModelChoice) => m.accountId === c.accountId && m.model === c.model;
+      if (!cmp.models.some(same) && cmp.models.length < MAX_COMPARED_MODELS)
+        dispatch({
+          type: 'setCompare',
+          tabId: focusedTab.id,
+          compare: { ...cmp, models: [...cmp.models, c] },
+        });
+      return;
+    }
     if (focusedTab) dispatch({ type: 'setChoice', tabId: focusedTab.id, choice: c });
     remember(c);
     if (section !== 'conversations') update({ section: 'conversations' });
@@ -252,8 +266,17 @@ export function App({ initial }: { initial: Settings }) {
       dispatch({ type: 'setChoice', tabId: tab.id, choice: next });
   };
   const openConnect = (provider?: ProviderId) => setConnect({ open: true, provider });
+  const openCompare = () => {
+    update({ section: 'conversations' });
+    dispatch({
+      type: 'openCompare',
+      source: focusedTab?.compare ? null : (focusedTab?.conversationId ?? null),
+      choice: focusedTab?.choice ?? loadChoice(),
+    });
+  };
   const onChatAction = (action: ChatAction) => {
     if (action === 'pickModel') openPalette();
+    else if (action === 'compare') openCompare();
     else if (action === 'connect') openConnect();
     else {
       setSettingsPage(action === 'providers' ? 'providers' : 'appearance');
@@ -298,76 +321,102 @@ export function App({ initial }: { initial: Settings }) {
   const narrow = several && panelsWidth / arrangement(layout.panels.length, panelsWidth).cols < 360;
   const showList = hasConversations === true && !layout.focus && (!narrow || listOpen);
   const inWorkspace = section === 'conversations' && workspace;
-  const chat = (tab: Tab, shown: boolean, index: number) => (
-    <ChatPanel
-      accounts={accountList}
-      choice={tab.choice}
-      conversationId={tab.conversationId}
-      draftKey={tab.draftKey}
-      title={tab.title}
-      onAction={onChatAction}
-      onActivity={(provider, a) =>
-        setActivities((all) => {
-          const others = Object.entries(all[tab.id] ?? {}).filter(([p]) => p !== provider);
-          return { ...all, [tab.id]: Object.fromEntries(a ? [...others, [provider, a]] : others) };
-        })
-      }
-      onConversation={(id) =>
-        dispatch({ type: 'setConversation', tabId: tab.id, conversationId: id })
-      }
-      onChoice={(c) => resume(tab, c)}
-      onTitle={(title) =>
-        tab.title !== title && dispatch({ type: 'setTitle', tabId: tab.id, title })
-      }
-      onSaved={() => {
-        setHasConversations(true);
-        setListVersion((n) => n + 1);
-      }}
-      onLive={(ids) => setLiveByTab((all) => ({ ...all, [tab.id]: ids }))}
-      noProviders={accountList.length ? undefined : <NoProviders onConnect={openConnect} />}
-      hidden={section !== 'conversations' || !shown}
-      compact={several}
-      actions={
-        <>
-          {tab.conversationId && (
-            <button
-              type="button"
-              className="button button-small"
-              aria-label={t('panels.detach')}
-              title={t(live.has(tab.conversationId) ? 'panels.detachBusy' : 'panels.detachHint')}
-              disabled={live.has(tab.conversationId)}
-              onClick={() => {
-                const id = tab.conversationId;
-                if (id)
-                  void window.orquel.window
-                    .detach(id)
-                    .then(() => dispatch({ type: 'closeTab', id: tab.id, choice: tab.choice }));
-              }}
-            >
-              ↗
-            </button>
-          )}
-          {several && (
-            <button
-              type="button"
-              className="button button-small"
-              aria-label={t('panels.close', { n: index + 1 })}
-              title={t('panels.closeHint')}
-              onClick={() => dispatch({ type: 'closePanel', index })}
-            >
-              ×
-            </button>
-          )}
-        </>
-      }
-    />
-  );
+  const closePanel = (index: number) =>
+    several && (
+      <button
+        type="button"
+        className="button button-small"
+        aria-label={t('panels.close', { n: index + 1 })}
+        title={t('panels.closeHint')}
+        onClick={() => dispatch({ type: 'closePanel', index })}
+      >
+        ×
+      </button>
+    );
+  const setActivity = (tabId: string, provider: ProviderId, a: Activity | null) =>
+    setActivities((all) => {
+      const others = Object.entries(all[tabId] ?? {}).filter(([p]) => p !== provider);
+      return { ...all, [tabId]: Object.fromEntries(a ? [...others, [provider, a]] : others) };
+    });
+  const chat = (tab: Tab, shown: boolean, index: number) =>
+    tab.compare ? (
+      <ComparePanel
+        compare={tab.compare}
+        accounts={accountList}
+        onCompare={(compare) => dispatch({ type: 'setCompare', tabId: tab.id, compare })}
+        onAddModel={openPalette}
+        onActivity={(provider, a) => setActivity(tab.id, provider, a)}
+        onKept={(conversationId, choice) => {
+          dispatch({ type: 'kept', tabId: tab.id, conversationId, choice });
+          setHasConversations(true);
+          setListVersion((n) => n + 1);
+        }}
+        hidden={section !== 'conversations' || !shown}
+        actions={closePanel(index)}
+      />
+    ) : (
+      <ChatPanel
+        accounts={accountList}
+        choice={tab.choice}
+        conversationId={tab.conversationId}
+        draftKey={tab.draftKey}
+        title={tab.title}
+        onAction={onChatAction}
+        onActivity={(provider, a) => setActivity(tab.id, provider, a)}
+        onConversation={(id) =>
+          dispatch({ type: 'setConversation', tabId: tab.id, conversationId: id })
+        }
+        onChoice={(c) => resume(tab, c)}
+        onTitle={(title) =>
+          tab.title !== title && dispatch({ type: 'setTitle', tabId: tab.id, title })
+        }
+        onSaved={() => {
+          setHasConversations(true);
+          setListVersion((n) => n + 1);
+        }}
+        onLive={(ids) => setLiveByTab((all) => ({ ...all, [tab.id]: ids }))}
+        noProviders={accountList.length ? undefined : <NoProviders onConnect={openConnect} />}
+        hidden={section !== 'conversations' || !shown}
+        compact={several}
+        actions={
+          <>
+            {tab.conversationId && (
+              <button
+                type="button"
+                className="button button-small"
+                aria-label={t('panels.detach')}
+                title={t(live.has(tab.conversationId) ? 'panels.detachBusy' : 'panels.detachHint')}
+                disabled={live.has(tab.conversationId)}
+                onClick={() => {
+                  const id = tab.conversationId;
+                  if (id)
+                    void window.orquel.window
+                      .detach(id)
+                      .then(() => dispatch({ type: 'closeTab', id: tab.id, choice: tab.choice }));
+                }}
+              >
+                ↗
+              </button>
+            )}
+            {closePanel(index)}
+          </>
+        }
+      />
+    );
   return (
     <div className="shell" data-focus-mode={(inWorkspace && layout.focus) || undefined}>
       <TitleBar
         tools={
           inWorkspace && (
             <div className="titlebar-tools">
+              <button
+                type="button"
+                className="title-tool"
+                title={t('compare.openHint')}
+                onClick={openCompare}
+              >
+                {t('compare.open')}
+              </button>
               <LayoutsMenu layout={layout} dispatch={dispatch} />
               {narrow && hasConversations && !layout.focus && (
                 <button

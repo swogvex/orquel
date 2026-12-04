@@ -125,3 +125,29 @@ describe('templates', () => {
     expect(parseTemplates('x')).toEqual([]);
   });
 });
+
+describe('compare tabs', () => {
+  it('open with the current model, keep their models across a restart, and become the kept conversation', () => {
+    let l = initialLayout(C, conv(1));
+    l = reduce(l, { type: 'openCompare', source: conv(1), choice: C });
+    const tab = l.tabs[1];
+    expect(tab?.compare).toEqual({ models: [C], blind: false, source: conv(1) });
+    expect(l.panels).toEqual([tab?.id]);
+    // Opening from the list while a compare tab has the focus opens a new tab.
+    const other = reduce(l, { type: 'open', conversationId: conv(2) });
+    expect(other.tabs).toHaveLength(3);
+    const B = { ...C, model: 'b', name: 'b' };
+    l = reduce(l, {
+      type: 'setCompare',
+      tabId: tab?.id ?? '',
+      compare: { models: [C, B], blind: true, source: conv(1) },
+    });
+    expect(parseSession(JSON.parse(JSON.stringify(l)))?.tabs[1]?.compare).toEqual({
+      models: [C, B],
+      blind: true,
+      source: conv(1),
+    });
+    l = reduce(l, { type: 'kept', tabId: tab?.id ?? '', conversationId: conv(1), choice: B });
+    expect(l.tabs[1]).toMatchObject({ conversationId: conv(1), choice: B, compare: undefined });
+  });
+});

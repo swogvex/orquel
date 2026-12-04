@@ -5,12 +5,14 @@ import type {
   BackupInfo,
   ChatEvent,
   ChatSendInput,
+  CompareInput,
   ConnectInput,
   ConversationDetail,
   ConversationList,
   ConversationListInput,
   ConversationUpdate,
   DraftSave,
+  KeepInput,
   ExportFormat,
   ToMain,
   ExternalLink,
@@ -48,6 +50,8 @@ export const CH = {
   listModels: 'models:list',
   chatSend: 'chat:send',
   chatCancel: 'chat:cancel',
+  chatCompare: 'chat:compare',
+  keepAnswer: 'conversations:keep',
   chatEvent: 'chat:event',
   listConversations: 'conversations:list',
   getConversation: 'conversations:get',
@@ -130,6 +134,8 @@ export interface OrquelApi {
     restore(id: string): Promise<void>;
     /** For good; only for conversations already in the trash. */
     delete(id: string): Promise<void>;
+    /** Saves a compared answer (and its question) into a conversation, new or existing. */
+    keep(input: KeepInput): Promise<void>;
     /** Shows another version of an edited message (and the newest end of its branch). */
     branch(id: string, messageId: string): Promise<void>;
     /** Asks where to save, then writes the file; false when the user cancelled. */
@@ -145,6 +151,8 @@ export interface OrquelApi {
     /** Saves the message and starts a stream; output arrives through onEvent with the same streamId. */
     send(input: ChatSendInput): Promise<void>;
     cancel(streamId: string): Promise<void>;
+    /** One compare column: streams like send, saves nothing until kept. */
+    compare(input: CompareInput): Promise<void>;
     /** Returns an unsubscribe. */
     onEvent(cb: (event: ChatEvent) => void): () => void;
   };

@@ -41,13 +41,23 @@ export function Tabs({ layout, dispatch, live, onNew, onClose }: TabsProps) {
   const strip = useRef<HTMLDivElement>(null);
   const focusedTab = layout.panels[layout.focused];
   const title = (tab: Tab) =>
-    tab.title ?? (tab.conversationId ? t('tabs.loading') : t('chat.newConversation'));
+    tab.compare
+      ? t('compare.title')
+      : (tab.title ?? (tab.conversationId ? t('tabs.loading') : t('chat.newConversation')));
 
-  // The selected tab is always scrolled into view.
+  // The selected tab is always in view: when it changes and when the strip gets narrower.
   useEffect(() => {
-    strip.current
-      ?.querySelector<HTMLElement>('[aria-selected="true"]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const el = strip.current;
+    if (!el) return;
+    const reveal = () =>
+      el
+        .querySelector<HTMLElement>('[aria-selected="true"]')
+        ?.closest('.tab')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [focusedTab, layout.tabs.length]);
 
   const onKey = (e: KeyboardEvent<HTMLElement>) => {

@@ -255,7 +255,7 @@ export const ToMain = z.discriminatedUnion('type', [
   /** Something that lives in the main window: settings, providers, connect dialog. */
   z.strictObject({
     type: z.literal('action'),
-    action: z.enum(['providers', 'settings', 'connect']),
+    action: z.enum(['providers', 'settings', 'connect', 'compare']),
   }),
 ]);
 export type ToMain = z.infer<typeof ToMain>;
@@ -273,6 +273,22 @@ export const ExportInput = z.strictObject({ id: ConversationId, format: ExportFo
 export const ExportResult = z.strictObject({ filename: z.string(), content: z.string() });
 export type ExportResult = z.infer<typeof ExportResult>;
 export const BranchInput = z.strictObject({ id: ConversationId, messageId: z.uuid() });
+
+/** Compare: one model's column. Saved nowhere until `keep`. */
+export const CompareInput = z.strictObject({
+  streamId: StreamId,
+  /** The conversation it started from (its history goes along), or null. */
+  conversationId: ConversationId.nullable(),
+  accountId: AccountId,
+  model: z.string().min(1).max(200),
+  modelName: z.string().min(1).max(200),
+  effort: z.string().max(16).nullable(),
+  text: ChatMessage.shape.content,
+});
+export type CompareInput = z.infer<typeof CompareInput>;
+/** Keep a compared answer: into the conversation it came from, or a new one with this id. */
+export const KeepInput = z.strictObject({ streamId: StreamId, conversationId: ConversationId });
+export type KeepInput = z.infer<typeof KeepInput>;
 
 export const ConversationView = z.enum(['active', 'archived', 'trash']);
 export type ConversationView = z.infer<typeof ConversationView>;
@@ -455,6 +471,8 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
     key: ApiKey.nullable(),
   }),
   z.strictObject({ cmd: z.literal('chat.cancel'), streamId: StreamId }),
+  z.strictObject({ cmd: z.literal('chat.compare'), ...CompareInput.shape, key: ApiKey.nullable() }),
+  z.strictObject({ cmd: z.literal('conversations.keep'), ...KeepInput.shape }),
   z.strictObject({ cmd: z.literal('conversations.list'), ...ConversationListInput.shape }),
   z.strictObject({ cmd: z.literal('conversations.get'), id: ConversationId }),
   z.strictObject({ cmd: z.literal('conversations.update'), ...ConversationUpdate.shape }),
@@ -487,6 +505,8 @@ export const CoreResult = {
   'models.list': z.array(ModelInfo),
   'chat.send': z.null(),
   'chat.cancel': z.null(),
+  'chat.compare': z.null(),
+  'conversations.keep': z.null(),
   'conversations.list': ConversationList,
   'conversations.get': ConversationDetail,
   'conversations.update': z.null(),

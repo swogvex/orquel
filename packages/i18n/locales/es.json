@@ -477,6 +477,35 @@
     "replaces": "ya hay una distribución con este nombre: se reemplazará.",
     "saveButton": "guardar"
   },
+  "compare": {
+    "title": "comparar",
+    "open": "comparar",
+    "openHint": "el mismo mensaje a 2–4 modelos lado a lado · /compare",
+    "addModel": "+ añadir modelo",
+    "blind": "a ciegas",
+    "blindHint": "oculta los nombres de los modelos (y los baraja) hasta que te quedes con una respuesta",
+    "note": "mismo mensaje · {count, plural, one {# modelo} other {# modelos}} · no se guarda nada hasta que te quedes con una respuesta",
+    "model": "modelo {letter}",
+    "remove": "quitar {name}",
+    "waiting": "esperando la pregunta",
+    "free": "gratis · local",
+    "costUnknown": "coste desconocido",
+    "tokens": "{count, plural, one {# token} other {# tokens}}",
+    "keep": "quedarme con esta",
+    "keepFailed": "no se pudo guardar la respuesta. vuelve a probar.",
+    "question": "pregunta para todos los modelos",
+    "placeholder": "pregunta lo mismo a todos los modelos",
+    "needTwo": "añade al menos dos modelos (ctrl k)",
+    "run": "comparar",
+    "state": {
+      "waiting": "esperando",
+      "streaming": "escribiendo…",
+      "done": "terminado",
+      "cancelled": "parado",
+      "max_tokens": "cortado",
+      "error": "falló"
+    }
+  },
   "chat": {
     "newConversation": "conversación nueva",
     "pickModel": "elegir modelo",
@@ -508,7 +537,8 @@
       "stop": "detener la respuesta (esc)",
       "connect": "conectar un proveedor",
       "providers": "abrir ajustes › proveedores",
-      "settings": "abrir ajustes"
+      "settings": "abrir ajustes",
+      "compare": "comparar el mismo mensaje entre modelos"
     },
     "keysStreaming": "esc detiene la respuesta",
     "fixKey": "cambiar la clave",

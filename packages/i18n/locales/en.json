@@ -477,6 +477,35 @@
     "replaces": "a layout with this name exists: it will be replaced.",
     "saveButton": "save"
   },
+  "compare": {
+    "title": "compare",
+    "open": "compare",
+    "openHint": "the same message to 2–4 models side by side · /compare",
+    "addModel": "+ add model",
+    "blind": "blind",
+    "blindHint": "hide the model names (and shuffle them) until you keep an answer",
+    "note": "same message · {count, plural, one {# model} other {# models}} · nothing is saved until you keep an answer",
+    "model": "model {letter}",
+    "remove": "remove {name}",
+    "waiting": "waiting for the question",
+    "free": "free · local",
+    "costUnknown": "cost unknown",
+    "tokens": "{count, plural, one {# token} other {# tokens}}",
+    "keep": "keep this answer",
+    "keepFailed": "could not keep the answer. try again.",
+    "question": "question for every model",
+    "placeholder": "ask every model the same thing",
+    "needTwo": "add at least two models (ctrl k)",
+    "run": "compare",
+    "state": {
+      "waiting": "waiting",
+      "streaming": "writing…",
+      "done": "done",
+      "cancelled": "stopped",
+      "max_tokens": "cut short",
+      "error": "failed"
+    }
+  },
   "chat": {
     "newConversation": "new conversation",
     "pickModel": "choose model",
@@ -508,7 +537,8 @@
       "stop": "stop the answer (esc)",
       "connect": "connect a provider",
       "providers": "open settings › providers",
-      "settings": "open settings"
+      "settings": "open settings",
+      "compare": "compare the same message across models"
     },
     "keysStreaming": "esc stops the answer",
     "fixKey": "change the key",

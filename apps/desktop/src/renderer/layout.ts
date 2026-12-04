@@ -9,7 +9,12 @@ export type Tab = {
   title: string | null;
   /** Each tab talks to its own model. */
   choice: ModelChoice | null;
+  /** A compare tab: the models side by side (2–4), blind mode, and where it started from. */
+  compare?: Compare | undefined;
 };
+
+export type Compare = { models: ModelChoice[]; blind: boolean; source: string | null };
+export const MAX_COMPARED_MODELS = 4;
 
 /**
  * Tabs, the panels that show them (1 to 4, each one a tab), which panel has the focus, the column
@@ -79,7 +84,10 @@ export type LayoutAction =
   | { type: 'toggleFocus' }
   | { type: 'gone'; conversationId: string }
   | { type: 'renamed'; conversationId: string; title: string }
-  | { type: 'applyTemplate'; template: Template };
+  | { type: 'applyTemplate'; template: Template }
+  | { type: 'openCompare'; source: string | null; choice: ModelChoice | null }
+  | { type: 'setCompare'; tabId: string; compare: Compare }
+  | { type: 'kept'; tabId: string; conversationId: string; choice: ModelChoice };
 
 const patchTab = (l: Layout, id: string, patch: Partial<Tab>): Layout => ({
   ...l,
@@ -99,7 +107,8 @@ export function layoutReducer(l: Layout, a: LayoutAction): Layout {
       const existing = l.tabs.find((t) => t.conversationId === a.conversationId);
       if (existing) return show(l, existing.id);
       const focusedTab = l.panels[l.focused];
-      if (!a.inNewTab && focusedTab)
+      const comparing = l.tabs.some((t) => t.id === focusedTab && t.compare);
+      if (!a.inNewTab && !comparing && focusedTab)
         return patchTab(l, focusedTab, { conversationId: a.conversationId, title: null });
       const choice = l.tabs.find((t) => t.id === focusedTab)?.choice ?? null;
       const tab = newTab(choice, a.conversationId);
@@ -191,6 +200,23 @@ export function layoutReducer(l: Layout, a: LayoutAction): Layout {
         focus: a.template.focus,
       };
     }
+    case 'openCompare': {
+      const tab: Tab = {
+        ...newTab(a.choice),
+        compare: { models: a.choice ? [a.choice] : [], blind: false, source: a.source },
+      };
+      return show({ ...l, tabs: [...l.tabs, tab] }, tab.id);
+    }
+    case 'setCompare':
+      return patchTab(l, a.tabId, { compare: a.compare });
+    case 'kept':
+      // The compare tab becomes the conversation the answer went to, with that answer's model.
+      return patchTab(l, a.tabId, {
+        compare: undefined,
+        conversationId: a.conversationId,
+        choice: a.choice,
+        title: null,
+      });
     case 'renamed':
       return {
         ...l,
@@ -222,6 +248,19 @@ const toChoice = (v: unknown): ModelChoice | null => {
     : null;
 };
 
+const toCompare = (v: unknown): Compare | undefined => {
+  const c = v as Partial<Record<keyof Compare, unknown>> | null | undefined;
+  if (!c || !Array.isArray(c.models)) return undefined;
+  return {
+    models: c.models
+      .map(toChoice)
+      .filter((m): m is ModelChoice => m !== null)
+      .slice(0, MAX_COMPARED_MODELS),
+    blind: c.blind === true,
+    source: isId(c.source) ? c.source : null,
+  };
+};
+
 /** The saved layout, or null when missing or not valid (then the app starts with one tab). */
 export function parseSession(raw: unknown): Layout | null {
   const s = raw as Partial<Record<keyof Layout, unknown>> | null;
@@ -236,6 +275,7 @@ export function parseSession(raw: unknown): Layout | null {
       draftKey: t.draftKey,
       title: null,
       choice: toChoice(t.choice),
+      compare: toCompare(t.compare),
     });
   }
   const ids = new Set(tabs.map((t) => t.id));
@@ -271,6 +311,7 @@ export function saveSession(l: Layout): void {
           conversationId: t.conversationId,
           draftKey: t.draftKey,
           choice: t.choice,
+          compare: t.compare,
         })),
       }),
     );
