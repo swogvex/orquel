@@ -748,7 +748,10 @@ h1 {
 .section-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  /* One height for every section head, with or without a control in it: titles side by side
+     (main and side column) line up. */
+  min-block-size: 32px;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-1) var(--space-4);
   margin-block-end: var(--space-2);
@@ -764,24 +767,92 @@ h1 {
 .status-line.danger {
   color: var(--danger);
 }
-.storage-grid {
+/* Main column + side column (storage, usage); one column on a narrow page. */
+.page-grid {
   margin-block-start: var(--space-9);
 }
 
-.storage-grid {
+.page-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-9);
 }
-.storage-side {
+.page-side {
   display: grid;
   align-content: start;
   gap: var(--space-9);
 }
 @container (inline-size >= 760px) {
-  .storage-grid {
+  .page-grid {
     grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
   }
+}
+
+/* ── usage › personal arena ────────────────────────────── */
+
+.main > .usage-page {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+/* A two-option filter beside a section title: as tall as the title line allows, no forced width. */
+.segmented-small {
+  min-inline-size: 0;
+}
+.segmented-small .segment {
+  min-block-size: 28px;
+  padding-inline: var(--space-3);
+  font-size: var(--text-11);
+}
+.arena-hint {
+  display: block;
+  margin-block-end: var(--space-3);
+}
+.arena-table td,
+.arena-table th {
+  padding-block: var(--space-3);
+}
+.arena-model {
+  max-inline-size: 0;
+  inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Kept rate: a short bar (ink on a hairline track) before the number; the number carries it. */
+/* Fixed slots: the bar never moves whatever the number; only its fill changes. */
+.rate {
+  display: inline-grid;
+  grid-template-columns: 48px 5ch;
+  align-items: center;
+  gap: var(--space-2);
+}
+.rate-value {
+  text-align: end;
+}
+.rate-bar {
+  display: block;
+  flex: none;
+  inline-size: 48px;
+  block-size: 4px;
+  background: var(--line);
+}
+.rate-bar > span {
+  display: block;
+  block-size: 100%;
+  background: color-mix(in srgb, var(--ink) 70%, var(--bg));
+}
+@media (forced-colors: active) {
+  .rate-bar {
+    border: 1px solid CanvasText;
+  }
+  .rate-bar > span {
+    background: CanvasText;
+  }
+}
+.arena-clear {
+  margin-block-start: var(--space-3);
+}
+.arena-clear:hover:not(:disabled) {
+  color: var(--danger);
 }
 
 .list-state {
@@ -1251,6 +1322,10 @@ h1 {
 }
 .models-table .num {
   text-align: end;
+}
+/* Inside a bordered scroll block the block's border closes the table: no double line. */
+.models-scroll tbody tr:last-child > * {
+  border-block-end: 0;
 }
 .legend {
   display: flex;

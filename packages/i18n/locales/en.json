@@ -506,6 +506,43 @@
       "error": "failed"
     }
   },
+  "usage": {
+    "title": "usage and spend",
+    "subtitle": "measured on this pc · spend and provider limits are not shown yet",
+    "compare": "compare models",
+    "arena": {
+      "title": "personal arena",
+      "filter": "which choices",
+      "all": "all choices",
+      "blindOnly": "blind only",
+      "hint": "each time you keep an answer in compare, that model counts as kept and every model in the round as compared.",
+      "loading": "loading…",
+      "error": "could not load the arena. try again.",
+      "empty": "no choices yet. compare two or more models and keep an answer: it is counted here.",
+      "noBlind": "no blind choices yet. turn on blind in compare to see which model you prefer without names.",
+      "col": {
+        "model": "model",
+        "kept": "kept",
+        "compared": "compared",
+        "rate": "kept rate"
+      },
+      "percent": "{value} %"
+    },
+    "summary": {
+      "title": "summary",
+      "choices": "choices",
+      "blind": "blind",
+      "models": "models"
+    },
+    "manage": {
+      "title": "manage",
+      "hint": "clearing deletes the recorded choices from this pc. conversations and kept answers stay.",
+      "clear": "clear arena history",
+      "confirmTitle": "clear the personal arena?",
+      "confirmBody": "{count, plural, one {# choice is} other {# choices are}} deleted for good. conversations and kept answers stay as they are.",
+      "cleared": "arena cleared"
+    }
+  },
   "chat": {
     "newConversation": "new conversation",
     "pickModel": "choose model",

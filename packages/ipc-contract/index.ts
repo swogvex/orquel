@@ -284,11 +284,32 @@ export const CompareInput = z.strictObject({
   modelName: z.string().min(1).max(200),
   effort: z.string().max(16).nullable(),
   text: ChatMessage.shape.content,
+  /** The columns of one round share it: the arena counts them as compared together. */
+  round: z.uuid(),
+  blind: z.boolean(),
 });
 export type CompareInput = z.infer<typeof CompareInput>;
 /** Keep a compared answer: into the conversation it came from, or a new one with this id. */
 export const KeepInput = z.strictObject({ streamId: StreamId, conversationId: ConversationId });
 export type KeepInput = z.infer<typeof KeepInput>;
+
+/** The personal arena: per model, how often its compared answer was the one you kept. */
+export const ArenaStats = z.strictObject({
+  /** Every recorded choice, and how many of them were blind. */
+  choices: z.number().int(),
+  blind: z.number().int(),
+  rows: z.array(
+    z.strictObject({
+      provider: z.string(),
+      model: z.string(),
+      name: z.string(),
+      picked: z.number().int(),
+      compared: z.number().int(),
+    }),
+  ),
+});
+export type ArenaStats = z.infer<typeof ArenaStats>;
+export const ArenaStatsInput = z.strictObject({ blindOnly: z.boolean() });
 
 export const ConversationView = z.enum(['active', 'archived', 'trash']);
 export type ConversationView = z.infer<typeof ConversationView>;
@@ -473,6 +494,8 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('chat.cancel'), streamId: StreamId }),
   z.strictObject({ cmd: z.literal('chat.compare'), ...CompareInput.shape, key: ApiKey.nullable() }),
   z.strictObject({ cmd: z.literal('conversations.keep'), ...KeepInput.shape }),
+  z.strictObject({ cmd: z.literal('arena.stats'), ...ArenaStatsInput.shape }),
+  z.strictObject({ cmd: z.literal('arena.clear') }),
   z.strictObject({ cmd: z.literal('conversations.list'), ...ConversationListInput.shape }),
   z.strictObject({ cmd: z.literal('conversations.get'), id: ConversationId }),
   z.strictObject({ cmd: z.literal('conversations.update'), ...ConversationUpdate.shape }),
@@ -507,6 +530,8 @@ export const CoreResult = {
   'chat.cancel': z.null(),
   'chat.compare': z.null(),
   'conversations.keep': z.null(),
+  'arena.stats': ArenaStats,
+  'arena.clear': z.null(),
   'conversations.list': ConversationList,
   'conversations.get': ConversationDetail,
   'conversations.update': z.null(),

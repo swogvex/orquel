@@ -14,6 +14,7 @@ import {
   type TestResult,
 } from '@orquel/ipc-contract';
 import { z } from 'zod';
+import { recordChoice, type ArenaModel } from '../arena';
 import {
   appendTurn,
   compareHistory,
@@ -224,7 +225,12 @@ const parseJson = <T>(schema: z.ZodType<T>, raw: string | null): T | null => {
 export class ProviderService {
   private readonly streams = new Map<string, AbortController>();
   /** Finished compare answers, by stream id, until kept or pushed out. */
-  private readonly compared = new Map<string, Answer & ComparedTurn>();
+  private readonly compared = new Map<
+    string,
+    Answer & ComparedTurn & { round: string; blind: boolean }
+  >();
+  /** The models of each compare round, in order, for the arena (only the latest rounds). */
+  private readonly rounds = new Map<string, ArenaModel[]>();
   /** Key verdicts from this session's calls; a restart starts from `unknown` again. */
   private readonly keyStates = new Map<string, 'ok' | 'rejected'>();
 
@@ -437,6 +443,8 @@ export class ProviderService {
     modelName: string;
     effort: string | null;
     text: string;
+    round: string;
+    blind: boolean;
   }): void {
     const { provider, baseUrl } = this.account(input.accountId);
     if (this.streams.has(input.streamId) || this.streams.size >= MAX_STREAMS)
@@ -445,14 +453,23 @@ export class ProviderService {
       ...compareHistory(this.db(), input.conversationId),
       { role: 'user' as const, content: input.text },
     ];
+    const members = this.rounds.get(input.round) ?? [];
+    this.rounds.delete(input.round); // re-inserted last: the newest rounds are kept
+    this.rounds.set(input.round, [
+      ...members,
+      { provider, model: input.model, name: input.modelName },
+    ]);
+    for (const old of [...this.rounds.keys()].slice(0, -MAX_COMPARED)) this.rounds.delete(old);
     const controller = new AbortController();
     this.streams.set(input.streamId, controller);
     const info = this.cachedModels(input.accountId)?.models.find((m) => m.id === input.model);
     const finish = (answer: Answer) => {
       // Only what a turn needs: never the key.
-      const { text, accountId, model, modelName, effort } = input;
+      const { text, accountId, model, modelName, effort, round, blind } = input;
       this.compared.set(input.streamId, {
         ...answer,
+        round,
+        blind,
         text,
         accountId,
         provider,
@@ -477,8 +494,13 @@ export class ProviderService {
     const answer = this.compared.get(streamId);
     if (!answer || (answer.state !== 'done' && answer.state !== 'max_tokens'))
       throw new CoreError('not-found');
+    const chosen = { provider: answer.provider, model: answer.model, name: answer.modelName };
+    const candidates = this.rounds.get(answer.round) ?? [chosen];
     appendTurn(this.db(), conversationId, answer);
+    // Only real comparisons count: a round with one model says nothing about preference.
+    if (candidates.length > 1) recordChoice(this.db(), { chosen, candidates, blind: answer.blind });
     this.compared.delete(streamId);
+    this.rounds.delete(answer.round);
   }
 
   cancel(streamId: string): void {

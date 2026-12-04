@@ -7,6 +7,7 @@ import type { RecoveryStatus, ToMain } from '@orquel/ipc-contract';
 import { LockedScreen, RecoveryNotice, RecoveryScreen } from './Recovery';
 import { SettingsView, type SettingsPage } from './SettingsView';
 import { TitleBar } from './TitleBar';
+import { UsageView } from './UsageView';
 import { arrowFocus } from './keyboard';
 import type { ProviderId } from '@orquel/ipc-contract';
 import { ChatPanel, type Activity, type ChatAction } from './ChatPanel';
@@ -485,6 +486,10 @@ export function App({ initial }: { initial: Settings }) {
             locked={locked}
             providers={providersPage}
           />
+        ) : section === 'usage' ? (
+          <div className="settings-page usage-page">
+            <UsageView onCompare={openCompare} />
+          </div>
         ) : section === 'conversations' && workspace ? null : section === 'conversations' &&
           accounts.state === 'ok' &&
           hasConversations !== null ? (

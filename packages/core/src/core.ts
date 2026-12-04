@@ -27,6 +27,7 @@ import {
 import { MIGRATIONS, type Migration } from './storage/migrations';
 import { CoreError } from './errors';
 import { exportConversation } from './export';
+import { arenaStats, clearArena } from './arena';
 import {
   deleteConversation,
   getConversation,
@@ -162,6 +163,11 @@ export class Core {
         return null;
       case 'conversations.keep':
         this.providers.keep(request.streamId, request.conversationId);
+        return null;
+      case 'arena.stats':
+        return arenaStats(this.requireDb(), request.blindOnly);
+      case 'arena.clear':
+        clearArena(this.requireDb());
         return null;
       case 'chat.cancel':
         this.providers.cancel(request.streamId);

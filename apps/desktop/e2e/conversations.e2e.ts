@@ -695,6 +695,62 @@ test('compare: the same question to two models, blind mode, and keeping one answ
     await expect(log).toContainText('echo: base');
     await expect(log).toContainText('echo: again?');
     await expect(page.getByRole('tab', { name: 'base' }).first()).toBeVisible();
+
+    // Usage › personal arena: the blind round just kept counts for both models.
+    await page.getByRole('button', { name: 'usage and spend' }).click();
+    const arena = page.getByRole('table', { name: 'personal arena' });
+    await expect(arena.getByRole('row')).toHaveCount(3);
+    await expect(page.locator('.fact').first()).toContainText('1');
+    // Rate column, cell by cell: the kept model first.
+    await expect(arena.locator('tbody td:last-child')).toHaveText(['100 %', '0 %']);
+    // Every bar starts and ends at the same x, whatever the number beside it.
+    const bars = await arena
+      .locator('.rate-bar')
+      .evaluateAll((els) =>
+        els.map((el) => [el.getBoundingClientRect().left, el.getBoundingClientRect().right]),
+      );
+    expect(bars[0]).toEqual(bars[1]);
+    await axe(page);
+    // The filter and the title share a centre line; nothing overflows at any size.
+    for (const theme of ['night', 'day'] as const) {
+      await page.evaluate(`window.orquel.settings.set({ theme: '${theme}' })`);
+      await page.reload();
+      await expect(arena.getByRole('row')).toHaveCount(3);
+      for (const width of [960, 1280, 1920]) {
+        await app.evaluate(({ BrowserWindow }, w) => {
+          BrowserWindow.getAllWindows()[0]?.setContentSize(w, Math.round((w * 10) / 16));
+        }, width);
+        await page.waitForTimeout(150);
+        const mid = async (sel: string) => {
+          const b = await page.locator(sel).first().boundingBox();
+          return b ? b.y + b.height / 2 : NaN;
+        };
+        expect(
+          Math.abs((await mid('.segmented-small')) - (await mid('.section-head .section-title'))),
+        ).toBeLessThanOrEqual(3);
+        expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(
+          true,
+        );
+        // Main and side section titles share one line when side by side.
+        const titles = await page
+          .locator('.section-head .section-title')
+          .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
+        if (width >= 1280)
+          expect(Math.abs((titles[0] ?? 0) - (titles[1] ?? 1))).toBeLessThanOrEqual(0.5);
+        await page.screenshot({ path: join(SHOTS, `${width}-${theme}-usage.png`) });
+      }
+    }
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800);
+    });
+    await page.getByRole('radio', { name: 'all choices' }).check();
+    await page.getByRole('button', { name: 'clear arena history' }).click();
+    const dialog = page.getByRole('dialog', { name: 'clear the personal arena?' });
+    await expect(dialog).toContainText('1 choice is deleted for good');
+    await dialog.getByRole('button', { name: 'clear arena history' }).click();
+    await expect(page.getByText('no choices yet.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'clear arena history' })).toBeDisabled();
+    await page.screenshot({ path: join(SHOTS, '1280-day-usage-empty.png') });
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

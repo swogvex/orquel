@@ -30,6 +30,7 @@ import {
   ToMain,
   ConversationListInput,
   ConversationUpdate,
+  ArenaStatsInput,
   BranchInput,
   DraftSave,
   EXTERNAL_LINKS,
@@ -381,6 +382,13 @@ function registerProviderIpc(
       streamOwners.delete(req.streamId);
       throw error;
     }
+  });
+  onCore(CH.arenaStats, async (input) =>
+    core.request({ cmd: 'arena.stats', ...parse(ArenaStatsInput, input) }),
+  );
+  onCore(CH.arenaClear, async (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    await core.request({ cmd: 'arena.clear' });
   });
   onCore(CH.keepAnswer, async (input) => {
     await core.request({ cmd: 'conversations.keep', ...parse(KeepInput, input) });

@@ -1,4 +1,5 @@
 import type {
+  ArenaStats,
   AccountId,
   AccountInfo,
   BackupId,
@@ -52,6 +53,8 @@ export const CH = {
   chatCancel: 'chat:cancel',
   chatCompare: 'chat:compare',
   keepAnswer: 'conversations:keep',
+  arenaStats: 'arena:stats',
+  arenaClear: 'arena:clear',
   chatEvent: 'chat:event',
   listConversations: 'conversations:list',
   getConversation: 'conversations:get',
@@ -140,6 +143,12 @@ export interface OrquelApi {
     branch(id: string, messageId: string): Promise<void>;
     /** Asks where to save, then writes the file; false when the user cancelled. */
     export(id: string, format: ExportFormat): Promise<boolean>;
+  };
+  arena: {
+    /** Per model: kept answers out of compares it took part in. */
+    stats(blindOnly: boolean): Promise<ArenaStats>;
+    /** Deletes every recorded choice (conversations stay). */
+    clear(): Promise<void>;
   };
   drafts: {
     /** Unsent text kept for a conversation (or a new one, by the id it will get); null if none. */
