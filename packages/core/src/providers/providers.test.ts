@@ -1,4 +1,6 @@
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChatEvent } from '@orquel/ipc-contract';
@@ -7,13 +9,7 @@ import { Core } from '../core';
 import { anthropicAdapter } from './anthropic';
 import { ollamaAdapter } from './ollama';
 import { openaiAdapter } from './openai';
-import {
-  createAdapters,
-  MAX_ANSWER_CHARS,
-  MAX_STREAMS,
-  noRedirects,
-  publicHostsOnly,
-} from './service';
+import { createAdapters, MAX_ANSWER_CHARS, MAX_STREAMS, noRedirects, pinnedFetch } from './service';
 import { ProviderError, unknownModel, type StreamPart } from './types';
 
 // Recorded response shapes from each provider's API reference (checked 2026-12-01). No network.
@@ -711,30 +707,39 @@ describe('provider service (through the core)', () => {
     expect(seen).toMatchObject({ method: 'GET', redirect: 'error' });
   });
 
-  it('refuses typed host names that resolve to this PC or the local network', async () => {
-    const ok = async () => json({ ok: 1 });
-    const dns: Record<string, string[]> = {
-      'rebind.example': ['203.0.113.7', '192.168.1.1'],
-      'mapped.example': ['::ffff:10.0.0.1'],
-      'meta.example': ['169.254.169.254'],
-      'public.example': ['203.0.113.7'],
+  it('refuses typed host names that resolve to this PC or the local network, at connect time', async () => {
+    const server = createServer((_req, res) => res.writeHead(200).end('{"ok":1}'));
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const port = (server.address() as AddressInfo).port;
+    let calls = 0;
+    // A rebinding name: public on the first answer, the local network on the next.
+    const dns: Record<string, string[][]> = {
+      'rebind.example': [['203.0.113.7'], ['192.168.1.1']],
+      'mapped.example': [['::ffff:10.0.0.1']],
+      'meta.example': [['169.254.169.254']],
+      localhost: [['127.0.0.1']],
     };
-    const guarded = publicHostsOnly(ok, async (host) => {
-      const found = dns[host];
-      if (!found) throw new Error('ENOTFOUND');
-      return found;
+    const guarded = pinnedFetch((host, done) => {
+      const answers = dns[host];
+      const answer =
+        answers?.[Math.min(host === 'rebind.example' ? calls++ : 0, answers.length - 1)];
+      if (!answer) return done(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }), []);
+      done(
+        null,
+        answer.map((address) => ({ address, family: address.includes(':') ? 6 : 4 })),
+      );
     });
-    for (const host of ['rebind.example', 'mapped.example', 'meta.example'])
-      await expect(guarded(`https://${host}/v1/models`)).rejects.toMatchObject({
-        info: { kind: 'bad_request' },
-      });
-    for (const url of [
-      'https://public.example/v1/models',
-      'https://unknown.example/v1/models', // not resolvable: left to fetch
-      'http://localhost:8080/v1/models',
-      'http://127.0.0.1:8080/v1/models',
-    ])
-      expect((await guarded(url)).status).toBe(200);
+    try {
+      calls = 1; // the connection sees the local answer
+      for (const host of ['rebind.example', 'mapped.example', 'meta.example'])
+        await expect(guarded(`http://${host}:${port}/v1/models`)).rejects.toMatchObject({
+          info: { kind: 'bad_request' },
+        });
+      expect((await guarded(`http://localhost:${port}/v1/models`)).status).toBe(200);
+      await expect(guarded(`http://unknown.example:${port}/v1/models`)).rejects.toThrow();
+    } finally {
+      server.close();
+    }
   });
 
   it('streams with one done event, cancels, and caps parallel streams', async () => {

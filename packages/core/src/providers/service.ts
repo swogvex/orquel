@@ -1,5 +1,5 @@
-import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { lookup, type LookupOptions } from 'node:dns';
+import { Agent, fetch as undiciFetch } from 'undici';
 import {
   AccountInfo,
   checkBaseUrl,
@@ -69,35 +69,64 @@ export const noRedirects =
     return /event-stream|ndjson/.test(type) ? res : capped(res, limit);
   };
 
-type Resolve = (host: string) => Promise<string[]>;
-const resolveAll: Resolve = async (host) =>
-  (await lookup(host, { all: true })).map((a) => a.address);
+type Address = { address: string; family: number };
+export type LookupAll = (
+  host: string,
+  done: (error: NodeJS.ErrnoException | null, addresses: Address[]) => void,
+) => void;
+const lookupAll: LookupAll = (host, done) => lookup(host, { all: true }, done);
+const PRIVATE = 'host resolves to a private address';
+type LookupCallback = (
+  error: NodeJS.ErrnoException | null,
+  address: string | Address[],
+  family?: number,
+) => void;
 
 /**
- * For addresses the user types (custom endpoints, Qwen workspaces): a host name that resolves to
- * this PC or the local network is refused, like an IP literal is. A name that does not resolve is
- * left to fetch, which fails with its usual network error.
- * shortcut: checked just before connecting, not at connect time, so a DNS answer that changes in
- * between (rebinding) slips through; pin the lookup with an undici Agent if that matters.
+ * For addresses the user types (custom endpoints, Qwen workspaces): every connection checks the
+ * address it is about to use, so a host name that resolves to this PC or the local network is
+ * refused, like an IP literal is, even if its DNS answer changes between calls (rebinding).
+ * `localhost` stays allowed (plain http there is how local servers are reached).
  */
-export const publicHostsOnly =
-  (fetchImpl: typeof fetch, resolve: Resolve = resolveAll): typeof fetch =>
-  async (input, init) => {
-    const host = new URL(input instanceof Request ? input.url : input).hostname;
-    const name = host.replace(/^\[|\]$/g, '');
-    if (name !== 'localhost' && isIP(name) === 0) {
-      const addresses = await resolve(name).catch(() => []);
-      if (addresses.some(isPrivateIp))
-        throw ProviderError.of('bad_request', null, null, 'host resolves to a private address');
+export function pinnedFetch(resolve: LookupAll = lookupAll): typeof fetch {
+  const agent = new Agent({
+    connect: {
+      lookup: (hostname: string, options: LookupOptions, callback: LookupCallback) =>
+        resolve(hostname, (error, addresses) => {
+          if (error) return callback(error, []);
+          if (hostname !== 'localhost' && addresses.some((a) => isPrivateIp(a.address)))
+            return callback(new Error(PRIVATE), []);
+          const first = addresses[0];
+          if (options.all) return callback(null, addresses);
+          if (!first) return callback(new Error('no address'), []);
+          return callback(null, first.address, first.family);
+        }),
+    },
+  });
+  return async (input, init) => {
+    try {
+      // undici's fetch, so the agent applies; same API as the global one.
+      return (await undiciFetch(
+        input as Parameters<typeof undiciFetch>[0],
+        { ...init, dispatcher: agent } as Parameters<typeof undiciFetch>[1],
+      )) as unknown as Response;
+    } catch (error) {
+      if (error instanceof Error && (error.cause as Error | undefined)?.message === PRIVATE)
+        throw ProviderError.of('bad_request', null, null, PRIVATE);
+      throw error;
     }
-    return fetchImpl(input, init);
   };
+}
 
 export type Adapters = Record<ProviderId, ProviderAdapter>;
 
-export function createAdapters(rawFetch: typeof fetch = globalThis.fetch): Adapters {
+export function createAdapters(
+  rawFetch: typeof fetch = globalThis.fetch,
+  // Tests that pass their own fetch use it for typed addresses too.
+  userFetch: typeof fetch = rawFetch === globalThis.fetch ? pinnedFetch() : rawFetch,
+): Adapters {
   const fetchImpl = noRedirects(rawFetch);
-  const userHosts = publicHostsOnly(fetchImpl);
+  const userHosts = noRedirects(userFetch);
   return {
     anthropic: anthropicAdapter(fetchImpl),
     openai: openaiAdapter(fetchImpl),
