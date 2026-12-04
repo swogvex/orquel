@@ -99,6 +99,22 @@ const api: OrquelApi = {
   links: {
     open: (link) => ipcRenderer.invoke(CH.openLink, link),
   },
+  tasks: {
+    list: () => ipcRenderer.invoke(CH.tasksList),
+    get: (id) => ipcRenderer.invoke(CH.tasksGet, id),
+    create: (input) => ipcRenderer.invoke(CH.tasksCreate, input),
+    act: (input) => ipcRenderer.invoke(CH.tasksAct, input),
+    pauseAll: () => ipcRenderer.invoke(CH.tasksPauseAll),
+    resumeAll: () => ipcRenderer.invoke(CH.tasksResumeAll),
+    onChanged: (cb) => {
+      if (typeof cb !== 'function') throw new TypeError('callback required');
+      const listener = () => cb();
+      ipcRenderer.on(CH.tasksChanged, listener);
+      return () => {
+        ipcRenderer.off(CH.tasksChanged, listener);
+      };
+    },
+  },
   cli: {
     signIn: () => ipcRenderer.invoke(CH.cliSignIn),
   },

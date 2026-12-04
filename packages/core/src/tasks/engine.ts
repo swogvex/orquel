@@ -1,0 +1,397 @@
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  ProviderErrorInfo,
+  ProviderId,
+  queueLimit,
+  type TaskAction,
+  type TaskInfo,
+  type TaskList,
+  type TaskState,
+} from '@orquel/ipc-contract';
+import { CoreError } from '../errors';
+import { logActivity } from '../log/activity';
+import { toErrorInfo, type ProviderService } from '../providers/service';
+import type { Db } from '../storage/db';
+
+/** Tries per task for failures that may pass (rate limit, server, timeout, network). */
+export const MAX_ATTEMPTS = 3;
+/** Unfinished tasks kept at once: a page (or a script in it) cannot fill the disk with them. */
+export const MAX_PENDING = 500;
+/** Tasks running at once across every provider: a guard for this PC's memory and CPU. */
+export const MAX_RUNNING = 8;
+const RETRYABLE = new Set(['rate_limit', 'server', 'timeout', 'network']);
+const UNFINISHED: TaskState[] = ['queued', 'running', 'waiting_approval', 'paused'];
+
+/** Exponential back-off with jitter; a longer wait the provider asked for always wins. */
+export function backoff(attempt: number, retryAfterMs: number | null, random = Math.random) {
+  const base = 2000 * 2 ** Math.max(0, attempt - 1);
+  return Math.max(retryAfterMs ?? 0, Math.round(base + base * 0.5 * random()));
+}
+
+interface Row {
+  id: string;
+  title: string;
+  prompt: string;
+  account_id: string | null;
+  provider: string;
+  model: string;
+  effort: string | null;
+  state: TaskState;
+  error: string | null;
+  result: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  attempts: number;
+  retry_at: number | null;
+  created_at: number;
+  started_at: number | null;
+  finished_at: number | null;
+  steps_done: number;
+}
+
+const SELECT = `SELECT t.*, (SELECT COUNT(*) FROM task_steps s WHERE s.task_id = t.id AND s.state = 'done')
+  AS steps_done FROM tasks t`;
+
+function toInfo(row: Row, full: boolean): TaskInfo {
+  let error: ProviderErrorInfo | null = null;
+  try {
+    error = row.error ? ProviderErrorInfo.parse(JSON.parse(row.error)) : null;
+  } catch {
+    error = null;
+  }
+  return {
+    id: row.id,
+    title: row.title,
+    accountId: row.account_id,
+    provider: ProviderId.catch('custom').parse(row.provider),
+    model: row.model,
+    effort: row.effort,
+    state: row.state,
+    error,
+    prompt: full ? row.prompt : null,
+    result: full ? row.result : null,
+    inputTokens: row.input_tokens,
+    outputTokens: row.output_tokens,
+    attempts: row.attempts,
+    retryAt: row.retry_at,
+    stepsDone: row.steps_done,
+    createdAt: row.created_at,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+  };
+}
+
+type Stop = 'cancel' | 'pause' | 'shutdown';
+
+/**
+ * Runs tasks in the background through one queue per provider: each provider has its own limit of
+ * tasks at once and its own back-off, so a limit on one never holds up another. Keys live in memory
+ * only, for as long as a task can still run; after a restart main hands them in again on resume.
+ */
+export class TaskEngine {
+  private paused = false;
+  private readonly keys = new Map<string, string | null>();
+  private readonly running = new Map<
+    string,
+    { provider: string; controller: AbortController; stop: Stop | null }
+  >();
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    private readonly db: () => Db,
+    private readonly providers: Pick<ProviderService, 'generate'>,
+    private readonly changed: () => void,
+    private readonly now: () => number = Date.now,
+    private readonly wait: typeof backoff = backoff,
+  ) {}
+
+  /**
+   * At start nothing runs. A step left running had no side effects (a model call) → the task can be
+   * resumed; one with side effects (from M6) → interrupted, the user decides. Never re-run silently.
+   */
+  recover(): void {
+    const db = this.db();
+    const t = this.now();
+    db.transaction(() => {
+      const touched = db
+        .prepare(
+          `SELECT task_id AS id FROM task_steps WHERE state = 'running' AND side_effects = 1`,
+        )
+        .all() as { id: string }[];
+      db.prepare(
+        `UPDATE task_steps SET state = 'interrupted', finished_at = ? WHERE state = 'running'`,
+      ).run(t);
+      const unfinished = UNFINISHED.map(() => '?').join(', ');
+      db.prepare(
+        `UPDATE tasks SET state = 'resumable', retry_at = NULL WHERE state IN (${unfinished})`,
+      ).run(...UNFINISHED);
+      for (const { id } of touched)
+        db.prepare(`UPDATE tasks SET state = 'interrupted' WHERE id = ?`).run(id);
+    })();
+  }
+
+  list(): TaskList {
+    const rows = this.db().prepare(`${SELECT} ORDER BY t.created_at DESC LIMIT 500`).all() as Row[];
+    return { paused: this.paused, tasks: rows.map((r) => toInfo(r, false)) };
+  }
+
+  get(id: string): TaskInfo {
+    const row = this.db().prepare(`${SELECT} WHERE t.id = ?`).get(id) as Row | undefined;
+    if (!row) throw new CoreError('not-found');
+    return toInfo(row, true);
+  }
+
+  create(input: {
+    title: string;
+    prompt: string;
+    accountId: string;
+    model: string;
+    effort: string | null;
+    key: string | null;
+  }): TaskInfo {
+    const db = this.db();
+    const account = db
+      .prepare('SELECT provider FROM accounts WHERE id = ?')
+      .get(input.accountId) as { provider: string } | undefined;
+    if (!account) throw new CoreError('not-found');
+    const pending = db
+      .prepare(`SELECT COUNT(*) AS n FROM tasks WHERE state NOT IN ('done', 'failed', 'cancelled')`)
+      .get() as { n: number };
+    if (pending.n >= MAX_PENDING) throw new CoreError('busy');
+    const id = randomUUID();
+    db.transaction(() => {
+      db.prepare(
+        `INSERT INTO tasks (id, title, prompt, account_id, provider, model, effort, state, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        id,
+        input.title,
+        input.prompt,
+        input.accountId,
+        account.provider,
+        input.model,
+        input.effort,
+        this.paused ? 'paused' : 'queued',
+        this.now(),
+      );
+      logActivity(db, {
+        kind: 'task.created',
+        actor: 'user',
+        summary: `Task for ${account.provider} · ${input.model}`,
+        data: { taskId: id },
+      });
+    })();
+    this.keys.set(id, input.key);
+    this.pump();
+    this.changed();
+    return this.get(id);
+  }
+
+  act(id: string, action: TaskAction, key: string | null): void {
+    const task = this.get(id);
+    const live = this.running.get(id);
+    if (action === 'cancel' || action === 'discard') {
+      if (live) {
+        live.stop = 'cancel';
+        live.controller.abort();
+        return;
+      }
+      if (task.state === 'done' || task.state === 'cancelled') return;
+      this.setState(id, 'cancelled', { finished: true });
+      this.keys.delete(id);
+    } else {
+      if (live || task.state === 'queued') return;
+      if (task.state === 'done' && action === 'resume') return;
+      const db = this.db();
+      if (action === 'restart')
+        db.prepare(
+          `UPDATE tasks SET result = NULL, input_tokens = NULL, output_tokens = NULL, attempts = 0,
+           finished_at = NULL WHERE id = ?`,
+        ).run(id);
+      db.prepare(
+        `UPDATE tasks SET error = NULL, retry_at = NULL, finished_at = NULL WHERE id = ?`,
+      ).run(id);
+      this.keys.set(id, key);
+      this.setState(id, this.paused ? 'paused' : 'queued');
+      this.pump();
+    }
+    this.changed();
+  }
+
+  /** The kill switch: stops every running call (and its CLI process tree) and holds every queue. */
+  pauseAll(): void {
+    this.paused = true;
+    for (const live of this.running.values()) {
+      live.stop = 'pause';
+      live.controller.abort();
+    }
+    this.db().prepare(`UPDATE tasks SET state = 'paused' WHERE state = 'queued'`).run();
+    this.changed();
+  }
+
+  resumeAll(): void {
+    this.paused = false;
+    const paused = this.db().prepare(`SELECT id FROM tasks WHERE state = 'paused'`).all() as {
+      id: string;
+    }[];
+    for (const { id } of paused) this.setState(id, this.keys.has(id) ? 'queued' : 'resumable');
+    this.pump();
+    this.changed();
+  }
+
+  /** Quit: stops the calls but writes nothing, so the next start offers to resume them. */
+  stop(): void {
+    clearTimeout(this.timer);
+    for (const live of this.running.values()) {
+      live.stop = 'shutdown';
+      live.controller.abort();
+    }
+  }
+
+  private setState(id: string, state: TaskState, opts: { finished?: boolean } = {}) {
+    this.db()
+      .prepare(`UPDATE tasks SET state = ?, finished_at = COALESCE(?, finished_at) WHERE id = ?`)
+      .run(state, opts.finished ? this.now() : null, id);
+  }
+
+  /** Starts whatever may start now; wakes itself up for the next back-off that ends. */
+  private pump(): void {
+    if (this.paused) return;
+    clearTimeout(this.timer);
+    const t = this.now();
+    let wake = Infinity;
+    const queued = this.db()
+      .prepare(`SELECT * FROM tasks WHERE state = 'queued' ORDER BY created_at`)
+      .all() as Row[];
+    for (const row of queued) {
+      if (this.running.size >= MAX_RUNNING) break;
+      const busy = [...this.running.values()].filter((r) => r.provider === row.provider).length;
+      if (busy >= queueLimit(ProviderId.catch('custom').parse(row.provider))) continue;
+      if (row.retry_at !== null && row.retry_at > t) {
+        wake = Math.min(wake, row.retry_at);
+        continue;
+      }
+      if (!this.keys.has(row.id) || row.account_id === null) {
+        // Its key is gone (restart) or its account was removed: it waits for the user.
+        this.setState(row.id, 'resumable');
+        continue;
+      }
+      this.start(row);
+    }
+    if (wake !== Infinity) {
+      this.timer = setTimeout(() => this.pump(), Math.max(0, wake - t));
+      this.timer.unref?.();
+    }
+  }
+
+  private start(row: Row): void {
+    const db = this.db();
+    const controller = new AbortController();
+    const live = { provider: row.provider, controller, stop: null as Stop | null };
+    this.running.set(row.id, live);
+    const stepId = randomUUID();
+    const hash = createHash('sha256')
+      .update(JSON.stringify([row.model, row.effort, row.prompt]))
+      .digest('hex');
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE tasks SET state = 'running', attempts = attempts + 1, retry_at = NULL,
+         started_at = COALESCE(started_at, ?) WHERE id = ?`,
+      ).run(this.now(), row.id);
+      // Written before the call: a crash from here on leaves a record of what was in flight.
+      db.prepare(
+        `INSERT INTO task_steps (id, task_id, seq, kind, side_effects, inputs_hash, state, started_at)
+         VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM task_steps WHERE task_id = ?),
+                 'model', 0, ?, 'running', ?)`,
+      ).run(stepId, row.id, row.id, hash, this.now());
+    })();
+    const attempts = row.attempts + 1;
+    void this.providers
+      .generate({
+        accountId: row.account_id ?? '',
+        key: this.keys.get(row.id) ?? null,
+        model: row.model,
+        effort: row.effort,
+        messages: [{ role: 'user', content: row.prompt }],
+        signal: controller.signal,
+      })
+      .then(
+        (answer) => this.finish(row, stepId, live.stop, { answer }),
+        (error: unknown) => this.finish(row, stepId, live.stop, { error, attempts }),
+      )
+      .finally(() => {
+        this.running.delete(row.id);
+        this.pump();
+        this.changed();
+      });
+    this.changed();
+  }
+
+  private finish(
+    row: Row,
+    stepId: string,
+    stop: Stop | null,
+    out:
+      | { answer: { content: string; input: number; output: number } }
+      | { error: unknown; attempts: number },
+  ): void {
+    if (stop === 'shutdown') return;
+    const db = this.db();
+    const t = this.now();
+    const step = (state: string) =>
+      db
+        .prepare(`UPDATE task_steps SET state = ?, finished_at = ? WHERE id = ?`)
+        .run(state, t, stepId);
+    try {
+      db.transaction(() => {
+        if (stop) {
+          step('cancelled');
+          this.setState(row.id, stop === 'pause' ? 'paused' : 'cancelled', {
+            finished: stop === 'cancel',
+          });
+          if (stop === 'cancel') this.keys.delete(row.id);
+          return;
+        }
+        if ('answer' in out) {
+          step('done');
+          db.prepare(
+            `UPDATE tasks SET state = 'done', result = ?, input_tokens = ?, output_tokens = ?, error = NULL,
+             finished_at = ? WHERE id = ?`,
+          ).run(out.answer.content, out.answer.input, out.answer.output, t, row.id);
+          this.keys.delete(row.id);
+          logActivity(db, {
+            kind: 'task.done',
+            actor: 'agent',
+            summary: `Task finished`,
+            data: { taskId: row.id },
+          });
+          return;
+        }
+        step('failed');
+        const info = toErrorInfo(out.error);
+        const again = RETRYABLE.has(info.kind) && out.attempts < MAX_ATTEMPTS;
+        if (again)
+          db.prepare(`UPDATE tasks SET state = 'queued', error = ?, retry_at = ? WHERE id = ?`).run(
+            JSON.stringify(info),
+            t + this.wait(out.attempts, info.retryAfterMs),
+            row.id,
+          );
+        else {
+          db.prepare(
+            `UPDATE tasks SET state = 'failed', error = ?, finished_at = ? WHERE id = ?`,
+          ).run(JSON.stringify(info), t, row.id);
+          this.keys.delete(row.id);
+          logActivity(db, {
+            kind: 'task.failed',
+            actor: 'agent',
+            summary: `Task failed: ${info.kind}`,
+            data: { taskId: row.id },
+          });
+        }
+      })();
+    } catch (error) {
+      // Closed database (quit during the call): the next start offers to resume it.
+      console.error('task result not saved', error);
+    }
+  }
+}

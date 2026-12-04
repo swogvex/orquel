@@ -7,6 +7,7 @@ import type { RecoveryStatus, ToMain } from '@orquel/ipc-contract';
 import { LockedScreen, RecoveryNotice, RecoveryScreen } from './Recovery';
 import { SettingsView, type SettingsPage } from './SettingsView';
 import { TitleBar } from './TitleBar';
+import { TasksView } from './TasksView';
 import { UsageView } from './UsageView';
 import { arrowFocus } from './keyboard';
 import type { ProviderId } from '@orquel/ipc-contract';
@@ -234,6 +235,10 @@ export function App({ initial }: { initial: Settings }) {
         e.preventDefault();
         update({ section: 'conversations' });
         setSearchRequest((n) => n + 1);
+      } else if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && !damaged) {
+        // Ctrl Shift P: the kill switch. Pauses every task from anywhere in the app.
+        e.preventDefault();
+        void window.orquel.tasks.pauseAll();
       } else if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === ',') {
         // Ctrl , opens settings, as in most desktop apps.
         e.preventDefault();
@@ -496,6 +501,10 @@ export function App({ initial }: { initial: Settings }) {
               update({ section: 'conversations' });
             }}
           />
+        ) : section === 'tasks' && !damaged ? (
+          <div className="settings-page">
+            <TasksView accounts={accountList} />
+          </div>
         ) : section === 'usage' ? (
           <div className="settings-page usage-page">
             <UsageView onCompare={openCompare} />

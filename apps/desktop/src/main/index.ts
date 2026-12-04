@@ -45,6 +45,9 @@ import {
   RenameInput,
   UpdateKeyInput,
   StreamId,
+  TaskActInput,
+  TaskCreateInput,
+  TaskId,
   TestInput,
   type ChatEvent,
   type TestResult,
@@ -418,6 +421,35 @@ function registerProviderIpc(
     await shell.openExternal(EXTERNAL_LINKS[parse(ExternalLink, input)]);
   });
   // Starts the CLI's own sign-in window; takes nothing from the page.
+  // Tasks: main adds the account's key, as for chat; the page never holds one.
+  onCore(CH.tasksList, async (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    return core.request({ cmd: 'tasks.list' });
+  });
+  onCore(CH.tasksGet, async (input) =>
+    core.request({ cmd: 'tasks.get', id: parse(TaskId, input) }),
+  );
+  onCore(CH.tasksCreate, async (input) => {
+    const req = parse(TaskCreateInput, input);
+    return core.request({ cmd: 'tasks.create', ...req, key: await keyFor(req.accountId) });
+  });
+  onCore(CH.tasksAct, async (input) => {
+    const { id, action } = parse(TaskActInput, input);
+    let key: string | null = null;
+    if (action === 'resume' || action === 'restart') {
+      const { accountId } = await core.request({ cmd: 'tasks.get', id });
+      if (accountId) key = await keyFor(accountId);
+    }
+    await core.request({ cmd: 'tasks.act', id, action, key });
+  });
+  onCore(CH.tasksPauseAll, async (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    await core.request({ cmd: 'tasks.pauseAll' });
+  });
+  onCore(CH.tasksResumeAll, async (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    await core.request({ cmd: 'tasks.resumeAll' });
+  });
   onCore(CH.cliSignIn, async (input) => {
     if (input !== undefined) throw new Error('invalid input');
     await core.request({ cmd: 'cli.signIn' });
@@ -431,6 +463,12 @@ function cancelStreamsOf(owner: WebContents) {
       streamOwners.delete(streamId);
       void core.request({ cmd: 'chat.cancel', streamId }).catch(() => undefined);
     }
+}
+
+/** Every window shows the task list (status bar, tasks page), so each one hears of a change. */
+function broadcastTasks() {
+  for (const win of BrowserWindow.getAllWindows())
+    if (!win.isDestroyed()) win.webContents.send(CH.tasksChanged);
 }
 
 function forwardChat(event: ChatEvent) {
@@ -586,7 +624,7 @@ void app.whenReady().then(async () => {
       return null;
     });
   dbKeyReady = dbKey;
-  core = startCore(userData, dbKey, forwardChat);
+  core = startCore(userData, dbKey, forwardChat, broadcastTasks);
   registerIpc();
   // The "system" theme follows Windows; keep the resize background in step with it.
   nativeTheme.on('updated', syncBackground);

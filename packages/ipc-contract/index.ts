@@ -426,6 +426,71 @@ export const ChatEvent = z.discriminatedUnion('type', [
 ]);
 export type ChatEvent = z.infer<typeof ChatEvent>;
 
+// ── Tasks ──────────────────────────────────────────────────────────────────────────────────────
+
+export const TaskState = z.enum([
+  'queued',
+  'running',
+  'waiting_approval',
+  'paused',
+  'interrupted',
+  'resumable',
+  'failed',
+  'done',
+  'cancelled',
+]);
+export type TaskState = z.infer<typeof TaskState>;
+
+/** How many tasks of one provider run at once. One CLI install = one person's plan; a local model = this PC. */
+export const queueLimit = (provider: ProviderId): number =>
+  provider === 'claude-code' || LOCAL_PROVIDERS.includes(provider) ? 1 : 3;
+
+export const TaskId = z.uuid();
+export const TaskTitle = z.string().trim().min(1).max(120);
+export const TaskPrompt = z.string().trim().min(1).max(200_000);
+
+export const TaskInfo = z.strictObject({
+  id: TaskId,
+  title: z.string(),
+  accountId: z.string().nullable(),
+  provider: ProviderId,
+  model: z.string(),
+  effort: z.string().nullable(),
+  state: TaskState,
+  error: ProviderErrorInfo.nullable(),
+  /** Only in tasks.get: the list leaves the answer out. */
+  prompt: z.string().nullable(),
+  result: z.string().nullable(),
+  inputTokens: z.number().int().nonnegative().nullable(),
+  outputTokens: z.number().int().nonnegative().nullable(),
+  attempts: z.number().int().nonnegative(),
+  retryAt: z.number().int().nullable(),
+  /** Steps that finished before the app stopped, for the recovery card. */
+  stepsDone: z.number().int().nonnegative(),
+  createdAt: z.number().int(),
+  startedAt: z.number().int().nullable(),
+  finishedAt: z.number().int().nullable(),
+});
+export type TaskInfo = z.infer<typeof TaskInfo>;
+
+export const TaskList = z.strictObject({ paused: z.boolean(), tasks: z.array(TaskInfo) });
+export type TaskList = z.infer<typeof TaskList>;
+
+export const TaskAction = z.enum(['cancel', 'resume', 'restart', 'discard']);
+export type TaskAction = z.infer<typeof TaskAction>;
+
+/** Renderer input; main adds the account's key before it reaches the core. */
+export const TaskCreateInput = z.strictObject({
+  title: TaskTitle,
+  prompt: TaskPrompt,
+  accountId: AccountId,
+  model: z.string().min(1).max(200),
+  effort: z.string().max(32).nullable(),
+});
+export type TaskCreateInput = z.infer<typeof TaskCreateInput>;
+export const TaskActInput = z.strictObject({ id: TaskId, action: TaskAction });
+export type TaskActInput = z.infer<typeof TaskActInput>;
+
 /** Renderer inputs for account commands (main checks them, then adds or strips the key). */
 export const ConnectInput = z.strictObject({
   provider: ProviderId,
@@ -541,6 +606,22 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('storage.summary') }),
   /** Opens Claude Code's own sign-in in a console window; Orquel never sees the login. */
   z.strictObject({ cmd: z.literal('cli.signIn') }),
+  z.strictObject({ cmd: z.literal('tasks.list') }),
+  z.strictObject({ cmd: z.literal('tasks.get'), id: TaskId }),
+  z.strictObject({
+    cmd: z.literal('tasks.create'),
+    ...TaskCreateInput.shape,
+    key: ApiKey.nullable(),
+  }),
+  /** `key` only for resume/restart (main adds it); cancel and discard need none. */
+  z.strictObject({
+    cmd: z.literal('tasks.act'),
+    id: TaskId,
+    action: TaskAction,
+    key: ApiKey.nullable(),
+  }),
+  z.strictObject({ cmd: z.literal('tasks.pauseAll') }),
+  z.strictObject({ cmd: z.literal('tasks.resumeAll') }),
   z.strictObject({ cmd: z.literal('shutdown') }),
 ]);
 export type CoreRequest = z.infer<typeof CoreRequest>;
@@ -556,6 +637,12 @@ export const CoreResult = {
   'models.list': z.array(ModelInfo),
   'chat.send': z.null(),
   'chat.cancel': z.null(),
+  'tasks.list': TaskList,
+  'tasks.get': TaskInfo,
+  'tasks.create': TaskInfo,
+  'tasks.act': z.null(),
+  'tasks.pauseAll': z.null(),
+  'tasks.resumeAll': z.null(),
   'cli.signIn': z.null(),
   'chat.compare': z.null(),
   'conversations.keep': z.null(),
@@ -591,7 +678,14 @@ export const CoreReply = z.union([
   z.strictObject({ id: z.number().int(), ok: z.literal(false), error: z.string().max(64) }),
 ]);
 /** Unrequested messages from the core: streamed chat output. */
-export const CoreEvent = z.strictObject({ event: z.literal('chat'), data: ChatEvent });
+/** Something about the tasks changed; the page asks for the list again. */
+export const TasksChanged = z.strictObject({ type: z.literal('tasks-changed') });
+export type TasksChanged = z.infer<typeof TasksChanged>;
+
+export const CoreEvent = z.discriminatedUnion('event', [
+  z.strictObject({ event: z.literal('chat'), data: ChatEvent }),
+  z.strictObject({ event: z.literal('tasks'), data: TasksChanged }),
+]);
 
 /** First message main sends to the core: where its data lives. */
 /** `dbKey` is null when main could not read the database key; the core then stays locked. */

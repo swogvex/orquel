@@ -1,0 +1,268 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ProviderError } from '../providers/types';
+import { migrate, openDb, type Db } from '../storage/db';
+import { backoff, MAX_ATTEMPTS, MAX_PENDING, TaskEngine } from './engine';
+
+const KEY = 'c'.repeat(64);
+const CLOUD = '20000000-0000-4000-8000-00000000000a'; // anthropic: 3 at once
+const LOCAL = '20000000-0000-4000-8000-00000000000b'; // ollama: 1 at once
+
+const dbs: Db[] = [];
+const dirs: string[] = [];
+afterEach(() => {
+  for (const db of dbs.splice(0)) db.close();
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+function database() {
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-tasks-'));
+  dirs.push(dir);
+  const db = openDb(join(dir, 'orquel.db'), KEY);
+  dbs.push(db);
+  migrate(db);
+  const add = db.prepare(
+    'INSERT INTO accounts (id, provider, alias, preferred, key_hint, created_at) VALUES (?, ?, ?, 1, NULL, 0)',
+  );
+  add.run(CLOUD, 'anthropic', 'work');
+  add.run(LOCAL, 'ollama', 'local');
+  return db;
+}
+
+type Call = {
+  accountId: string;
+  key: string | null;
+  signal: AbortSignal;
+  resolve: (text: string) => void;
+  reject: (e: unknown) => void;
+};
+
+/** A provider whose calls stay open until the test answers them. */
+function provider() {
+  const calls: Call[] = [];
+  return {
+    calls,
+    generate: (input: { accountId: string; key: string | null; signal: AbortSignal }) =>
+      new Promise<{ content: string; input: number; output: number; stopReason: string }>(
+        (resolve, reject) => {
+          input.signal.addEventListener('abort', () =>
+            reject(new DOMException('aborted', 'AbortError')),
+          );
+          calls.push({
+            ...input,
+            resolve: (text) => resolve({ content: text, input: 1, output: 2, stopReason: 'end' }),
+            reject,
+          });
+        },
+      ),
+  };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const task = (accountId: string, n = 1) => ({
+  title: `task ${n}`,
+  prompt: `do ${n}`,
+  accountId,
+  model: 'm',
+  effort: null,
+  key: 'sk-test-key',
+});
+
+describe('task engine', () => {
+  it('runs each provider on its own queue and limit', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const cloud = [1, 2, 3, 4, 5].map((n) => engine.create(task(CLOUD, n)));
+    const local = [6, 7].map((n) => engine.create(task(LOCAL, n)));
+    const state = (id: string) => engine.get(id).state;
+    expect(cloud.map((t) => state(t.id))).toEqual([
+      'running',
+      'running',
+      'running',
+      'queued',
+      'queued',
+    ]);
+    expect(local.map((t) => state(t.id))).toEqual(['running', 'queued']);
+    // The key from main reaches the call; the page never had it.
+    expect(p.calls[0]?.key).toBe('sk-test-key');
+
+    // A rate limit on the cloud provider holds only its own task back.
+    p.calls[0]?.reject(ProviderError.of('rate_limit', 429, 60_000));
+    await tick();
+    const limited = engine.get(cloud[0]?.id ?? '');
+    expect(limited.state).toBe('queued');
+    expect(limited.retryAt).toBeGreaterThan(Date.now() + 50_000);
+    expect(limited.error?.kind).toBe('rate_limit');
+    expect(state(cloud[3]?.id ?? '')).toBe('running'); // its free slot went to the next one
+    const localCall = p.calls.find((c) => c.accountId === LOCAL);
+    localCall?.resolve('done locally');
+    await tick();
+    expect(state(local[0]?.id ?? '')).toBe('done');
+    expect(engine.get(local[0]?.id ?? '').result).toBe('done locally');
+    expect(state(local[1]?.id ?? '')).toBe('running');
+    expect(engine.list().tasks.find((t) => t.id === local[0]?.id)?.result).toBeNull(); // list stays light
+    engine.stop();
+  });
+
+  it('retries passing failures with back-off, then gives up', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+      Date.now,
+      () => 0,
+    );
+    const t = engine.create(task(CLOUD));
+    for (let i = 0; i < MAX_ATTEMPTS; i++) {
+      await tick();
+      p.calls.at(-1)?.reject(ProviderError.of('server', 500));
+      await tick();
+      await tick();
+    }
+    const failed = engine.get(t.id);
+    expect(failed.state).toBe('failed');
+    expect(failed.attempts).toBe(MAX_ATTEMPTS);
+    expect(p.calls).toHaveLength(MAX_ATTEMPTS);
+    // A bad key is not retried.
+    const bad = engine.create(task(CLOUD, 2));
+    p.calls.at(-1)?.reject(ProviderError.of('auth', 401));
+    await tick();
+    expect(engine.get(bad.id).state).toBe('failed');
+    expect(engine.get(bad.id).attempts).toBe(1);
+  });
+
+  it('back-off grows and honours the wait the provider asked for', () => {
+    expect(backoff(1, null, () => 0)).toBe(2000);
+    expect(backoff(3, null, () => 0)).toBe(8000);
+    expect(backoff(1, null, () => 1)).toBe(3000);
+    expect(backoff(1, 40_000, () => 0)).toBe(40_000);
+  });
+
+  it('the kill switch stops running calls and holds every queue until resumed', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const a = engine.create(task(LOCAL, 1));
+    const b = engine.create(task(LOCAL, 2));
+    engine.pauseAll();
+    await tick();
+    expect(p.calls[0]?.signal.aborted).toBe(true);
+    expect(engine.get(a.id).state).toBe('paused');
+    expect(engine.get(b.id).state).toBe('paused');
+    const c = engine.create(task(CLOUD, 3));
+    expect(engine.get(c.id).state).toBe('paused');
+    expect(engine.list().paused).toBe(true);
+    expect(p.calls).toHaveLength(1);
+
+    engine.resumeAll();
+    expect(engine.get(a.id).state).toBe('running');
+    expect(engine.get(c.id).state).toBe('running');
+    p.calls.at(-2)?.resolve('a');
+    await tick();
+    expect(engine.get(a.id).state).toBe('done');
+    engine.stop();
+  });
+
+  it('cancels a running or a waiting task', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const a = engine.create(task(LOCAL, 1));
+    const b = engine.create(task(LOCAL, 2));
+    engine.act(b.id, 'cancel', null);
+    expect(engine.get(b.id).state).toBe('cancelled');
+    engine.act(a.id, 'cancel', null);
+    await tick();
+    expect(engine.get(a.id).state).toBe('cancelled');
+    expect(p.calls).toHaveLength(1);
+  });
+
+  it('after a crash nothing runs again on its own; resume needs the user and the key', async () => {
+    const db = database();
+    const p = provider();
+    const before = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const running = before.create(task(CLOUD, 1));
+    const waiting = before.create(task(LOCAL, 2));
+    const queued = before.create(task(LOCAL, 3));
+    // A step with side effects (a file write, from M6) left half done.
+    db.prepare(
+      `INSERT INTO task_steps (id, task_id, seq, kind, side_effects, inputs_hash, state, started_at)
+       VALUES ('s-write', ?, 9, 'write', 1, 'h', 'running', 0)`,
+    ).run(waiting.id);
+    // The app dies here: no finish is ever written. A new start recovers.
+    const after = new TaskEngine(
+      () => db,
+      provider(),
+      () => undefined,
+    );
+    after.recover();
+    expect(after.get(running.id).state).toBe('resumable');
+    expect(after.get(queued.id).state).toBe('resumable');
+    expect(after.get(waiting.id).state).toBe('interrupted');
+    const steps = db.prepare(`SELECT state FROM task_steps WHERE state = 'running'`).all();
+    expect(steps).toHaveLength(0);
+
+    after.act(running.id, 'resume', 'sk-again');
+    expect(after.get(running.id).state).toBe('running');
+    after.act(waiting.id, 'discard', null);
+    expect(after.get(waiting.id).state).toBe('cancelled');
+    after.stop();
+  });
+
+  it('a task never runs again by itself after quit (stop writes nothing)', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const t = engine.create(task(CLOUD));
+    engine.stop();
+    await tick();
+    expect(engine.get(t.id).state).toBe('running'); // left for recover() at the next start
+  });
+
+  it('refuses a task for an account that does not exist', () => {
+    const db = database();
+    const engine = new TaskEngine(
+      () => db,
+      provider(),
+      () => undefined,
+    );
+    expect(() => engine.create(task('20000000-0000-4000-8000-0000000000ff'))).toThrow();
+  });
+
+  it('caps the unfinished tasks a page can pile up', () => {
+    const db = database();
+    const engine = new TaskEngine(
+      () => db,
+      provider(),
+      () => undefined,
+    );
+    engine.pauseAll();
+    for (let n = 0; n < MAX_PENDING; n++) engine.create(task(CLOUD, n));
+    expect(() => engine.create(task(CLOUD, MAX_PENDING))).toThrow('busy');
+  });
+});

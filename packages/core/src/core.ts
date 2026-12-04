@@ -50,6 +50,7 @@ import {
   updateConversation,
 } from './conversations';
 import { ProviderService, type Adapters } from './providers/service';
+import { TaskEngine } from './tasks/engine';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Commands that talk to a provider and so answer with a promise. */
@@ -71,6 +72,7 @@ export class Core {
   /** The export read by the last preview, until it is imported or another one is read. */
   private pendingImport: { id: string; conversations: ImportedConversation[] } | null = null;
   private readonly providers: ProviderService;
+  private readonly tasks: TaskEngine;
 
   constructor(
     private readonly dataDir: string,
@@ -78,8 +80,10 @@ export class Core {
     private readonly migrations: readonly Migration[] = MIGRATIONS,
     emit: (event: ChatEvent) => void = () => undefined,
     adapters?: Adapters,
+    onTasksChanged: () => void = () => undefined,
   ) {
     this.providers = new ProviderService(() => this.requireDb(), emit, adapters);
+    this.tasks = new TaskEngine(() => this.requireDb(), this.providers, onTasksChanged);
   }
 
   start(now = new Date()): RecoveryStatus {
@@ -108,8 +112,11 @@ export class Core {
       // A file that opens but lacks our tables fails here, and counts as damaged too.
       pruneActivity(db, undefined, now.getTime());
       tidyConversations(db, now.getTime());
+      this.db = db;
+      this.tasks.recover();
     } catch (error) {
       db?.close();
+      this.db = undefined;
       if (error instanceof Error && error.message === 'database is newer than this app')
         throw new CoreError('newer-version');
       this.status = { state: 'corrupt', latestBackup: listBackups(this.dataDir)[0]?.id ?? null };
@@ -202,6 +209,28 @@ export class Core {
       case 'arena.clear':
         clearArena(this.requireDb());
         return null;
+      case 'tasks.list':
+        return this.tasks.list();
+      case 'tasks.get':
+        return this.tasks.get(request.id);
+      case 'tasks.create':
+        return this.tasks.create({
+          title: request.title,
+          prompt: request.prompt,
+          accountId: request.accountId,
+          model: request.model,
+          effort: request.effort,
+          key: request.key,
+        });
+      case 'tasks.act':
+        this.tasks.act(request.id, request.action, request.key);
+        return null;
+      case 'tasks.pauseAll':
+        this.tasks.pauseAll();
+        return null;
+      case 'tasks.resumeAll':
+        this.tasks.resumeAll();
+        return null;
       case 'cli.signIn':
         openSignIn();
         return null;
@@ -283,6 +312,7 @@ export class Core {
 
   /** Closes the database and clears the crash marker (a clean exit). */
   close(): void {
+    this.tasks.stop();
     this.providers.cancelAll();
     this.db?.close();
     this.db = undefined;
