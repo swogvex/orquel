@@ -7,7 +7,13 @@ import { Core } from '../core';
 import { anthropicAdapter } from './anthropic';
 import { ollamaAdapter } from './ollama';
 import { openaiAdapter } from './openai';
-import { createAdapters, MAX_ANSWER_CHARS, MAX_STREAMS, noRedirects } from './service';
+import {
+  createAdapters,
+  MAX_ANSWER_CHARS,
+  MAX_STREAMS,
+  noRedirects,
+  publicHostsOnly,
+} from './service';
 import { ProviderError, unknownModel, type StreamPart } from './types';
 
 // Recorded response shapes from each provider's API reference (checked 2026-12-01). No network.
@@ -700,6 +706,32 @@ describe('provider service (through the core)', () => {
       return json({});
     })('https://example.test/v1/models', { method: 'GET' });
     expect(seen).toMatchObject({ method: 'GET', redirect: 'error' });
+  });
+
+  it('refuses typed host names that resolve to this PC or the local network', async () => {
+    const ok = async () => json({ ok: 1 });
+    const dns: Record<string, string[]> = {
+      'rebind.example': ['203.0.113.7', '192.168.1.1'],
+      'mapped.example': ['::ffff:10.0.0.1'],
+      'meta.example': ['169.254.169.254'],
+      'public.example': ['203.0.113.7'],
+    };
+    const guarded = publicHostsOnly(ok, async (host) => {
+      const found = dns[host];
+      if (!found) throw new Error('ENOTFOUND');
+      return found;
+    });
+    for (const host of ['rebind.example', 'mapped.example', 'meta.example'])
+      await expect(guarded(`https://${host}/v1/models`)).rejects.toMatchObject({
+        info: { kind: 'bad_request' },
+      });
+    for (const url of [
+      'https://public.example/v1/models',
+      'https://unknown.example/v1/models', // not resolvable: left to fetch
+      'http://localhost:8080/v1/models',
+      'http://127.0.0.1:8080/v1/models',
+    ])
+      expect((await guarded(url)).status).toBe(200);
   });
 
   it('streams with one done event, cancels, and caps parallel streams', async () => {

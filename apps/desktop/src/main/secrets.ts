@@ -14,23 +14,45 @@ export interface Cipher {
 const ID = /^[a-z0-9][a-z0-9:._-]{0,127}$/;
 const MAX_SECRET = 16 * 1024;
 
+type Format = 1 | 2;
+
 /**
- * API keys and tokens, encrypted one by one in `secrets.json` (format 1: { format, entries: { id: base64 } }).
+ * API keys and tokens, encrypted one by one in `secrets.json`: { format, entries: { id: base64 } }.
+ * Format 2 seals `[id, value]`, so a value copied into another entry's slot no longer opens there;
+ * format 1 sealed the bare value and is upgraded in place by `upgrade()`.
  * Lives in main only: the core and the renderer never see the file or the cipher. Backups skip it.
  * Refuses to store anything when encryption is unavailable instead of falling back to plain text.
  */
 export function createSecretStore(file: string, cipher: Cipher) {
   // A file that exists but cannot be read is never overwritten: it may hold the only database key.
-  const load = async (): Promise<Record<string, string>> => {
+  const load = async (): Promise<{ format: Format; entries: Record<string, string> }> => {
     const raw = (await readJson(file)) as { format?: unknown; entries?: unknown } | undefined;
-    if (raw === undefined && !existsSync(file)) return {};
-    if (raw?.format !== 1 || typeof raw.entries !== 'object' || raw.entries === null)
+    if (raw === undefined && !existsSync(file)) return { format: 2, entries: {} };
+    if (
+      (raw?.format !== 1 && raw?.format !== 2) ||
+      typeof raw.entries !== 'object' ||
+      raw.entries === null
+    )
       throw new Error('secrets file unreadable');
-    return Object.fromEntries(
+    const entries = Object.fromEntries(
       Object.entries(raw.entries).filter(([id, v]) => ID.test(id) && typeof v === 'string'),
     ) as Record<string, string>;
+    return { format: raw.format, entries };
   };
-  const save = (entries: Record<string, string>) => writeJson(file, { format: 1, entries });
+  const save = (format: Format, entries: Record<string, string>) =>
+    writeJson(file, { format, entries });
+  const seal = (format: Format, id: string, value: string) =>
+    cipher.encryptString(format === 1 ? value : JSON.stringify([id, value])).toString('base64');
+  const decrypt = (stored: string) => cipher.decryptString(Buffer.from(stored, 'base64'));
+  /** Throws when the value cannot be decrypted; undefined when it belongs to another id. */
+  const open = (format: Format, id: string, stored: string): string | undefined => {
+    const plain = decrypt(stored);
+    if (format === 1) return plain;
+    const pair: unknown = JSON.parse(plain);
+    return Array.isArray(pair) && pair[0] === id && typeof pair[1] === 'string'
+      ? pair[1]
+      : undefined;
+  };
   // Read-modify-write runs one at a time, so two concurrent changes cannot drop each other.
   let queue: Promise<unknown> = Promise.resolve();
   const exclusive = <T>(fn: () => Promise<T>): Promise<T> => {
@@ -47,31 +69,51 @@ export function createSecretStore(file: string, cipher: Cipher) {
       check(id);
       if (!value || value.length > MAX_SECRET) throw new Error('invalid secret');
       if (!cipher.isEncryptionAvailable()) throw new Error('encryption unavailable');
-      const sealed = cipher.encryptString(value).toString('base64');
-      await exclusive(async () => save({ ...(await load()), [id]: sealed }));
+      await exclusive(async () => {
+        const { format, entries } = await load();
+        await save(format, { ...entries, [id]: seal(format, id, value) });
+      });
     },
-    /** The plain value, or undefined when missing or no longer decryptable (e.g. another Windows user). */
+    /** The plain value, or undefined when missing, bound to another id or no longer decryptable. */
     async get(id: string): Promise<string | undefined> {
       check(id);
-      const stored = (await load().catch(() => ({}) as Record<string, string>))[id];
+      const { format, entries } = await load().catch(() => ({ format: 2 as const, entries: {} }));
+      const stored = (entries as Record<string, string>)[id];
       if (stored === undefined || !cipher.isEncryptionAvailable()) return undefined;
       try {
-        return cipher.decryptString(Buffer.from(stored, 'base64'));
+        return open(format, id, stored);
       } catch {
         return undefined;
       }
     },
     async has(id: string): Promise<boolean> {
       check(id);
-      return id in (await load().catch(() => ({})));
+      return id in (await load().catch(() => ({ entries: {} }))).entries;
     },
     async delete(id: string): Promise<void> {
       check(id);
       await exclusive(async () => {
-        const entries = await load();
+        const { format, entries } = await load();
         if (!(id in entries)) return;
-        await save(Object.fromEntries(Object.entries(entries).filter(([key]) => key !== id)));
+        await save(
+          format,
+          Object.fromEntries(Object.entries(entries).filter(([key]) => key !== id)),
+        );
       });
+    },
+    /**
+     * Rewrites a format-1 file as format 2. All or nothing: if any value cannot be decrypted (or the
+     * file cannot be read) the file stays as it is and keeps working unbound. Never throws.
+     */
+    async upgrade(): Promise<void> {
+      await exclusive(async () => {
+        const { format, entries } = await load();
+        if (format === 2 || !cipher.isEncryptionAvailable()) return;
+        const bound = Object.fromEntries(
+          Object.entries(entries).map(([id, stored]) => [id, seal(2, id, decrypt(stored))]),
+        );
+        await save(2, bound);
+      }).catch(() => undefined);
     },
   };
 }

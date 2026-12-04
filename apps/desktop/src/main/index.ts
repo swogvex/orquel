@@ -204,8 +204,8 @@ async function keyFor(accountId: string): Promise<string | null> {
   const key = await secrets.get(secretId(accountId));
   // Missing or no longer readable (another Windows user): the UI asks for the key again.
   if (!key) throw new Error('key-missing');
-  // Slots in secrets.json are not bound to their names: never let the database key leave as an API
-  // key, even if someone copied its sealed value into an account's slot.
+  // Entries are bound to their names, but a file still in format 1 is not: never let the database
+  // key leave as an API key, even if someone copied its sealed value into an account's slot.
   if (key === (await dbKeyReady)) throw new Error('key-missing');
   return key;
 }
@@ -418,13 +418,19 @@ void app.whenReady().then(async () => {
   const userData = app.getPath('userData');
   secrets = createSecretStore(join(userData, 'secrets.json'), safeStorage);
   // Not awaited: the window opens at once; on first run storage waits until the key is safe on disk.
-  const dbKey = databaseKey(secrets, {
-    hasEncryptedData: hasEncryptedData(userData),
-    durable: () => chromiumKeySaved(userData),
-  }).catch((error: unknown) => {
-    console.error('database key unavailable', error);
-    return null;
-  });
+  const store = secrets;
+  const dbKey = store
+    .upgrade()
+    .then(() =>
+      databaseKey(store, {
+        hasEncryptedData: hasEncryptedData(userData),
+        durable: () => chromiumKeySaved(userData),
+      }),
+    )
+    .catch((error: unknown) => {
+      console.error('database key unavailable', error);
+      return null;
+    });
   dbKeyReady = dbKey;
   core = startCore(userData, dbKey, forwardChat);
   registerIpc();
