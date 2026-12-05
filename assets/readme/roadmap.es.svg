@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 252" width="1200" height="252" role="img" aria-label="Hoja de ruta: la base y los modelos están hechos, los agentes están en curso empezando por el motor de tareas, después ampliar y publicar.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 252" width="1200" height="252" role="img" aria-label="Hoja de ruta: la base y los modelos están hechos, los agentes están en curso: el motor de tareas está hecho y ahora van los permisos y deshacer, después ampliar y publicar.">
   <style>
     text { font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, Consolas, monospace; }
     .cap { font-size: 14px; fill: #8d8f94; }
@@ -30,8 +30,8 @@
   <circle class="now" cx="504" cy="60" r="7" fill="none" stroke="#5eead4" stroke-width="2"/><circle cx="504" cy="60" r="7" fill="#0b0c0d" stroke="#5eead4" stroke-width="2"/><circle cx="504" cy="60" r="3" fill="#5eead4"/>
   <text x="492" y="106" font-size="18" font-weight="700" fill="#e8e6e1">agentes</text>
   <text x="492" y="128" font-size="13" fill="#5eead4">en curso</text>
-  <text x="492" y="166" font-size="14" fill="#5eead4">▸</text><text x="512" y="166" font-size="14" fill="#e8e6e1">motor de tareas</text>
-  <text x="492" y="196" font-size="14" fill="#4a4d53">○</text><text x="512" y="196" font-size="14" fill="#8d8f94">permisos y deshacer</text>
+  <text x="492" y="166" font-size="14" fill="#5eead4">✓</text><text x="512" y="166" font-size="14" fill="#e8e6e1">motor de tareas</text>
+  <text x="492" y="196" font-size="14" fill="#5eead4">▸</text><text x="512" y="196" font-size="14" fill="#e8e6e1">permisos y deshacer</text>
   <text x="492" y="226" font-size="14" fill="#4a4d53">○</text><text x="512" y="226" font-size="14" fill="#8d8f94">navegador</text>
   <circle cx="730" cy="60" r="7" fill="#0b0c0d" stroke="#2c2f34" stroke-width="2"/>
   <text x="718" y="106" font-size="18" font-weight="700" fill="#8d8f94">ampliar</text>

@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img alt="status" src="https://img.shields.io/badge/status-private%20beta-5eead4?style=flat-square&labelColor=131416">
+  <img alt="status" src="https://img.shields.io/badge/status-in%20development-5eead4?style=flat-square&labelColor=131416">
   <img alt="platform" src="https://img.shields.io/badge/windows-10%20%7C%2011-e8e6e1?style=flat-square&labelColor=131416">
   <img alt="license" src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-8d8f94?style=flat-square&labelColor=131416">
   <img alt="ci" src="https://img.shields.io/github/actions/workflow/status/swogvex/orquel/ci.yml?event=pull_request&style=flat-square&labelColor=131416&label=ci">
@@ -17,10 +17,10 @@
 </p>
 
 <p align="center">
-  <a href="https://orquel.dev">website</a> ·
-  <a href="https://orquel.dev/docs/install">install guide</a> ·
+  <a href="#-install">install</a> ·
   <a href="CHANGELOG.md">changelog</a> ·
   <a href="SECURITY.md">security</a> ·
+  <a href="PRIVACY.md">privacy</a> ·
   <a href="README.es.md">español</a>
 </p>
 
@@ -28,56 +28,73 @@
 
 ## ── contents
 
-- [what it is](#-what-it-is) · [demo](#-demo) · [features](#-features) · [how it works](#-how-it-works)
-- [install](#-install) · [shortcuts](#-shortcuts) · [roadmap](#-roadmap) · [tech stack](#-tech-stack)
-- [security & privacy](#-security--privacy) · [faq](#-faq) · [support](#-support) · [license](#-license)
+| start | use | trust |
+|---|---|---|
+| [what it is](#-what-it-is) | [shortcuts](#-shortcuts) | [security & privacy](#-security--privacy) |
+| [demo](#-demo) | [how it works](#-how-it-works) | [faq](#-faq) |
+| [features](#-features) | [roadmap](#-roadmap) | [support](#-support) |
+| [install](#-install) | [tech stack](#-tech-stack) | [license](#-license) |
 
 ## ── what it is
 
-Orquel is a desktop workspace for people who already use several AI models. Each model gets its own
-panel and its own queue; a coordinator can split one request across them; a single permission manager
-decides what any of them may do on your machine. Everything — conversations, skills, logs, spend —
-stays on your disk. You bring your own API keys; Orquel adds no markup and has no server.
+Orquel is a desktop workspace for people who already use more than one AI model.
+
+- **Every model in its own panel.** Up to four side by side, each with its own queue, so a rate limit
+  at one provider never stalls the others.
+- **One request, several models.** A coordinator turns your request into a plan of small tasks; you
+  approve it, the tasks run in parallel and wait for each other where they must.
+- **One permission manager for all of them.** What any model may read, write or run on your PC is
+  decided in one place, and the sensitive things always ask you first.
+- **Yours, on your disk.** Conversations, logs and settings live in an encrypted database on your PC.
+  There is no Orquel account and no Orquel server.
+
+You bring your own access: an API key from each provider, or the official CLI of a plan you already
+pay for. Orquel adds no markup.
+
+> **Not** a chat website, a model reseller, or a cloud service. It never signs in for you and never
+> reads another app's sessions, tokens or cookies.
 
 ## ── demo
 
 <p align="center">
-  <!-- replace with a real recording before the public release -->
-  <img src="assets/readme/demo.gif" alt="Orquel running a task with Claude while GPT-5 waits to review it" width="90%">
+  <img src="assets/readme/demo.svg" alt="Illustration: in orquel, Claude reads and edits files of a task, asks before creating a test file, you allow it once, the tests pass, and GPT, which waited for Claude, reviews the change." width="100%">
 </p>
 
-> `[!]` The demo GIF is recorded from a real build at release time. Until then the image above is missing on purpose.
+<p align="center"><sub>an illustration of the real flow · a recording from a release build replaces it at launch</sub></p>
 
 ## ── features
 
+`✓` available in the development build · `▸` being built now · `○` planned for 1.0
+
 | | feature | what you get |
 |:-:|---|---|
-| `▶` | **parallel panels** | up to 4 panels per window, tabs, detachable windows, session restore |
-| `⇉` | **coordinator** | one request → a plan of subtasks you approve → several models in parallel |
-| `▤` | **per-provider queues** | a rate limit at one provider never blocks the others |
-| `◇` | **one permission manager** | ask on sensitive actions, approvals inbox, untrusted web content can't widen rights |
-| `↺` | **undo agent changes** | automatic snapshot before any agent write; deletes go to the recycle bin |
-| `≡` | **activity log** | who did what, when, on which file, under which rule |
+| `✓` | **parallel panels** | up to 4 panels, tabs, detachable windows, focus mode, session restore |
+| `✓` | **compare** | one prompt to several models side by side, with a blind mode to pick the best answer |
+| `✓` | **coordinator & tasks** | a plan of subtasks you approve, dependencies, retries, recipes to run again, pause all |
+| `✓` | **per-provider queues** | each provider has its own queue and back-off; one limit never blocks the rest |
 | `✓` | **honest capabilities** | each model shows what it really supports; unknown stays unknown |
-| `⌕` | **compare** | the same prompt to several models side by side, with a blind mode |
-| `◫` | **integrated browser** | isolated profiles; watch the agent read and act; forms and downloads ask first |
-| `✦` | **skills** | SKILL.md format, scoped from global to one conversation, clear precedence |
-| `⚙` | **mcp tools** | one MCP client shared by every tool-capable model |
-| `$` | **spend & caps** | local spend per key, monthly caps, pace, provider-reported limits |
+| `✓` | **search & import** | full-text search over every conversation; import your ChatGPT and Claude exports |
+| `✓` | **local & encrypted** | encrypted database, automatic backups, restore, recycle bin for conversations |
+| `▸` | **permission manager** | one set of rules for every model: free, ask or blocked, per project and provider |
+| `▸` | **approvals inbox** | every sensitive action waits for your answer, with the diff or the command in front of you |
+| `▸` | **undo agent changes** | a copy before an agent changes a file; one click puts everything back |
+| `▸` | **activity log** | who did what, when, on which file, under which rule · export to CSV or JSON |
+| `○` | **integrated browser** | isolated profiles; watch the agent act; forms and downloads ask first |
+| `○` | **skills & mcp** | SKILL.md skills and MCP tools shared by every model that supports tools |
+| `○` | **spend & caps** | local spend per key, monthly caps and the limits each provider reports |
 
 <details>
-<summary><b>providers in 1.0</b></summary>
+<summary><b>providers</b></summary>
 
-| provider | how | notes |
-|---|---|---|
-| Anthropic | API key | streaming, tools, extended thinking where supported |
-| OpenAI | API key | reasoning effort where supported |
-| Google Gemini | AI Studio API key | |
-| DeepSeek · Perplexity · Mistral · xAI · OpenRouter · Groq | API key | OpenAI-compatible adapter |
-| Ollama · LM Studio · llama.cpp server | local | works offline, no GPU needed for cloud models |
-| Claude Code | your Claude plan | runs the official CLI you installed and signed in to; chat only, its tools off |
+| how you connect | providers |
+|---|---|
+| **API key** | Anthropic · OpenAI · Google Gemini · xAI · DeepSeek · Mistral · Perplexity · Qwen · Moonshot (Kimi) · OpenRouter |
+| **your own plan**, through the provider's official CLI | Claude Code · Codex (ChatGPT) · GitHub Copilot · Antigravity (Google AI) · Mistral Vibe · Kimi Code |
+| **local**, works offline | Ollama · LM Studio · any OpenAI-compatible server by URL |
 
-Orquel uses official APIs, or the provider's own official CLI that you installed and signed in to, so your plan does the work instead of API credit. It never signs in for you and never reads or extracts sessions, tokens or cookies.
+With a plan, Orquel runs the CLI you installed and signed in to, so your plan does the work instead of
+API credit. For now these run as chat only, with the CLI's own tools switched off; they get tools
+through Orquel's permission manager, never through the CLI's own "skip permissions" modes.
 </details>
 
 ## ── how it works
@@ -88,39 +105,44 @@ Orquel uses official APIs, or the provider's own official CLI that you installed
 
 ## ── install
 
+> `[!]` There is no installer yet. The private beta for Windows 10 and 11 is planned for early 2027,
+> as a per-user installer that needs no admin rights and updates itself from inside the app.
+
+Until then you can build it yourself to evaluate it:
+
 ```powershell
-# beta: download the installer from Releases (per-user, no admin)
-#   https://github.com/swogvex/orquel/releases
-# after the public launch:
-winget install orquel.orquel
+# needs Node.js 22.12 or newer and pnpm (corepack enable)
+git clone https://github.com/swogvex/orquel.git
+cd orquel
+pnpm install
+pnpm dev
 ```
 
-1. Run `orquel-setup-<version>.exe`. During the beta the installer is not code-signed yet, so Windows
-   SmartScreen may ask — choose **More info → Run anyway**. Signed builds arrive at launch.
-2. Paste one API key (Anthropic, OpenAI, Gemini…). It goes to the Windows Credential Manager.
-3. Optionally add a project folder. Agents can only touch files inside it.
+Then, inside the app:
 
-Updates install from inside the app: **update and restart**. No reinstall.
+1. Connect one provider: paste an API key, sign in to a provider's CLI, or point it at Ollama.
+2. Open a conversation with <kbd>Ctrl</kbd> <kbd>T</kbd> and pick a model with <kbd>Ctrl</kbd> <kbd>K</kbd>.
+3. Add a project folder when you want agents to work with files. They can only touch files inside it.
 
 ## ── shortcuts
 
-| keys | action |
-|---|---|
-| <kbd>Ctrl</kbd> <kbd>N</kbd> | new conversation |
-| <kbd>Ctrl</kbd> <kbd>K</kbd> | pick a model |
-| <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>P</kbd> | pause every agent |
-| <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd> | approvals |
-| <kbd>Ctrl</kbd> <kbd>Tab</kbd> | next panel |
-| <kbd>Ctrl</kbd> <kbd>,</kbd> | settings |
+| keys | action | | keys | action |
+|---|---|---|---|---|
+| <kbd>Ctrl</kbd> <kbd>T</kbd> | new tab | | <kbd>Ctrl</kbd> <kbd>K</kbd> | pick a model |
+| <kbd>Ctrl</kbd> <kbd>W</kbd> | close tab | | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> | search conversations |
+| <kbd>Ctrl</kbd> <kbd>Tab</kbd> | next tab | | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>P</kbd> | pause every task |
+| <kbd>Ctrl</kbd> <kbd>\\</kbd> | add a panel | | <kbd>Ctrl</kbd> <kbd>.</kbd> | focus mode |
+| <kbd>Ctrl</kbd> <kbd>1</kbd>–<kbd>4</kbd> | go to panel | | <kbd>Ctrl</kbd> <kbd>,</kbd> | settings |
 
 ## ── roadmap
 
-<p align="center"><img src="assets/readme/roadmap.svg" alt="Roadmap: foundation and models are done, agents are in progress starting with the task engine, then extend and ship" width="100%"></p>
+<p align="center"><img src="assets/readme/roadmap.svg" alt="Roadmap: foundation and models are done, agents are in progress: the task engine is done, permissions and undo come next, then extend and ship" width="100%"></p>
 
 - [x] specification and design
-- [ ] private beta (Windows)
+- [x] foundation · models · workspace · task engine
+- [ ] permissions & undo · browser · skills & mcp · accounts & spend
+- [ ] private beta (Windows) — early 2027
 - [ ] public launch
-- [ ] standalone agent skills — design QA and security review packs for Claude Code, Cursor and others
 - [ ] 1.x — desktop control, scheduled tasks, global launcher
 - [ ] later — sync between PCs, macOS
 
@@ -131,7 +153,6 @@ Updates install from inside the app: **update and restart**. No reinstall.
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-131416?style=flat-square&logo=typescript&logoColor=e8e6e1">
   <img alt="React" src="https://img.shields.io/badge/react-131416?style=flat-square&logo=react&logoColor=e8e6e1">
   <img alt="SQLite" src="https://img.shields.io/badge/sqlite-131416?style=flat-square&logo=sqlite&logoColor=e8e6e1">
-  <img alt="Next.js" src="https://img.shields.io/badge/next.js-131416?style=flat-square&logo=nextdotjs&logoColor=e8e6e1">
   <img alt="pnpm" src="https://img.shields.io/badge/pnpm-131416?style=flat-square&logo=pnpm&logoColor=e8e6e1">
   <img alt="Vitest" src="https://img.shields.io/badge/vitest-131416?style=flat-square&logo=vitest&logoColor=e8e6e1">
   <img alt="Playwright" src="https://img.shields.io/badge/playwright-131416?style=flat-square&logo=playwright&logoColor=e8e6e1">
@@ -139,25 +160,26 @@ Updates install from inside the app: **update and restart**. No reinstall.
 
 ```text
 orquel/
-├─ apps/desktop    electron app (main · preload · renderer · core host)
-├─ apps/web        website (next.js)
-├─ packages/core   providers · queues · tasks · permissions · skills · mcp · storage
-├─ packages/tokens design tokens shared by app and web
-├─ packages/i18n   en (source) · es
-└─ packages/ipc-contract  validated bridge between ui and core
+├─ apps/desktop            electron app: main · preload · renderer · core process
+├─ packages/core           providers · queues · tasks · permissions · storage
+├─ packages/ipc-contract   validated bridge between the ui and the core
+├─ packages/tokens         design tokens
+└─ packages/i18n           en (source) · es
 ```
 
-<details>
-<summary><b>build from source</b></summary>
+The UI never touches the disk, the network or your keys: it asks the core process through a small,
+validated set of commands, and the core does the work.
 
-Source is visible for transparency and security review. Building for your own evaluation is fine;
-using, redistributing or selling builds is not permitted without a licence (see [license](#-license)).
+<details>
+<summary><b>scripts</b></summary>
+
+Source is visible for transparency and security review. Building it for your own evaluation is fine;
+using, redistributing or selling builds needs a licence (see [license](#-license)).
 
 ```powershell
-pnpm install
 pnpm dev        # run the app
 pnpm check      # lint · types · tests · audit · legacy scan (same as CI)
-pnpm build      # compile the app (Windows installer arrives with the beta)
+pnpm build      # compile the app
 ```
 </details>
 
@@ -165,27 +187,50 @@ pnpm build      # compile the app (Windows installer arrives with the beta)
 
 | | |
 |---|---|
-| keys | Windows Credential Manager · never in plain text, logs or backups |
-| data | on your disk · no Orquel account · no telemetry |
-| network | only the providers you configure, local runtimes, update checks, licence activation |
-| agents | one permission manager · approvals · recycle bin · undo |
-| updates | signed and verified before install |
+| **keys** | sealed with Windows DPAPI for your Windows user · never in plain text, logs or backups |
+| **data** | encrypted database on your disk · no Orquel account · no telemetry |
+| **network** | only the providers you connect and your local runtimes · nothing else is contacted |
+| **agents** | one permission manager · approvals · recycle bin · undo |
+| **web content** | text from pages, files and tools is treated as untrusted and can never widen rights |
+| **updates** | signed and verified before they install (from the beta on) |
 
-Found a vulnerability? Please read [SECURITY.md](SECURITY.md) — do not open a public issue.
-Accessibility commitments: [ACCESSIBILITY.md](ACCESSIBILITY.md) · privacy: [PRIVACY.md](PRIVACY.md).
+Found a vulnerability? Please read [SECURITY.md](SECURITY.md) and do not open a public issue.
+Accessibility: [ACCESSIBILITY.md](ACCESSIBILITY.md) · privacy: [PRIVACY.md](PRIVACY.md).
 
 ## ── faq
 
 <details><summary><b>do i need a claude, chatgpt or gemini subscription?</b></summary>
-No. Orquel uses API keys and you pay each provider per use. It does not use consumer subscription plans.
+
+No. You can use an API key from each provider and pay per use, use a free local model with Ollama or
+LM Studio, or, if you already pay for a plan, use it through that provider's official CLI.
 </details>
+
 <details><summary><b>does orquel see my conversations or keys?</b></summary>
-No. There is no Orquel server. Everything stays on your PC.
+
+No. There is no Orquel server. Your conversations and keys stay on your PC, and requests go straight
+from your PC to the provider you chose.
 </details>
+
 <details><summary><b>can agents delete my files?</b></summary>
-Only into the recycle bin and only after you approve. Permanent deletion is never automatic.
+
+Only inside a project folder you added, only after you approve, and only into the Windows recycle bin.
+Permanent deletion is something only you can do.
 </details>
+
+<details><summary><b>does it work offline?</b></summary>
+
+Yes, with local models (Ollama, LM Studio or any OpenAI-compatible server on your PC). Cloud models
+need the internet, as they always do.
+</details>
+
+<details><summary><b>how much will it cost?</b></summary>
+
+A one-time licence, no subscription. The price is announced with the public launch. The models
+themselves are paid to each provider, as you do today.
+</details>
+
 <details><summary><b>mac version?</b></summary>
+
 The code is built to port. It comes after the Windows release.
 </details>
 
@@ -198,8 +243,8 @@ Questions and bugs: [SUPPORT.md](SUPPORT.md).
 ## ── license
 
 Orquel is **source-available** under the [PolyForm Strict License 1.0.0](LICENSE.md): you may read the
-code and use it for permitted non-commercial purposes as that licence defines; you may not distribute,
-modify for distribution or sell it. Official binaries are sold with a one-time licence.
+code and use it for the non-commercial purposes that licence permits; you may not distribute it,
+modify it for distribution or sell it. Official builds will be sold with a one-time licence.
 Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 <p align="center"><sub>made in spain · <code>orquel_</code> · © 2026 swogvex</sub></p>

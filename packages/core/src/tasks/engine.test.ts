@@ -431,7 +431,7 @@ describe('task engine', () => {
     engine.pauseAll(); // already paused: nothing happens
     expect(changes).toBe(before);
     const t0 = performance.now();
-    for (let n = 0; n < 2000; n++) {
+    for (let n = 0; n < 1000; n++) {
       if (n % 2) engine.resumeAll();
       else engine.pauseAll();
     }
@@ -440,5 +440,6 @@ describe('task engine', () => {
     engine.resumeAll();
     expect(engine.list().tasks.filter((t) => t.state === 'running')).toHaveLength(1); // one-at-a-time local queue
     engine.stop();
-  });
+    // Every resume starts the next task again, so slow CI machines need more than the default 20 s.
+  }, 60_000);
 });

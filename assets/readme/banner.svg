@@ -6,10 +6,13 @@
     .lbl { font-size: 18px; fill: #e8e6e1; }
     .wire { fill: none; stroke: #2c2f34; stroke-width: 1.5; }
     .pulse { fill: none; stroke: #5eead4; stroke-width: 2; stroke-dasharray: 10 170; stroke-dashoffset: 180; animation: flow 2.4s linear infinite; }
+    .pulse.out { stroke-dasharray: 10 40; stroke-dashoffset: 50; animation-duration: .6s; }
+    .tip { animation: tip .6s linear infinite; }
     .cursor { animation: blink 1.1s steps(1) infinite; }
     @keyframes flow { to { stroke-dashoffset: 0; } }
+    @keyframes tip { 0%, 70% { fill: #8d8f94; } 85% { fill: #5eead4; } 100% { fill: #8d8f94; } }
     @keyframes blink { 50% { opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { .pulse, .cursor { animation: none; } .pulse { stroke-dashoffset: 0; stroke-dasharray: none; stroke: #2f7f74; } }
+    @media (prefers-reduced-motion: reduce) { .pulse, .cursor, .tip { animation: none; } .pulse { stroke-dashoffset: 0; stroke-dasharray: none; stroke: #2f7f74; } .pulse.out { stroke-dasharray: none; stroke-dashoffset: 0; } }
   </style>
   <rect width="1200" height="300" fill="#0b0c0d"/>
 
@@ -46,7 +49,9 @@
   <path class="pulse" style="animation-delay:-.6s" d="M730 140 C790 140 790 162 850 162"/>
   <path class="pulse" style="animation-delay:-1.2s" d="M730 185 C790 185 790 162 850 162"/>
   <path class="pulse" style="animation-delay:-1.8s" d="M730 230 C790 230 790 162 850 162"/>
-  <polygon points="972,157 980,162 972,167" fill="#8d8f94"/>
+  <!-- output: one pulse leaves orquel for each model that reaches it (4 per 2.4 s) -->
+  <path class="pulse out" d="M930 162 H972"/>
+  <polygon class="tip" points="972,157 980,162 972,167" fill="#8d8f94"/>
 
   <!-- orquel hub -->
   <rect class="box" x="850" y="122" width="80" height="80"/>

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="orquel_ — todos los modelos, una mesa. Claude, GPT, Gemini y Ollama se conectan a tu PC a través de orquel.">
+  <style>
+    text { font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, Consolas, monospace; }
+    .cap { font-size: 14px; fill: #8d8f94; }
+    .box { fill: #131416; stroke: #2c2f34; stroke-width: 1.5; }
+    .lbl { font-size: 18px; fill: #e8e6e1; }
+    .wire { fill: none; stroke: #2c2f34; stroke-width: 1.5; }
+    .pulse { fill: none; stroke: #5eead4; stroke-width: 2; stroke-dasharray: 10 170; stroke-dashoffset: 180; animation: flow 2.4s linear infinite; }
+    .pulse.out { stroke-dasharray: 10 40; stroke-dashoffset: 50; animation-duration: .6s; }
+    .tip { animation: tip .6s linear infinite; }
+    .cursor { animation: blink 1.1s steps(1) infinite; }
+    @keyframes flow { to { stroke-dashoffset: 0; } }
+    @keyframes tip { 0%, 70% { fill: #8d8f94; } 85% { fill: #5eead4; } 100% { fill: #8d8f94; } }
+    @keyframes blink { 50% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .pulse, .cursor, .tip { animation: none; } .pulse { stroke-dashoffset: 0; stroke-dasharray: none; stroke: #2f7f74; } .pulse.out { stroke-dasharray: none; stroke-dashoffset: 0; } }
+  </style>
+  <rect width="1200" height="300" fill="#0b0c0d"/>
+
+
+  <!-- brand, vertically centred on the diagram axis (y 162) -->
+  <g transform="translate(60 121)">
+    <rect x="0" y="0" width="82" height="82" rx="18" fill="#131416" stroke="#2c2f34" stroke-width="2"/>
+    <circle cx="41" cy="35" r="15" fill="none" stroke="#e8e6e1" stroke-width="8"/>
+    <rect x="25" y="59" width="32" height="8" fill="#5eead4"/>
+  </g>
+  <text x="166" y="190" font-size="76" font-weight="700" letter-spacing="-3" fill="#e8e6e1">orquel<tspan class="cursor" fill="#5eead4">_</tspan></text>
+  <text x="170" y="232" font-size="18" fill="#8d8f94">todos los modelos. una mesa.</text>
+
+  <!-- column captions -->
+  <text class="cap" x="590" y="62">── tus modelos</text>
+  <text class="cap" x="850" y="62">── orquel</text>
+  <text class="cap" x="980" y="62">── tu pc</text>
+
+  <!-- models -->
+  <g>
+    <rect class="box" x="590" y="78" width="140" height="34"/><rect x="604" y="91" width="8" height="8" fill="#d9a07a"/><text class="lbl" x="622" y="102">claude</text>
+    <rect class="box" x="590" y="123" width="140" height="34"/><rect x="604" y="136" width="8" height="8" fill="#9ad0a0"/><text class="lbl" x="622" y="147">gpt</text>
+    <rect class="box" x="590" y="168" width="140" height="34"/><rect x="604" y="181" width="8" height="8" fill="#8fb4ff"/><text class="lbl" x="622" y="192">gemini</text>
+    <rect class="box" x="590" y="213" width="140" height="34"/><rect x="604" y="226" width="8" height="8" fill="#b9bbc0"/><text class="lbl" x="622" y="237">ollama</text>
+  </g>
+
+  <!-- wires: each model converges on orquel -->
+  <path class="wire" d="M730 95 C790 95 790 162 850 162"/>
+  <path class="wire" d="M730 140 C790 140 790 162 850 162"/>
+  <path class="wire" d="M730 185 C790 185 790 162 850 162"/>
+  <path class="wire" d="M730 230 C790 230 790 162 850 162"/>
+  <path class="wire" d="M930 162 H972"/>
+  <path class="pulse" d="M730 95 C790 95 790 162 850 162"/>
+  <path class="pulse" style="animation-delay:-.6s" d="M730 140 C790 140 790 162 850 162"/>
+  <path class="pulse" style="animation-delay:-1.2s" d="M730 185 C790 185 790 162 850 162"/>
+  <path class="pulse" style="animation-delay:-1.8s" d="M730 230 C790 230 790 162 850 162"/>
+  <!-- output: one pulse leaves orquel for each model that reaches it (4 per 2.4 s) -->
+  <path class="pulse out" d="M930 162 H972"/>
+  <polygon class="tip" points="972,157 980,162 972,167" fill="#8d8f94"/>
+
+  <!-- orquel hub -->
+  <rect class="box" x="850" y="122" width="80" height="80"/>
+  <circle cx="890" cy="154" r="12" fill="none" stroke="#e8e6e1" stroke-width="6"/>
+  <rect x="877" y="175" width="26" height="6" fill="#5eead4"/>
+
+  <!-- your pc -->
+  <rect class="box" x="980" y="122" width="160" height="80"/>
+  <text x="996" y="155" font-size="20" font-weight="700" fill="#e8e6e1">tu pc</text>
+  <text x="996" y="182" font-size="14" fill="#8d8f94">local · privado</text>
+</svg>
