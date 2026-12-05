@@ -278,6 +278,10 @@ for (const [w, h] of [
     const { app, page } = await launch(freshDir());
     await resize(app, w, h);
     await openStorage(page);
+    // On a busy machine the first start's daily backup can take a while: wait for it, as a person would.
+    await expect(page.locator('.backup-list').getByRole('listitem')).toHaveCount(1, {
+      timeout: 30_000,
+    });
     await page.getByRole('button', { name: 'back up now' }).click();
     await expect(page.locator('.backup-list').getByRole('listitem')).toHaveCount(2);
     // Main and side column titles share one line when side by side.

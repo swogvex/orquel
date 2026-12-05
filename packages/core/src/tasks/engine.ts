@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  lockKey,
   ProviderErrorInfo,
   ProviderId,
   queueLimit,
@@ -64,9 +65,6 @@ const strings = (raw: string): string[] => {
     return [];
   }
 };
-/** Lock names compare without case or slash style (Windows paths). */
-const lockKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-
 const SELECT = `SELECT t.*, (SELECT COUNT(*) FROM task_steps s WHERE s.task_id = t.id AND s.state = 'done')
   AS steps_done FROM tasks t`;
 

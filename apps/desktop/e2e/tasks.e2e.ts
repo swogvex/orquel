@@ -33,7 +33,7 @@ const start = () =>
           const plan = {
             steps: [
               {
-                title: 'gather facts',
+                title: 'gather facts about the longest rivers of every continent and their basins',
                 prompt: 'list two facts',
                 model: 0,
                 dependsOn: [],
@@ -239,16 +239,23 @@ test('a coordinator plan: propose, edit, save as a recipe, run, and see it combi
     await page.locator('.shell').waitFor();
     await page.locator('.rail').getByRole('button', { name: /tasks/ }).click();
 
-    await page.getByRole('button', { name: '+ plan' }).click();
+    // Keyboard only: open, type, choose the coordinator in the palette, propose.
+    await page.getByRole('button', { name: '+ plan' }).focus();
+    await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'plan with a coordinator' });
     await expect(dialog.getByLabel('what do you need?')).toBeFocused();
     await page.keyboard.type('explain rivers');
-    await dialog.getByRole('button', { name: /choose a model/ }).click();
-    await page
-      .getByRole('dialog', { name: 'model' })
-      .getByRole('option', { name: /qwen3:4b/ })
-      .dblclick();
-    await dialog.getByRole('button', { name: 'propose a plan' }).click();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: /choose a model/ })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByRole('dialog', { name: 'model' }).getByRole('option', { name: /qwen3:4b/ }),
+    ).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('button', { name: /qwen3:4b/ })).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'propose a plan' })).toBeFocused();
+    await page.keyboard.press('Enter');
     const steps = dialog.locator('.plan-step:not(.plan-final)');
     await expect(steps).toHaveCount(3);
     await expect(steps.nth(1)).toContainText('after #1');
@@ -271,9 +278,30 @@ test('a coordinator plan: propose, edit, save as a recipe, run, and see it combi
       /final answer/,
     ]);
     await expect(row(page, 'explain rivers')).toContainText('done');
+    // A long step title truncates: the page itself never scrolls sideways (its own scroll pane included).
+    for (const [w, h] of [
+      [960, 640],
+      [1280, 800],
+      [1920, 1080],
+    ] as const) {
+      await app.evaluate(
+        ({ BrowserWindow }, size) =>
+          BrowserWindow.getAllWindows()[0]?.setContentSize(size.w, size.h),
+        { w, h },
+      );
+      await page.waitForTimeout(150);
+      const spill = await page.evaluate(() =>
+        [document.documentElement, document.querySelector('.settings-page')].map((el) =>
+          el ? el.scrollWidth - el.clientWidth : 0,
+        ),
+      );
+      expect(spill, `${w}px`).toEqual([0, 0]);
+    }
     await tree.getByRole('button', { name: /final answer/ }).click();
     const card = page.locator('.task-card');
-    await expect(card).toContainText('after: gather facts, write draft');
+    await expect(card).toContainText(
+      'after: gather facts about the longest rivers of every continent and their basins, write draft',
+    );
     await expect(card).toContainText('explain rivers'); // the user's words, not internal instructions
     await card.getByText('1 attempt').click();
     await expect(card.locator('.task-step')).toContainText('attempt 1 · done');

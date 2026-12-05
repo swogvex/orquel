@@ -68,6 +68,9 @@ export const VIBE: AcpAgent = { provider: 'vibe', args: [], askMode: 'ask' };
 /** Kimi Code 2.9.0 (`kimi acp`, read 2026-12-05): models and thinking as config options; `default` = manual approvals. */
 export const KIMI: AcpAgent = { provider: 'kimi', args: ['acp'], askMode: 'default' };
 
+/** How long a CLI may take to start and open a session before Orquel stops it. */
+export const SETUP_MS = 60_000;
+
 /** A model id from the page never becomes a flag: no leading dash, no spaces. */
 const SAFE_MODEL = /^[a-z0-9][a-z0-9._:/-]{0,99}$/i;
 
@@ -200,6 +203,7 @@ async function open(
   cwd: string,
   extra: string[],
   onNotify: (m: string, p: Record<string, unknown>) => void,
+  onChild: (child: ChildProcess) => void = () => {},
 ) {
   let child: ChildProcess;
   try {
@@ -207,6 +211,7 @@ async function open(
   } catch {
     throw ProviderError.of('unavailable');
   }
+  onChild(child);
   const missing = new Promise<never>((_, reject) =>
     child.on('error', (e: NodeJS.ErrnoException) =>
       reject(e.code === 'ENOENT' ? ProviderError.of('unavailable') : ProviderError.of('server')),
@@ -221,14 +226,36 @@ async function open(
   const rpc = new Rpc(child, onNotify, () => stderr);
   const call = (method: string, params: unknown) =>
     Promise.race([rpc.call(method, params), missing]);
-  await call('initialize', {
-    protocolVersion: 1,
-    clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+  // Setup has a time limit; a CLI that fails or hangs here is stopped, never left running.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(ProviderError.of('timeout', null, null, 'acp setup')),
+      SETUP_MS,
+    );
   });
-  const session = (await call('session/new', { cwd, mcpServers: [] })) as Session;
-  if (typeof session?.sessionId !== 'string')
-    throw ProviderError.of('server', null, null, 'no session');
-  return { child, rpc, call, session, sessionId: session.sessionId };
+  limit.catch(() => {});
+  try {
+    await Promise.race([
+      call('initialize', {
+        protocolVersion: 1,
+        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+      }),
+      limit,
+    ]);
+    const session = (await Promise.race([
+      call('session/new', { cwd, mcpServers: [] }),
+      limit,
+    ])) as Session;
+    if (typeof session?.sessionId !== 'string')
+      throw ProviderError.of('server', null, null, 'no session');
+    return { child, rpc, call, session, sessionId: session.sessionId };
+  } catch (error) {
+    killTree(child);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -337,21 +364,28 @@ async function* answer(
     void (child ? afterExit(child) : Promise.resolve()).then(() => removeFolder(runDir));
   let conn: Awaited<ReturnType<typeof open>>;
   try {
-    conn = await open(agent, spawner, runDir, agent.modelArgs?.(model) ?? [], (method, params) => {
-      if (method !== 'session/update') return;
-      const u = params['update'] as
-        { sessionUpdate?: string; content?: { type?: string; text?: unknown } } | undefined;
-      const text =
-        u?.content?.type === 'text' && typeof u.content.text === 'string' ? u.content.text : '';
-      if (!text) return;
-      if (u?.sessionUpdate === 'agent_message_chunk') push({ type: 'text', delta: text });
-      else if (u?.sessionUpdate === 'agent_thought_chunk') push({ type: 'reasoning', delta: text });
-    });
+    conn = await open(
+      agent,
+      spawner,
+      runDir,
+      agent.modelArgs?.(model) ?? [],
+      (method, params) => {
+        if (method !== 'session/update') return;
+        const u = params['update'] as
+          { sessionUpdate?: string; content?: { type?: string; text?: unknown } } | undefined;
+        const text =
+          u?.content?.type === 'text' && typeof u.content.text === 'string' ? u.content.text : '';
+        if (!text) return;
+        if (u?.sessionUpdate === 'agent_message_chunk') push({ type: 'text', delta: text });
+        else if (u?.sessionUpdate === 'agent_thought_chunk')
+          push({ type: 'reasoning', delta: text });
+      },
+      (c) => (child = c),
+    );
   } catch (error) {
     removeRun();
     throw error;
   }
-  child = conn.child;
   const stop = () => {
     conn.rpc.notify('session/cancel', { sessionId: conn.sessionId });
     killTree(conn.child);

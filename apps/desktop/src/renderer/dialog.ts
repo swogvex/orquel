@@ -9,3 +9,14 @@ export function isBackdropClick(e: MouseEvent<HTMLDialogElement>): boolean {
   const r = e.currentTarget.getBoundingClientRect();
   return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
 }
+
+/**
+ * Opens a modal <dialog> from an effect and puts the focus in `first`. showModal moves focus to the
+ * dialog's first button (×), which overrides React's autoFocus, so the field is focused a frame later.
+ * Returns the effect's cleanup.
+ */
+export function openModal(dialog: HTMLDialogElement | null, first: () => HTMLElement | null) {
+  if (dialog && !dialog.open) dialog.showModal();
+  const frame = requestAnimationFrame(() => first()?.focus());
+  return () => cancelAnimationFrame(frame);
+}
