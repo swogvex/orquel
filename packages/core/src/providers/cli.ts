@@ -14,7 +14,7 @@ import { ProviderError } from './types';
 const MAX_LINE = 4 * 1024 * 1024;
 /** Variables that would make the CLI bill an API key or another endpoint instead of the plan. */
 const DROPPED_ENV =
-  /^(ANTHROPIC_|CLAUDE_CODE_USE_|OPENAI_|CODEX_API_KEY|CODEX_ACCESS_TOKEN|GEMINI_API_KEY|GOOGLE_API_KEY|MISTRAL_API_KEY|ELECTRON_|ORQUEL_)/;
+  /^(ANTHROPIC_|CLAUDE_CODE_USE_|OPENAI_|CODEX_API_KEY|CODEX_ACCESS_TOKEN|GEMINI_API_KEY|GOOGLE_API_KEY|MISTRAL_API_KEY|KIMI_API_KEY|MOONSHOT_API_KEY|ELECTRON_|ORQUEL_)/;
 
 /** Where the CLI lives: PATH first, then the official native installer's folder (PATH not refreshed yet). */
 function claudeBinary(): string {
@@ -62,6 +62,17 @@ const wingetLinked = (exe: string) => (): string => {
   return process.platform === 'win32' && existsSync(linked) ? linked : exe;
 };
 
+/** Kimi Code: its official installer puts it in ~/.kimi-code/bin, else PATH. */
+function kimiBinary(): string {
+  const own = join(
+    homedir(),
+    '.kimi-code',
+    'bin',
+    process.platform === 'win32' ? 'kimi.exe' : 'kimi',
+  );
+  return existsSync(own) ? own : 'kimi';
+}
+
 /** The CLIs Orquel can run, how to find each one and how it signs in (its own command, its own flow). */
 export const CLIS = {
   'claude-code': { title: 'Claude Code', binary: claudeBinary, signIn: ['auth', 'login'] },
@@ -70,6 +81,7 @@ export const CLIS = {
   // Antigravity signs in when started without arguments; Vibe has its own --setup.
   antigravity: { title: 'Antigravity', binary: wingetLinked('agy'), signIn: [] },
   vibe: { title: 'Mistral Vibe', binary: wingetLinked('vibe-acp'), signIn: ['--setup'] },
+  kimi: { title: 'Kimi Code', binary: kimiBinary, signIn: ['login'] },
 } as const satisfies Partial<
   Record<ProviderId, { title: string; binary: () => string; signIn: readonly string[] }>
 >;

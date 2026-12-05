@@ -62,6 +62,9 @@ export const ANTIGRAVITY: AcpAgent = {
 // Its default mode, accept-edits, approves file edits without asking: Orquel switches to `ask`.
 export const VIBE: AcpAgent = { provider: 'vibe', args: [], askMode: 'ask' };
 
+/** Kimi Code 2.9.0 (`kimi acp`, read 2026-12-05): models and thinking as config options; `default` = manual approvals. */
+export const KIMI: AcpAgent = { provider: 'kimi', args: ['acp'], askMode: 'default' };
+
 /** A model id from the page never becomes a flag: no leading dash, no spaces. */
 const SAFE_MODEL = /^[a-z0-9][a-z0-9._:/-]{0,99}$/i;
 
@@ -123,6 +126,9 @@ class Rpc {
 /** The CLI's error message mapped to the usual kinds (its text stays in the core's log). */
 function rpcError(error: unknown): ProviderError {
   const message = String((error as { message?: unknown })?.message ?? '').slice(0, 300);
+  // Signed in, but the plan does not include it (Kimi sends this as -32000 too).
+  if (/subscription|upgrade your plan/i.test(message))
+    return ProviderError.of('entitlement', null, null, message);
   // -32000 is ACP's "authentication required" (Antigravity, Vibe say it in their own words).
   if ((error as { code?: unknown })?.code === -32000 || /api key/i.test(message))
     return ProviderError.of('auth', null, null, message);

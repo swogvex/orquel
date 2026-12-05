@@ -31,7 +31,7 @@ import { CoreError } from '../errors';
 import { logActivity } from '../log/activity';
 import type { Db } from '../storage/db';
 import { anthropicAdapter } from './anthropic';
-import { acpAdapter, ANTIGRAVITY, COPILOT, VIBE } from './acp';
+import { acpAdapter, ANTIGRAVITY, COPILOT, VIBE, KIMI } from './acp';
 import { claudeCodeAdapter } from './claude-code';
 import { codexAdapter } from './codex';
 import { ollamaAdapter } from './ollama';
@@ -193,6 +193,7 @@ export function createAdapters(
     codex: codexAdapter(),
     antigravity: acpAdapter(ANTIGRAVITY),
     vibe: acpAdapter(VIBE),
+    kimi: acpAdapter(KIMI),
     custom: compatAdapter(userHosts, { provider: 'custom', baseURL: null, usage: true }),
   };
 }

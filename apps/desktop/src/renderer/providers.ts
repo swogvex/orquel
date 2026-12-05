@@ -145,6 +145,18 @@ export const PROVIDERS: readonly ProviderMeta[] = [
     cli: { id: 'vibe', maker: 'mistral', plan: 'mistral vibe' },
   },
   {
+    id: 'kimi',
+    name: 'kimi code',
+    tint: 'tint-other',
+    local: true,
+    keyNeed: 'none',
+    address: 'fixed',
+    keyLink: 'kimi-install',
+    keyHost: 'kimi.com',
+    billingLink: null,
+    cli: { id: 'kimi', maker: 'moonshot', plan: 'kimi' },
+  },
+  {
     id: 'custom',
     name: 'openai-compatible',
     tint: 'tint-other',

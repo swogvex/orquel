@@ -233,6 +233,11 @@ describe('acp agent (copilot)', () => {
     await expect(run('No authentication information found')).rejects.toMatchObject({
       info: { kind: 'auth' },
     });
+    await expect(
+      run(
+        'Authentication required: Your current subscription does not have access to Kimi Code right now.',
+      ),
+    ).rejects.toMatchObject({ info: { kind: 'entitlement' } });
     await expect(run('premium request quota exceeded')).rejects.toMatchObject({
       info: { kind: 'rate_limit' },
     });
