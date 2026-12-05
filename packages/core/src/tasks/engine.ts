@@ -392,13 +392,30 @@ export class TaskEngine {
     clearTimeout(this.timer);
     const t = this.now();
     let wake = Infinity;
+    // Only what deciding needs: prompts and results stay on disk until a task actually starts.
     const queued = this.db()
-      .prepare(`SELECT * FROM tasks WHERE state = 'queued' ORDER BY created_at, rowid`)
-      .all() as Row[];
+      .prepare(
+        `SELECT id, provider, account_id, retry_at, depends_on, resources FROM tasks
+         WHERE state = 'queued' ORDER BY created_at, rowid`,
+      )
+      .all() as Pick<
+      Row,
+      'id' | 'provider' | 'account_id' | 'retry_at' | 'depends_on' | 'resources'
+    >[];
+    // Per pass, not per row: how many run per provider, and each provider's limit.
+    const busyBy = new Map<string, number>();
+    for (const r of this.running.values())
+      busyBy.set(r.provider, (busyBy.get(r.provider) ?? 0) + 1);
+    const limitOf = new Map<string, number>();
+    const limit = (provider: string) => {
+      let n = limitOf.get(provider);
+      if (n === undefined)
+        limitOf.set(provider, (n = queueLimit(ProviderId.catch('custom').parse(provider))));
+      return n;
+    };
     for (const row of queued) {
       if (this.running.size >= MAX_RUNNING) break;
-      const busy = [...this.running.values()].filter((r) => r.provider === row.provider).length;
-      if (busy >= queueLimit(ProviderId.catch('custom').parse(row.provider))) continue;
+      if ((busyBy.get(row.provider) ?? 0) >= limit(row.provider)) continue;
       if (row.retry_at !== null && row.retry_at > t) {
         wake = Math.min(wake, row.retry_at);
         continue;
@@ -428,7 +445,11 @@ export class TaskEngine {
         this.setState(row.id, 'resumable');
         continue;
       }
-      this.start(row);
+      const full = this.db().prepare('SELECT * FROM tasks WHERE id = ?').get(row.id) as
+        Row | undefined;
+      if (!full) continue;
+      this.start(full);
+      busyBy.set(row.provider, (busyBy.get(row.provider) ?? 0) + 1);
     }
     if (wake !== Infinity) {
       this.timer = setTimeout(() => this.pump(), Math.max(0, wake - t));
