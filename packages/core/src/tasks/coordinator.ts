@@ -3,6 +3,7 @@ import {
   lockKey,
   LockPath,
   MAX_PLAN_STEPS,
+  plainTitle,
   PlanStep,
   PlanSteps,
   type PlanChoice,
@@ -52,9 +53,7 @@ export function parsePlan(text: string, choices: PlanChoice[]): PlanStep[] {
     const choice = Number.isInteger(st['model']) ? choices[st['model'] as number] : undefined;
     if (!choice) throw new CoreError('bad-plan');
     return {
-      title: String(st['title'] ?? '')
-        .trim()
-        .slice(0, 120),
+      title: plainTitle(String(st['title'] ?? '')).slice(0, 120),
       prompt: String(st['prompt'] ?? '')
         .trim()
         .slice(0, 200_000),

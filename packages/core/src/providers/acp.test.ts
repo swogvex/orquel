@@ -34,6 +34,8 @@ function fakeAgent(
     vibe?: boolean;
     /** The agent refuses to change mode. */
     refuseMode?: boolean;
+    /** The agent never answers initialize (a CLI stuck at start). */
+    hang?: boolean;
   } = {},
 ) {
   const calls: { args: string[]; received: Msg[] }[] = [];
@@ -67,6 +69,7 @@ function fakeAgent(
         const m = JSON.parse(buf.slice(0, i)) as Msg;
         buf = buf.slice(i + 1);
         call.received.push(m);
+        if (m.method === 'initialize' && opts.hang) continue;
         if (m.method === 'initialize')
           out({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: 1 } });
         else if (m.method === 'session/new')
@@ -297,6 +300,18 @@ describe('acp agent (copilot)', () => {
       info: { kind: 'server' },
     });
     expect(calls[0]?.received.some((m) => m.method === 'session/prompt')).toBe(false);
+  });
+
+  it('stop or pause while the CLI is still starting ends the answer at once', async () => {
+    const { spawner, calls } = fakeAgent({ hang: true });
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 20);
+    const t0 = performance.now();
+    await expect(
+      collect(acpAdapter(COPILOT, cwd, spawner).send(req({ signal: stop.signal }))),
+    ).resolves.toEqual([]);
+    expect(performance.now() - t0).toBeLessThan(2000); // not the 60 s setup limit
+    expect(calls[0]?.received.map((m) => m.method)).toEqual(['initialize']);
   });
 
   it('a model the agent does not offer is refused before the prompt', async () => {

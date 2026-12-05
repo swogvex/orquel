@@ -466,7 +466,10 @@ export const queueLimit = (provider: ProviderId): number =>
   LOCAL_PROVIDERS.includes(provider) ? 1 : 3;
 
 export const TaskId = z.uuid();
-export const TaskTitle = z.string().trim().min(1).max(120);
+/** A title shows as a name: control and bidi/format characters (‮gnp.exe) are dropped, not shown. */
+export const plainTitle = (text: string) =>
+  text.replace(/[\p{Cc}\p{Cf}]/gu, (c) => (/\s/.test(c) ? ' ' : '')).trim();
+export const TaskTitle = z.string().overwrite(plainTitle).min(1).max(120);
 export const TaskPrompt = z.string().trim().min(1).max(200_000);
 
 export const TaskStepInfo = z.strictObject({

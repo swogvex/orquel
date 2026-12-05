@@ -204,6 +204,7 @@ async function open(
   extra: string[],
   onNotify: (m: string, p: Record<string, unknown>) => void,
   onChild: (child: ChildProcess) => void = () => {},
+  signal?: AbortSignal,
 ) {
   let child: ChildProcess;
   try {
@@ -226,13 +227,16 @@ async function open(
   const rpc = new Rpc(child, onNotify, () => stderr);
   const call = (method: string, params: unknown) =>
     Promise.race([rpc.call(method, params), missing]);
-  // Setup has a time limit; a CLI that fails or hangs here is stopped, never left running.
+  // Setup has a time limit and obeys stop/pause; a CLI that fails or hangs here is stopped, never left running.
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort = () => {};
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(
       () => reject(ProviderError.of('timeout', null, null, 'acp setup')),
       SETUP_MS,
     );
+    onAbort = () => reject(ProviderError.of('server', null, null, 'stopped'));
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
   limit.catch(() => {});
   try {
@@ -255,6 +259,7 @@ async function open(
     throw error;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
 }
 
@@ -381,9 +386,11 @@ async function* answer(
           push({ type: 'reasoning', delta: text });
       },
       (c) => (child = c),
+      signal,
     );
   } catch (error) {
     removeRun();
+    if (signal.aborted) return;
     throw error;
   }
   const stop = () => {
