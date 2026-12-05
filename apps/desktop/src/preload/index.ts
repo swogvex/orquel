@@ -122,6 +122,16 @@ const api: OrquelApi = {
     save: (input) => ipcRenderer.invoke(CH.recipesSave, input),
     delete: (id) => ipcRenderer.invoke(CH.recipesDelete, id),
   },
+  projects: {
+    list: () => ipcRenderer.invoke(CH.projectsList),
+    choose: () => ipcRenderer.invoke(CH.projectsChoose),
+    remove: (id) => ipcRenderer.invoke(CH.projectsRemove, id),
+  },
+  permissions: {
+    get: (scope) => ipcRenderer.invoke(CH.permissionsGet, scope),
+    set: (input) => ipcRenderer.invoke(CH.permissionsSet, input),
+    setMode: (mode) => ipcRenderer.invoke(CH.permissionsSetMode, mode),
+  },
   cli: {
     signIn: (provider) => ipcRenderer.invoke(CH.cliSignIn, provider),
   },

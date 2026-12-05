@@ -577,6 +577,65 @@ export const RecipeSaveInput = z.strictObject({
 });
 export type RecipeSaveInput = z.infer<typeof RecipeSaveInput>;
 
+/** A folder the user added; agents may only work inside one. `path` is the real (canonical) path. */
+export const ProjectId = z.uuid();
+export const Project = z.strictObject({
+  id: ProjectId,
+  name: z.string(),
+  path: z.string(),
+  createdAt: z.number().int(),
+});
+export type Project = z.infer<typeof Project>;
+
+/** askAll: everything asks; askSensitive: the defaults below; autonomous: writes in projects free. */
+export const PermissionMode = z.enum(['askAll', 'askSensitive', 'autonomous']);
+export type PermissionMode = z.infer<typeof PermissionMode>;
+export const PermissionCategory = z.enum(['read', 'write', 'delete', 'execute', 'network']);
+export type PermissionCategory = z.infer<typeof PermissionCategory>;
+/** allowlist: commands on the allow list run free, the rest ask (execute only). */
+export const PermissionValue = z.enum(['free', 'ask', 'blocked', 'allowlist']);
+export type PermissionValue = z.infer<typeof PermissionValue>;
+/**
+ * The values each category may take. Safety rules live here: deleting is never free (it always asks
+ * or is blocked), and agent network access can only ask or be blocked.
+ */
+export const PERMISSION_CHOICES: Record<PermissionCategory, readonly PermissionValue[]> = {
+  read: ['free', 'ask', 'blocked'],
+  write: ['free', 'ask', 'blocked'],
+  delete: ['ask', 'blocked'],
+  execute: ['allowlist', 'ask', 'blocked'],
+  network: ['ask', 'blocked'],
+};
+export const PermissionScope = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('global') }),
+  z.strictObject({ kind: z.literal('provider'), id: ProviderId }),
+  z.strictObject({ kind: z.literal('project'), id: ProjectId }),
+]);
+export type PermissionScope = z.infer<typeof PermissionScope>;
+export const PermissionRow = z.strictObject({
+  category: PermissionCategory,
+  value: PermissionValue,
+  /** Where the value comes from: the mode's default, or a rule at that scope. */
+  from: z.enum(['mode', 'global', 'provider', 'project']),
+});
+export type PermissionRow = z.infer<typeof PermissionRow>;
+export const PermissionView = z.strictObject({
+  mode: PermissionMode,
+  rows: z.array(PermissionRow),
+});
+export type PermissionView = z.infer<typeof PermissionView>;
+/** `value: null` removes the rule, so the scope inherits again. */
+export const PermissionSetInput = z
+  .strictObject({
+    scope: PermissionScope,
+    category: PermissionCategory,
+    value: PermissionValue.nullable(),
+  })
+  .refine((r) => r.value === null || PERMISSION_CHOICES[r.category].includes(r.value), {
+    message: 'value not allowed for this category',
+  });
+export type PermissionSetInput = z.infer<typeof PermissionSetInput>;
+
 export const TaskInfo = z.strictObject({
   id: TaskId,
   title: z.string(),
@@ -780,6 +839,13 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('recipes.delete'), id: RecipeId }),
   z.strictObject({ cmd: z.literal('tasks.pauseAll') }),
   z.strictObject({ cmd: z.literal('tasks.resumeAll') }),
+  z.strictObject({ cmd: z.literal('projects.list') }),
+  /** The path comes from the native folder dialog in main, never from the page. */
+  z.strictObject({ cmd: z.literal('projects.add'), path: z.string().min(1).max(1024) }),
+  z.strictObject({ cmd: z.literal('projects.remove'), id: ProjectId }),
+  z.strictObject({ cmd: z.literal('permissions.get'), scope: PermissionScope }),
+  z.strictObject({ cmd: z.literal('permissions.set'), input: PermissionSetInput }),
+  z.strictObject({ cmd: z.literal('permissions.setMode'), mode: PermissionMode }),
   z.strictObject({ cmd: z.literal('shutdown') }),
 ]);
 export type CoreRequest = z.infer<typeof CoreRequest>;
@@ -806,6 +872,12 @@ export const CoreResult = {
   'recipes.delete': z.null(),
   'tasks.pauseAll': z.null(),
   'tasks.resumeAll': z.null(),
+  'projects.list': z.array(Project),
+  'projects.add': Project,
+  'projects.remove': z.null(),
+  'permissions.get': PermissionView,
+  'permissions.set': PermissionView,
+  'permissions.setMode': z.null(),
   'cli.signIn': z.null(),
   'chat.compare': z.null(),
   'conversations.keep': z.null(),

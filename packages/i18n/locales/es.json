@@ -136,6 +136,9 @@
     },
     "providers": {
       "title": "proveedores"
+    },
+    "permissions": {
+      "title": "permisos"
     }
   },
   "recovery": {
@@ -748,6 +751,112 @@
       "failed": "falló",
       "cancelled": "parado",
       "interrupted": "cortado"
+    }
+  },
+  "permissions": {
+    "title": "permisos",
+    "subtitle": "un único gestor para todos los modelos · gana la regla más específica, salvo las de seguridad",
+    "unavailable": "los permisos vuelven cuando se restauren los datos.",
+    "saveFailed": "el cambio no se guardó. inténtalo de nuevo.",
+    "loading": "leyendo las reglas…",
+    "error": "no se pudieron leer las reglas.",
+    "rulesTitle": "qué pueden hacer los agentes",
+    "askAllNote": "«preguntar en todo» está activo: cada acción pregunta antes, digan lo que digan estas reglas. lo bloqueado sigue bloqueado.",
+    "reset": "restablecer",
+    "resetLabel": "restablecer {category} al valor de {parent}",
+    "scope": {
+      "label": "ámbito",
+      "global": "global",
+      "hint": {
+        "global": "todos los modelos y todos los proyectos, salvo que una regla de abajo diga otra cosa",
+        "provider": "los modelos de este proveedor, en todos los proyectos",
+        "project": "esta carpeta"
+      },
+      "group": {
+        "provider": "proveedores",
+        "project": "proyectos"
+      }
+    },
+    "mode": {
+      "label": "modo",
+      "askAll": "preguntar en todo",
+      "askSensitive": "preguntar en lo sensible",
+      "autonomous": "autónomo",
+      "hint": {
+        "askAll": "cada acción espera tu respuesta",
+        "askSensitive": "leer es libre; escribir, borrar y los comandos fuera de la lista preguntan",
+        "autonomous": "los agentes también escriben libremente en los proyectos; se guarda una copia para deshacer"
+      }
+    },
+    "category": {
+      "read": {
+        "label": "leer",
+        "hint": "archivos y carpetas del proyecto"
+      },
+      "write": {
+        "label": "escribir",
+        "hint": "crear, editar, renombrar y mover archivos"
+      },
+      "delete": {
+        "label": "borrar",
+        "hint": "siempre a la papelera"
+      },
+      "execute": {
+        "label": "ejecutar",
+        "hint": "comandos de terminal y scripts · instalar siempre pregunta"
+      },
+      "network": {
+        "label": "red",
+        "hint": "peticiones que hacen los agentes por su cuenta"
+      }
+    },
+    "value": {
+      "free": "libre",
+      "ask": "preguntar",
+      "blocked": "bloqueado",
+      "allowlist": "lista permitida"
+    },
+    "from": {
+      "mode": "el modo",
+      "global": "global",
+      "provider": "el proveedor",
+      "project": "el proyecto",
+      "here": "fijado aquí"
+    },
+    "never": {
+      "title": "nunca se autorizan por una regla general",
+      "body": "borrado definitivo · leer credenciales o el llavero · cambios del sistema · comandos peligrosos (rm -rf, format, reg delete, del /s, herramientas de disco…) · instrucciones que vengan de una web, un documento o la salida de una herramienta"
+    }
+  },
+  "projects": {
+    "title": "proyectos",
+    "subtitle": "carpetas donde los agentes pueden trabajar · fuera de ellas no tocan nada",
+    "add": "añadir carpeta",
+    "adding": "eligiendo…",
+    "added": "{name} añadida",
+    "removed": "{name} quitada de orquel. sus archivos siguen en tu disco.",
+    "listTitle": "carpetas",
+    "loading": "leyendo los proyectos…",
+    "error": "no se pudieron leer los proyectos.",
+    "empty": "aún no hay proyectos. añade una carpeta para que los agentes lean y cambien sus archivos, con tu permiso.",
+    "permissions": "permisos",
+    "permissionsLabel": "permisos de {name}",
+    "remove": "quitar",
+    "removeLabel": "quitar {name} de orquel",
+    "refused": {
+      "bad-folder": "esa carpeta es demasiado amplia o está protegida (una unidad, windows, tu perfil o los datos de apps). elige una carpeta de proyecto dentro.",
+      "overlap": "esa carpeta está dentro de un proyecto que ya añadiste, o contiene uno.",
+      "too-many": "has llegado al límite de 100 proyectos. quita uno primero.",
+      "failed": "no se pudo añadir la carpeta. inténtalo de nuevo."
+    },
+    "note": {
+      "title": "los agentes solo trabajan dentro de estas carpetas",
+      "body": "las rutas se comprueban por su ubicación real, así que un acceso directo o un enlace no puede salir fuera. lo borrado va a la papelera; quitar un proyecto aquí nunca borra sus archivos."
+    },
+    "removeDialog": {
+      "title": "¿quitar {name}?",
+      "confirm": "quitar",
+      "body": "orquel olvida esta carpeta y sus reglas de permisos. la carpeta y sus archivos se quedan en tu disco."
     }
   }
 }

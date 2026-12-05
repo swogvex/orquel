@@ -52,6 +52,8 @@ import {
 import { ProviderService, type Adapters } from './providers/service';
 import { deleteRecipe, listRecipes, parsePlan, planPrompt, saveRecipe } from './tasks/coordinator';
 import { TaskEngine } from './tasks/engine';
+import { addProject, listProjects, removeProject } from './projects';
+import { getPermissions, setMode, setPermission } from './permissions';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Commands that talk to a provider and so answer with a promise. */
@@ -256,6 +258,20 @@ export class Core {
         return null;
       case 'tasks.resumeAll':
         this.tasks.resumeAll();
+        return null;
+      case 'projects.list':
+        return listProjects(this.requireDb());
+      case 'projects.add':
+        return addProject(this.requireDb(), request.path, this.dataDir);
+      case 'projects.remove':
+        removeProject(this.requireDb(), request.id);
+        return null;
+      case 'permissions.get':
+        return getPermissions(this.requireDb(), request.scope);
+      case 'permissions.set':
+        return setPermission(this.requireDb(), request.input);
+      case 'permissions.setMode':
+        setMode(this.requireDb(), request.mode);
         return null;
       case 'cli.signIn':
         openSignIn(request.provider);

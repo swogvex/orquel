@@ -46,6 +46,10 @@ import {
   UpdateKeyInput,
   StreamId,
   CliProvider,
+  PermissionMode,
+  PermissionScope,
+  PermissionSetInput,
+  ProjectId,
   RecipeId,
   RecipeSaveInput,
   TaskActInput,
@@ -483,6 +487,34 @@ function registerProviderIpc(
   onCore(CH.cliSignIn, async (input) => {
     const provider = parse(CliProvider, input);
     await core.request({ cmd: 'cli.signIn', provider });
+  });
+  onCore(CH.projectsList, async (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    return core.request({ cmd: 'projects.list' });
+  });
+  // The user picks the folder in the native dialog; the page never names a path.
+  onCore(CH.projectsChoose, async (input, sender) => {
+    if (input !== undefined) throw new Error('invalid input');
+    const win = BrowserWindow.fromWebContents(sender);
+    const options: Electron.OpenDialogOptions = { properties: ['openDirectory'] };
+    const choice = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    const path = choice.filePaths[0];
+    if (choice.canceled || !path) return null;
+    return core.request({ cmd: 'projects.add', path });
+  });
+  onCore(CH.projectsRemove, async (input) => {
+    await core.request({ cmd: 'projects.remove', id: parse(ProjectId, input) });
+  });
+  onCore(CH.permissionsGet, async (input) =>
+    core.request({ cmd: 'permissions.get', scope: parse(PermissionScope, input) }),
+  );
+  onCore(CH.permissionsSet, async (input) =>
+    core.request({ cmd: 'permissions.set', input: parse(PermissionSetInput, input) }),
+  );
+  onCore(CH.permissionsSetMode, async (input) => {
+    await core.request({ cmd: 'permissions.setMode', mode: parse(PermissionMode, input) });
   });
 }
 

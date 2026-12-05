@@ -240,6 +240,8 @@ test('a coordinator plan: propose, edit, save as a recipe, run, and see it combi
     await page.locator('.rail').getByRole('button', { name: /tasks/ }).click();
 
     // Keyboard only: open, type, choose the coordinator in the palette, propose.
+    // Enabled once the accounts are loaded; focusing it earlier would make Enter do nothing.
+    await expect(page.getByRole('button', { name: '+ plan' })).toBeEnabled();
     await page.getByRole('button', { name: '+ plan' }).focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'plan with a coordinator' });

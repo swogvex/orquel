@@ -13,7 +13,12 @@ export class CoreError extends Error {
       | 'too-big'
       | 'bad-export'
       // Coordinator: its answer did not read as a plan.
-      | 'bad-plan',
+      | 'bad-plan'
+      // Projects: a folder that is not one, or too broad or protected (a drive, Windows, a profile…);
+      // one inside or around a project already added; the cap on projects reached.
+      | 'bad-folder'
+      | 'overlap'
+      | 'too-many',
   ) {
     super(code);
   }
