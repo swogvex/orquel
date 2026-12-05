@@ -2,7 +2,7 @@ import type { Project } from '@orquel/ipc-contract';
 import { randomUUID } from 'node:crypto';
 import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, isAbsolute, join, parse, relative, sep } from 'node:path';
 import { CoreError } from './errors';
 import { logActivity } from './log/activity';
 import { transaction, type Db } from './storage/db';
@@ -13,6 +13,12 @@ export const MAX_PROJECTS = 100;
 export function isInside(child: string, parent: string): boolean {
   const rel = relative(parent, child);
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`));
+}
+
+/** A whole drive (any letter, `D:\`) or a network share root (`\\server\share\`): never a project. */
+export function isRoot(path: string): boolean {
+  const trim = (p: string) => p.replace(/[\\/]+$/, '');
+  return trim(parse(path).root) === trim(path);
 }
 
 /**
@@ -77,7 +83,11 @@ export function addProject(db: Db, picked: string, dataDir: string, now = Date.n
       return p;
     }
   };
-  if (around.some((f) => isInside(real(f), path)) || inside.some((f) => isInside(path, real(f))))
+  if (
+    isRoot(path) ||
+    around.some((f) => isInside(real(f), path)) ||
+    inside.some((f) => isInside(path, real(f)))
+  )
     throw new CoreError('bad-folder');
   const projects = listProjects(db);
   if (projects.some((p) => isInside(path, p.path) || isInside(p.path, path)))

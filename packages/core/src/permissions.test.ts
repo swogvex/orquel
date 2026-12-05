@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Core } from './core';
+import { isRoot } from './projects';
 import { openDb } from './storage/db';
 import { MIGRATIONS } from './storage/migrations';
 
@@ -91,6 +92,13 @@ describe('projects', () => {
         code(() => core.handle({ cmd: 'projects.add', path })),
         path,
       ).toBe('bad-folder');
+  });
+
+  it('treats every drive and share root as too broad', () => {
+    for (const root of ['D:\\', 'E:\\', 'C:', '\\\\server\\share\\', '\\\\server\\share'])
+      expect(isRoot(root), root).toBe(true);
+    for (const folder of ['D:\\work', '\\\\server\\share\\site'])
+      expect(isRoot(folder), folder).toBe(false);
   });
 
   it('follows links: a junction to the profile is refused', () => {
