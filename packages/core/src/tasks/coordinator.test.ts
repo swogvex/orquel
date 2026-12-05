@@ -67,6 +67,16 @@ describe('coordinator plan', () => {
       expect(() => parsePlan(text, choices), text).toThrow('bad-plan');
   });
 
+  it('drops repeated dependencies', () => {
+    const text = JSON.stringify({
+      steps: [
+        { title: 'a', prompt: 'p', model: 0 },
+        { title: 'b', prompt: 'p', model: 0, dependsOn: [0, 0, 0] },
+      ],
+    });
+    expect(parsePlan(text, choices)[1]?.dependsOn).toEqual([0]);
+  });
+
   it('keeps at most eight steps', () => {
     const many = {
       steps: Array.from({ length: 12 }, (_, i) => ({ title: `s${i}`, prompt: 'p', model: 0 })),
@@ -77,7 +87,22 @@ describe('coordinator plan', () => {
   it('lock paths stay inside the project and steps only look back', () => {
     for (const ok of ['src/a.ts', 'docs\\readme.md', 'a b/c.txt'])
       expect(LockPath.safeParse(ok).success, ok).toBe(true);
-    for (const bad of ['/etc/x', '\\\\server\\share', 'C:\\x', '../x', 'a/../../b', 'a|b'])
+    for (const bad of [
+      'CON',
+      'nul.txt',
+      'docs/COM1.md',
+      '%WINDIR%/x',
+      '~/x',
+      '...',
+      'a/./b',
+      'a//b',
+      '/etc/x',
+      '\\\\server\\share',
+      'C:\\x',
+      '../x',
+      'a/../../b',
+      'a|b',
+    ])
       expect(LockPath.safeParse(bad).success, bad).toBe(false);
     const step = { title: 't', prompt: 'p', accountId: A, model: 'm', effort: null, files: [] };
     expect(
