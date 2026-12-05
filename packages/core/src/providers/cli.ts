@@ -14,7 +14,7 @@ import { ProviderError } from './types';
 const MAX_LINE = 4 * 1024 * 1024;
 /** Variables that would make the CLI bill an API key or another endpoint instead of the plan. */
 const DROPPED_ENV =
-  /^(ANTHROPIC_|CLAUDE_CODE_USE_|OPENAI_|CODEX_API_KEY|CODEX_ACCESS_TOKEN|ELECTRON_|ORQUEL_)/;
+  /^(ANTHROPIC_|CLAUDE_CODE_USE_|OPENAI_|CODEX_API_KEY|CODEX_ACCESS_TOKEN|GEMINI_API_KEY|GOOGLE_API_KEY|MISTRAL_API_KEY|ELECTRON_|ORQUEL_)/;
 
 /** Where the CLI lives: PATH first, then the official native installer's folder (PATH not refreshed yet). */
 function claudeBinary(): string {
@@ -50,11 +50,26 @@ function codexBinary(): string {
   return process.platform === 'win32' && existsSync(linked) ? linked : 'codex';
 }
 
+/** A CLI that winget links into its Links folder (Antigravity, Mistral Vibe), else PATH. */
+const wingetLinked = (exe: string) => (): string => {
+  const linked = join(
+    process.env['LOCALAPPDATA'] ?? join(homedir(), 'AppData', 'Local'),
+    'Microsoft',
+    'WinGet',
+    'Links',
+    `${exe}.exe`,
+  );
+  return process.platform === 'win32' && existsSync(linked) ? linked : exe;
+};
+
 /** The CLIs Orquel can run, how to find each one and how it signs in (its own command, its own flow). */
 export const CLIS = {
   'claude-code': { title: 'Claude Code', binary: claudeBinary, signIn: ['auth', 'login'] },
   copilot: { title: 'GitHub Copilot', binary: copilotBinary, signIn: ['login'] },
   codex: { title: 'Codex', binary: codexBinary, signIn: ['login'] },
+  // Antigravity signs in when started without arguments; Vibe has its own --setup.
+  antigravity: { title: 'Antigravity', binary: wingetLinked('agy'), signIn: [] },
+  vibe: { title: 'Mistral Vibe', binary: wingetLinked('vibe-acp'), signIn: ['--setup'] },
 } as const satisfies Partial<
   Record<ProviderId, { title: string; binary: () => string; signIn: readonly string[] }>
 >;

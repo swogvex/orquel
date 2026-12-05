@@ -1,4 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ModelInfo } from '@orquel/ipc-contract';
 import {
   CLIS,
@@ -22,8 +24,13 @@ export interface AcpAgent {
   provider: CliProvider;
   /** Flags that start the ACP server with every tool, MCP server and instruction file off. */
   args: readonly string[];
-  /** How a model is chosen at start. */
-  modelArgs: (model: string) => string[];
+  /** How a model is chosen at start; without it, Orquel picks it over ACP after `session/new`. */
+  modelArgs?: (model: string) => string[];
+  /**
+   * The session mode that asks before every tool. Orquel switches to it (Orquel then refuses every
+   * request) and will not send a prompt if the agent does not confirm it.
+   */
+  askMode?: string;
 }
 
 /** Copilot CLI 1.0.121 (`copilot --help`, read 2026-12-04). It keeps its own session log on disk; no flag turns it off. */
@@ -38,6 +45,22 @@ export const COPILOT: AcpAgent = {
   ],
   modelArgs: (model) => ['--model', model],
 };
+
+/**
+ * Antigravity CLI 1.5.24 (`agy acp --help`, read 2026-12-05). Google's FAQ (antigravity.google/docs/faq,
+ * read 2026-12-04) permits running the unmodified harness through its supported interfaces, including
+ * "wrapping it with a third-party UI (for example, via Agent Client Protocol)"; reusing its OAuth tokens
+ * or turning it into a raw model proxy is not, and Orquel does neither.
+ */
+export const ANTIGRAVITY: AcpAgent = {
+  provider: 'antigravity',
+  args: ['acp', '--disable-telemetry'],
+  askMode: 'default',
+};
+
+/** Mistral Vibe's own ACP server (`vibe-acp` 3.2.1, winget MistralAI.MistralVibe.ACP), signed in with the user's plan. */
+// Its default mode, accept-edits, approves file edits without asking: Orquel switches to `ask`.
+export const VIBE: AcpAgent = { provider: 'vibe', args: [], askMode: 'ask' };
 
 /** A model id from the page never becomes a flag: no leading dash, no spaces. */
 const SAFE_MODEL = /^[a-z0-9][a-z0-9._:/-]{0,99}$/i;
@@ -54,6 +77,7 @@ class Rpc {
   constructor(
     private readonly child: ChildProcess,
     onNotify: (method: string, params: Record<string, unknown>) => void,
+    private readonly stderr: () => string = () => '',
   ) {
     child.stdin?.on('error', () => {});
     this.done = (async () => {
@@ -71,7 +95,7 @@ class Rpc {
         }
       }
       for (const w of this.waiting.values())
-        w.reject(ProviderError.of('server', null, null, 'cli exited'));
+        w.reject(ProviderError.of('server', null, null, `cli exited: ${this.stderr().trim()}`));
     })();
   }
 
@@ -99,6 +123,9 @@ class Rpc {
 /** The CLI's error message mapped to the usual kinds (its text stays in the core's log). */
 function rpcError(error: unknown): ProviderError {
   const message = String((error as { message?: unknown })?.message ?? '').slice(0, 300);
+  // -32000 is ACP's "authentication required" (Antigravity, Vibe say it in their own words).
+  if ((error as { code?: unknown })?.code === -32000 || /api key/i.test(message))
+    return ProviderError.of('auth', null, null, message);
   if (/not available|unknown model|not found/i.test(message))
     return ProviderError.of('not_found', null, null, message);
   if (/auth|log ?in|sign ?in|token/i.test(message))
@@ -106,6 +133,56 @@ function rpcError(error: unknown): ProviderError {
   if (/rate|quota|limit|premium request|exceeded/i.test(message))
     return ProviderError.of('rate_limit', null, null, message);
   return ProviderError.of('server', null, null, message);
+}
+
+type ConfigOption = {
+  id?: unknown;
+  category?: unknown;
+  currentValue?: unknown;
+  options?: { value?: unknown; name?: unknown; _meta?: { thinking_levels?: unknown } }[];
+};
+type Session = {
+  sessionId?: unknown;
+  models?: { availableModels?: { modelId?: unknown; name?: unknown }[]; currentModelId?: unknown };
+  modes?: { currentModeId?: unknown };
+  configOptions?: ConfigOption[];
+};
+const option = (s: Session, category: string) =>
+  (Array.isArray(s.configOptions) ? s.configOptions : []).find((o) => o.category === category);
+const values = (o: ConfigOption | undefined) =>
+  (o?.options ?? []).filter(
+    (v): v is { value: string; name?: unknown; _meta?: { thinking_levels?: unknown } } =>
+      typeof v.value === 'string' && SAFE_MODEL.test(v.value),
+  );
+
+/** The models a session offers: ACP's model list, else the "model" config option (Mistral Vibe). */
+export function sessionModels(s: Session): ModelInfo[] {
+  const seen = new Set<string>();
+  const models: ModelInfo[] = [];
+  const add = (id: unknown, name: unknown, efforts: string[]) => {
+    if (typeof id !== 'string' || !SAFE_MODEL.test(id) || seen.has(id)) return;
+    seen.add(id);
+    const label = typeof name === 'string' && name.length <= 200 ? name : id;
+    models.push({
+      ...unknownModel(id, label),
+      efforts,
+      reasoning: efforts.length ? 'supported' : 'unknown',
+    });
+  };
+  const listed = s.models?.availableModels ?? [];
+  if (listed.length) for (const m of listed) add(m.modelId, m.name, []);
+  else {
+    const efforts = values(option(s, 'thought_level')).map((v) => v.value);
+    for (const v of values(option(s, 'model'))) {
+      // Vibe states each model's own levels; fall back to the session's thinking option.
+      const own = v._meta?.thinking_levels;
+      const levels = Array.isArray(own)
+        ? own.filter((l): l is string => typeof l === 'string' && SAFE_MODEL.test(l))
+        : efforts;
+      add(v.value, v.name, levels);
+    }
+  }
+  return models;
 }
 
 async function open(
@@ -127,21 +204,65 @@ async function open(
     ),
   );
   missing.catch(() => {});
-  child.stderr?.resume();
-  const rpc = new Rpc(child, onNotify);
+  // The CLI's own last words, for the core's log only (never shown, never kept).
+  let stderr = '';
+  child.stderr?.on('data', (c: Buffer) => {
+    stderr = (stderr + c.toString('utf8')).slice(-600);
+  });
+  const rpc = new Rpc(child, onNotify, () => stderr);
   const call = (method: string, params: unknown) =>
     Promise.race([rpc.call(method, params), missing]);
   await call('initialize', {
     protocolVersion: 1,
     clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
   });
-  const session = (await call('session/new', { cwd, mcpServers: [] })) as {
-    sessionId?: unknown;
-    models?: { availableModels?: { modelId?: unknown; name?: unknown }[] };
-  };
+  const session = (await call('session/new', { cwd, mcpServers: [] })) as Session;
   if (typeof session?.sessionId !== 'string')
     throw ProviderError.of('server', null, null, 'no session');
   return { child, rpc, call, session, sessionId: session.sessionId };
+}
+
+/**
+ * Before the prompt: the mode that asks before every tool (confirmed, or no prompt is sent), then the
+ * model and effort through whichever ACP call the agent offers.
+ */
+async function prepare(
+  agent: AcpAgent,
+  conn: { session: Session; sessionId: string; call: (m: string, p: unknown) => Promise<unknown> },
+  model: string,
+  effort: string | null,
+) {
+  const { session, sessionId, call } = conn;
+  if (agent.askMode && session.modes?.currentModeId !== agent.askMode) {
+    try {
+      await call('session/set_mode', { sessionId, modeId: agent.askMode });
+    } catch {
+      throw ProviderError.of(
+        'server',
+        null,
+        null,
+        'could not switch the agent to ask before tools',
+      );
+    }
+  }
+  if (!agent.modelArgs) {
+    const config = option(session, 'model');
+    if (session.models?.availableModels?.length) {
+      if (session.models.currentModelId !== model)
+        await call('session/set_model', { sessionId, modelId: model });
+    } else if (config && config.currentValue !== model) {
+      if (!values(config).some((v) => v.value === model)) throw ProviderError.of('not_found');
+      await call('session/set_config_option', { sessionId, configId: config.id, value: model });
+    }
+  }
+  const level = option(session, 'thought_level');
+  if (
+    effort !== null &&
+    level &&
+    level.currentValue !== effort &&
+    values(level).some((v) => v.value === effort)
+  )
+    await call('session/set_config_option', { sessionId, configId: level.id, value: effort });
 }
 
 export function acpAdapter(
@@ -158,23 +279,14 @@ export function acpAdapter(
       const stop = () => killTree(conn.child);
       signal?.addEventListener('abort', stop, { once: true });
       try {
-        const seen = new Set<string>();
-        const models: ModelInfo[] = [];
-        for (const m of conn.session.models?.availableModels ?? []) {
-          if (typeof m.modelId !== 'string' || !SAFE_MODEL.test(m.modelId) || seen.has(m.modelId))
-            continue;
-          seen.add(m.modelId);
-          const name = typeof m.name === 'string' && m.name.length <= 200 ? m.name : m.modelId;
-          models.push(unknownModel(m.modelId, name));
-        }
-        return { models, limits: null };
+        return { models: sessionModels(conn.session), limits: null };
       } finally {
         signal?.removeEventListener('abort', stop);
         stop();
       }
     },
 
-    async *send({ model, messages, signal }) {
+    async *send({ model, effort, messages, signal }) {
       if (!SAFE_MODEL.test(model)) throw ProviderError.of('not_found');
       const turn = queue.then(() => undefined);
       let release = () => {};
@@ -182,7 +294,7 @@ export function acpAdapter(
       try {
         await turn;
         if (signal.aborted) return;
-        yield* answer(agent, spawner, cwd(), model, toPrompt(messages), signal);
+        yield* answer(agent, spawner, cwd(), model, effort, toPrompt(messages), signal);
       } finally {
         release();
       }
@@ -195,6 +307,7 @@ async function* answer(
   spawner: Spawner,
   cwd: string,
   model: string,
+  effort: string | null,
   prompt: string,
   signal: AbortSignal,
 ): AsyncGenerator<StreamPart> {
@@ -205,21 +318,40 @@ async function* answer(
     parts.push(p);
     wake();
   };
-  const conn = await open(agent, spawner, cwd, agent.modelArgs(model), (method, params) => {
-    if (method !== 'session/update') return;
-    const u = params['update'] as
-      { sessionUpdate?: string; content?: { type?: string; text?: unknown } } | undefined;
-    const text =
-      u?.content?.type === 'text' && typeof u.content.text === 'string' ? u.content.text : '';
-    if (!text) return;
-    if (u?.sessionUpdate === 'agent_message_chunk') push({ type: 'text', delta: text });
-    else if (u?.sessionUpdate === 'agent_thought_chunk') push({ type: 'reasoning', delta: text });
-  });
+  // A fresh empty folder per answer, removed after it: whatever an agent writes in its own folder
+  // without asking (Antigravity does) never stays on disk or reaches another session.
+  const runDir = mkdtempSync(join(cwd, `${agent.provider}-`));
+  const removeRun = () =>
+    rmSync(runDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  let conn: Awaited<ReturnType<typeof open>>;
+  try {
+    conn = await open(agent, spawner, runDir, agent.modelArgs?.(model) ?? [], (method, params) => {
+      if (method !== 'session/update') return;
+      const u = params['update'] as
+        { sessionUpdate?: string; content?: { type?: string; text?: unknown } } | undefined;
+      const text =
+        u?.content?.type === 'text' && typeof u.content.text === 'string' ? u.content.text : '';
+      if (!text) return;
+      if (u?.sessionUpdate === 'agent_message_chunk') push({ type: 'text', delta: text });
+      else if (u?.sessionUpdate === 'agent_thought_chunk') push({ type: 'reasoning', delta: text });
+    });
+  } catch (error) {
+    removeRun();
+    throw error;
+  }
   const stop = () => {
     conn.rpc.notify('session/cancel', { sessionId: conn.sessionId });
     killTree(conn.child);
   };
   signal.addEventListener('abort', stop, { once: true });
+  try {
+    await prepare(agent, conn, model, effort);
+  } catch (error) {
+    signal.removeEventListener('abort', stop);
+    killTree(conn.child);
+    removeRun();
+    throw error;
+  }
   type Result = { stopReason?: unknown; usage?: { inputTokens?: unknown; outputTokens?: unknown } };
   const out: { result: Result | null; failure: unknown; finished: boolean } = {
     result: null,
@@ -260,5 +392,6 @@ async function* answer(
   } finally {
     signal.removeEventListener('abort', stop);
     killTree(conn.child);
+    removeRun();
   }
 }

@@ -1,10 +1,18 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
-import { acpAdapter, COPILOT } from './acp';
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { acpAdapter, ANTIGRAVITY, COPILOT, VIBE } from './acp';
 import type { Spawner } from './cli';
 import type { SendRequest, StreamPart } from './types';
+
+/** Answers run in folders of their own under this one; none must be left behind. */
+const base = mkdtempSync(join(tmpdir(), 'orquel-acp-test-'));
+const cwd = () => base;
+afterAll(() => expect(readdirSync(base)).toEqual([]));
 
 type Msg = { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown };
 
@@ -14,8 +22,13 @@ function fakeAgent(
     models?: string[];
     chunks?: string[];
     newError?: string;
+    code?: number;
     missing?: boolean;
     ask?: boolean;
+    /** Like Mistral Vibe: models and modes as config options, starting in an auto-edit mode. */
+    vibe?: boolean;
+    /** The agent refuses to change mode. */
+    refuseMode?: boolean;
   } = {},
 ) {
   const calls: { args: string[]; received: Msg[] }[] = [];
@@ -54,21 +67,65 @@ function fakeAgent(
         else if (m.method === 'session/new')
           out(
             opts.newError
-              ? { jsonrpc: '2.0', id: m.id, error: { code: -32603, message: opts.newError } }
-              : {
+              ? {
                   jsonrpc: '2.0',
                   id: m.id,
-                  result: {
-                    sessionId: 's1',
-                    models: {
-                      availableModels: (opts.models ?? ['auto']).map((id) => ({
-                        modelId: id,
-                        name: id.toUpperCase(),
-                      })),
+                  error: { code: opts.code ?? -32603, message: opts.newError },
+                }
+              : opts.vibe
+                ? {
+                    jsonrpc: '2.0',
+                    id: m.id,
+                    result: {
+                      sessionId: 's1',
+                      modes: { currentModeId: 'accept-edits' },
+                      configOptions: [
+                        {
+                          id: 'mode',
+                          category: 'mode',
+                          currentValue: 'accept-edits',
+                          options: [{ value: 'ask' }],
+                        },
+                        {
+                          id: 'model',
+                          category: 'model',
+                          currentValue: 'large',
+                          options: [
+                            { value: 'large', name: 'Large' },
+                            { value: 'medium', name: 'Medium' },
+                          ],
+                        },
+                        {
+                          id: 'thinking',
+                          category: 'thought_level',
+                          currentValue: 'high',
+                          options: [{ value: 'low' }, { value: 'high' }],
+                        },
+                      ],
+                    },
+                  }
+                : {
+                    jsonrpc: '2.0',
+                    id: m.id,
+                    result: {
+                      sessionId: 's1',
+                      models: {
+                        availableModels: (opts.models ?? ['auto']).map((id) => ({
+                          modelId: id,
+                          name: id.toUpperCase(),
+                        })),
+                      },
                     },
                   },
-                },
           );
+        else if (m.method === 'session/set_mode' && opts.refuseMode)
+          out({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'no' } });
+        else if (
+          m.method === 'session/set_model' ||
+          m.method === 'session/set_mode' ||
+          m.method === 'session/set_config_option'
+        )
+          out({ jsonrpc: '2.0', id: m.id, result: {} });
         else if (m.method === 'session/prompt') {
           if (opts.ask)
             out({
@@ -117,7 +174,7 @@ const collect = async (parts: AsyncIterable<StreamPart>) => {
 describe('acp agent (copilot)', () => {
   it('lists the models the user plan allows, once each', async () => {
     const { spawner } = fakeAgent({ models: ['auto', 'auto', 'gpt-6-sol', '--bad flag'] });
-    const { models } = await acpAdapter(COPILOT, () => '.', spawner).listModels(null);
+    const { models } = await acpAdapter(COPILOT, cwd, spawner).listModels(null);
     expect(models.map((m) => [m.id, m.name])).toEqual([
       ['auto', 'AUTO'],
       ['gpt-6-sol', 'GPT-6-SOL'],
@@ -128,7 +185,7 @@ describe('acp agent (copilot)', () => {
   it('streams the answer with every tool off, the model from the list and nothing else', async () => {
     const { spawner, calls } = fakeAgent();
     const parts = await collect(
-      acpAdapter(COPILOT, () => '.', spawner).send(req({ model: 'gpt-6-sol' })),
+      acpAdapter(COPILOT, cwd, spawner).send(req({ model: 'gpt-6-sol' })),
     );
     expect(parts).toEqual([
       { type: 'text', delta: 'An' },
@@ -152,7 +209,7 @@ describe('acp agent (copilot)', () => {
 
   it('turns down every permission the agent asks for', async () => {
     const { spawner, calls } = fakeAgent({ ask: true });
-    await collect(acpAdapter(COPILOT, () => '.', spawner).send(req()));
+    await collect(acpAdapter(COPILOT, cwd, spawner).send(req()));
     const reply = calls[0]?.received.find((m) => m.id === 99);
     expect(reply?.result).toEqual({ outcome: { outcome: 'cancelled' } });
   });
@@ -160,7 +217,7 @@ describe('acp agent (copilot)', () => {
   it('never turns a page value into a flag', async () => {
     const { spawner, calls } = fakeAgent();
     await expect(
-      collect(acpAdapter(COPILOT, () => '.', spawner).send(req({ model: '--allow-all' }))),
+      collect(acpAdapter(COPILOT, cwd, spawner).send(req({ model: '--allow-all' }))),
     ).rejects.toMatchObject({
       info: { kind: 'not_found' },
     });
@@ -169,7 +226,7 @@ describe('acp agent (copilot)', () => {
 
   it('maps the cli errors to the usual kinds', async () => {
     const run = (newError: string) =>
-      collect(acpAdapter(COPILOT, () => '.', fakeAgent({ newError }).spawner).send(req()));
+      collect(acpAdapter(COPILOT, cwd, fakeAgent({ newError }).spawner).send(req()));
     await expect(
       run('session construction failed: Model "x" is not available.'),
     ).rejects.toMatchObject({ info: { kind: 'not_found' } });
@@ -180,7 +237,65 @@ describe('acp agent (copilot)', () => {
       info: { kind: 'rate_limit' },
     });
     await expect(
-      acpAdapter(COPILOT, () => '.', fakeAgent({ missing: true }).spawner).listModels(null),
+      acpAdapter(COPILOT, cwd, fakeAgent({ missing: true }).spawner).listModels(null),
     ).rejects.toMatchObject({ info: { kind: 'unavailable' } });
+  });
+
+  it('signed out is "auth" whatever the wording, and a model is set over acp when there is no flag', async () => {
+    const run = (newError: string) =>
+      collect(acpAdapter(COPILOT, cwd, fakeAgent({ newError, code: -32000 }).spawner).send(req()));
+    await expect(run('Authentication required')).rejects.toMatchObject({
+      info: { kind: 'auth' },
+    });
+    const { spawner, calls } = fakeAgent();
+    await collect(acpAdapter(ANTIGRAVITY, cwd, spawner).send(req({ model: 'gemini-pro' })));
+    const { args, received } = calls[0] ?? { args: [], received: [] };
+    expect(args).not.toContain('--model');
+    expect(received.find((m) => m.method === 'session/set_model')?.params).toMatchObject({
+      modelId: 'gemini-pro',
+    });
+  });
+
+  it('vibe-style agents: models from config options, ask mode first, model and effort by config', async () => {
+    const list = fakeAgent({ vibe: true });
+    const { models } = await acpAdapter(VIBE, cwd, list.spawner).listModels(null);
+    expect(models.map((m) => [m.id, m.name, m.efforts])).toEqual([
+      ['large', 'Large', ['low', 'high']],
+      ['medium', 'Medium', ['low', 'high']],
+    ]);
+    const { spawner, calls } = fakeAgent({ vibe: true });
+    await collect(acpAdapter(VIBE, cwd, spawner).send(req({ model: 'medium', effort: 'low' })));
+    const sent = (calls[0]?.received ?? []).map((m) => [m.method, m.params]);
+    const order = sent.map(([method]) => method);
+    expect(order.indexOf('session/set_mode')).toBeLessThan(order.indexOf('session/prompt'));
+    expect(sent).toContainEqual(['session/set_mode', { sessionId: 's1', modeId: 'ask' }]);
+    expect(sent).toContainEqual([
+      'session/set_config_option',
+      { sessionId: 's1', configId: 'model', value: 'medium' },
+    ]);
+    expect(sent).toContainEqual([
+      'session/set_config_option',
+      { sessionId: 's1', configId: 'thinking', value: 'low' },
+    ]);
+  });
+
+  it('sends nothing when the agent will not switch to asking before tools', async () => {
+    const { spawner, calls } = fakeAgent({ vibe: true, refuseMode: true });
+    await expect(
+      collect(acpAdapter(VIBE, cwd, spawner).send(req({ model: 'large' }))),
+    ).rejects.toMatchObject({
+      info: { kind: 'server' },
+    });
+    expect(calls[0]?.received.some((m) => m.method === 'session/prompt')).toBe(false);
+  });
+
+  it('a model the agent does not offer is refused before the prompt', async () => {
+    const { spawner, calls } = fakeAgent({ vibe: true });
+    await expect(
+      collect(acpAdapter(VIBE, cwd, spawner).send(req({ model: 'unknown-x' }))),
+    ).rejects.toMatchObject({
+      info: { kind: 'not_found' },
+    });
+    expect(calls[0]?.received.some((m) => m.method === 'session/prompt')).toBe(false);
   });
 });
