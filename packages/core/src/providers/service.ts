@@ -31,7 +31,7 @@ import { CoreError } from '../errors';
 import { logActivity } from '../log/activity';
 import type { Db } from '../storage/db';
 import { anthropicAdapter } from './anthropic';
-import { acpAdapter, COPILOT } from './acp';
+import { acpAdapter, ANTIGRAVITY, COPILOT, VIBE } from './acp';
 import { claudeCodeAdapter } from './claude-code';
 import { codexAdapter } from './codex';
 import { ollamaAdapter } from './ollama';
@@ -191,6 +191,8 @@ export function createAdapters(
     'claude-code': claudeCodeAdapter(),
     copilot: acpAdapter(COPILOT),
     codex: codexAdapter(),
+    antigravity: acpAdapter(ANTIGRAVITY),
+    vibe: acpAdapter(VIBE),
     custom: compatAdapter(userHosts, { provider: 'custom', baseURL: null, usage: true }),
   };
 }
@@ -381,6 +383,10 @@ export class ProviderService {
       if (error instanceof Error && error.name === 'TimeoutError')
         return { ok: false, error: { kind: 'timeout', status: null, retryAfterMs: null } };
       const info = toErrorInfo(error);
+      // The cause goes to the core's log (stderr) only, as for chat; never the key.
+      // A local app that is simply not running is the normal case, not worth a log line.
+      if (error instanceof ProviderError && info.kind !== 'unavailable')
+        console.error('test failed', provider, info.kind, info.status, error.detail);
       if (accountId) this.noteKey(accountId, info);
       return { ok: false, error: info };
     }

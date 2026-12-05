@@ -323,7 +323,7 @@
     "none": {
       "status": "no provider connected",
       "title": "orquel needs at least one key to talk to a model.",
-      "body": "connect a provider with its own api key, use your claude, chatgpt or copilot plan through their own apps, or use free local models with ollama. free models of each provider work too.",
+      "body": "connect a provider with its own api key, use your claude, chatgpt, gemini, mistral or copilot plan through their own apps, or use free local models with ollama. free models of each provider work too.",
       "useLocal": "use local models",
       "noAccount": "orquel has no account of its own: no orquel user or password. each provider connects with its own api key, kept encrypted on this pc, or through its own app signed in to your account.",
       "listTitle": "connect a provider",
@@ -354,6 +354,8 @@
       "claude-code": "your claude plan · via cli",
       "copilot": "gpt, claude, gemini… · your copilot plan · via cli",
       "codex": "gpt · your chatgpt plan · via cli",
+      "antigravity": "gemini · your google ai plan · via cli",
+      "vibe": "mistral · your vibe plan · via cli",
       "custom": "any openai-compatible server (groq, llama.cpp, vllm…)"
     },
     "cli": {

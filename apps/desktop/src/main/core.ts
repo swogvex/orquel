@@ -11,6 +11,42 @@ import { join } from 'node:path';
 const TIMEOUT_MS = 30_000;
 
 /**
+ * The user's variables the provider CLIs (ADR-025) need: where their profile, settings and programs
+ * are, and the proxy if the user set one. Nothing else of the user's environment reaches the core.
+ */
+export const CLI_ENV = [
+  'USERPROFILE',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'USERNAME',
+  'USERDOMAIN',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'PROGRAMDATA',
+  'ProgramFiles',
+  'ProgramFiles(x86)',
+  'ProgramW6432',
+  'CommonProgramFiles',
+  'SystemDrive',
+  'windir',
+  'ComSpec',
+  'PATH',
+  'PATHEXT',
+  'OS',
+  'PROCESSOR_ARCHITECTURE',
+  'NUMBER_OF_PROCESSORS',
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'NO_PROXY',
+  // Each CLI's own settings folder, when the user moved it.
+  'CLAUDE_CONFIG_DIR',
+  'CODEX_HOME',
+  'COPILOT_HOME',
+  'VIBE_HOME',
+  'KIMI_CODE_HOME',
+] as const;
+
+/**
  * Starts the core utility process for `dataDir` and returns a typed, validated request function.
  * `dbKey` goes over the private message port only (never argv or env); null keeps the core locked.
  * `onChat` receives streamed chat output, already validated.
@@ -25,8 +61,15 @@ export function startCore(
     serviceName: 'orquel-core',
     // The core's log (stderr) joins main's, so its error causes are visible when diagnosing.
     stdio: ['ignore', 'inherit', 'pipe'],
-    // The core needs no secrets or user environment; Windows still needs its system folders.
+    // The core gets no secrets: only Windows' own folders and the named user variables the provider
+    // CLIs it starts need to find their sign-in and settings (Antigravity and Vibe stop without them).
     env: {
+      ...Object.fromEntries(
+        CLI_ENV.flatMap((name) => {
+          const value = process.env[name];
+          return value === undefined ? [] : [[name, value]];
+        }),
+      ),
       SystemRoot: process.env['SystemRoot'] ?? '',
       TEMP: process.env['TEMP'] ?? '',
       TMP: process.env['TMP'] ?? '',
