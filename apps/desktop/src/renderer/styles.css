@@ -899,6 +899,11 @@ h1 {
 
 /* Manual backups are never pruned, so the list scrolls in its own block instead of growing the page. */
 .backup-list {
+  /* Columns shared by every row (subgrid): sizes and dates line up and never run into each other. */
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content auto;
+  align-content: start;
+  column-gap: var(--space-4);
   max-block-size: min(28rem, 55vh);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -909,9 +914,9 @@ h1 {
 }
 .backup-row {
   display: grid;
-  grid-template-columns: minmax(14ch, max-content) minmax(0, 1fr) 9ch auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--space-4);
   padding-block: var(--space-1);
   border-block-end: 1px solid var(--line);
 }
@@ -928,7 +933,7 @@ h1 {
   color: var(--mute);
 }
 @container (inline-size < 440px) {
-  .backup-row {
+  .backup-list {
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .backup-reason,
@@ -1155,7 +1160,8 @@ h1 {
 }
 .choice {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  /* The name keeps its full width; a long description wraps in the space left, never over the name. */
+  grid-template-columns: auto max-content minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3);
   min-block-size: 40px;
@@ -1176,6 +1182,7 @@ h1 {
 .choice-note {
   font-size: var(--text-11);
   text-align: end;
+  overflow-wrap: anywhere;
 }
 .key-field {
   display: grid;
@@ -1219,6 +1226,12 @@ h1 {
   text-wrap: balance;
 }
 .provider-rows {
+  /* The list owns the columns and every row shares them (subgrid): the name column is as wide as the
+     longest name, up to 14ch ("github copilot"), so a name never runs over its description; past that it wraps. */
+  display: grid;
+  grid-template-columns: fit-content(14ch) minmax(0, 1fr) auto;
+  align-content: start;
+  column-gap: var(--space-4);
   max-block-size: min(30rem, 58vh);
   margin: 0;
   padding: 0;
@@ -1229,11 +1242,16 @@ h1 {
 }
 .provider-row {
   display: grid;
-  /* Fits the longest name ("claude code", "openrouter") on one line. */
-  grid-template-columns: 11ch minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--space-4);
   padding: var(--space-2) var(--space-4);
+}
+.provider-row > :first-child {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.provider-row > button {
   white-space: nowrap;
 }
 .provider-row + .provider-row {
@@ -2255,6 +2273,9 @@ abbr.palette-cap {
 }
 /* Opens above the message box, so it never pushes the composer or the log. */
 .command-menu {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-content: start;
   position: absolute;
   inset-inline: 0;
   inset-block-end: calc(100% + var(--space-1));
@@ -2270,9 +2291,10 @@ abbr.palette-cap {
 .command-row {
   position: relative;
   display: grid;
-  grid-template-columns: 14ch minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--space-3);
+  column-gap: var(--space-3);
   min-block-size: 32px;
   padding-inline: var(--space-4);
   cursor: pointer;
@@ -2643,4 +2665,7 @@ abbr.palette-cap {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+.provider-row-empty {
+  display: block;
 }
