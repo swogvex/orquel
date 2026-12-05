@@ -281,7 +281,8 @@ h1 {
 .tab[data-selected] .tab-button {
   color: var(--ink);
 }
-/* The selected tab is underlined in ink; a tab on another panel gets a fainter line. */
+/* The selected tab is marked in --live, like every other "you are here" mark (rail, lists, palette);
+   a tab shown on another panel gets a fainter line. */
 .tab[data-selected]::after,
 .tab[data-shown]::after {
   content: '';
@@ -292,7 +293,7 @@ h1 {
   pointer-events: none;
 }
 .tab[data-selected]::after {
-  background: var(--ink);
+  background: var(--live);
 }
 .tab-dot {
   flex: none;
@@ -2305,6 +2306,7 @@ abbr.palette-cap {
     background: Highlight;
   }
   .account-item[aria-current='true']::before,
+  .tab[data-selected]::after,
   .palette-row[aria-selected='true']::before,
   .command-row[aria-selected='true']::before {
     forced-color-adjust: none;
@@ -2335,13 +2337,22 @@ abbr.palette-cap {
 .compare-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-block-size: 0;
   padding: var(--space-4) max(var(--space-6), calc((100% - var(--lane)) / 2));
 }
+.compare-note {
+  font-weight: 400;
+}
 .compare-question {
-  white-space: pre-wrap;
+  /* The answers are what matters: a long question never pushes them down (full text in the tooltip). */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
   overflow-wrap: anywhere;
+  color: var(--mute);
 }
 /* Columns share their row height, so every footer (and its button) sits on one line; under
    ~280 px each they wrap to 2 x 2. 1 px gaps on a line-coloured ground draw the hairlines. */
@@ -2357,7 +2368,7 @@ abbr.palette-cap {
 }
 .compare-col {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-inline-size: 0;
   min-block-size: 0;
   background: var(--bg);
@@ -2376,8 +2387,11 @@ abbr.palette-cap {
   color: var(--mute);
 }
 .compare-metrics {
-  padding: var(--space-2) var(--space-4);
-  border-block-end: 1px solid var(--line);
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .compare-text {

@@ -202,8 +202,13 @@ export function ComparePanel({
   return (
     <section className="chat compare" aria-labelledby={`${id}-title`} hidden={hidden}>
       <header className="chat-head">
-        <h1 id={`${id}-title`} className="chat-title">
+        {/* The note rides in the header so the answers start higher; it truncates before the tools. */}
+        <h1 id={`${id}-title`} className="chat-title truncate">
           {t('compare.title')}
+          <span className="compare-note mute small">
+            {' · '}
+            {t('compare.note', { count: compare.models.length })}
+          </span>
         </h1>
         <div className="chat-tools">
           <button
@@ -229,11 +234,8 @@ export function ComparePanel({
       </header>
 
       <div className="compare-body">
-        <p className="compare-note mute small">
-          {t('compare.note', { count: compare.models.length })}
-        </p>
         {round && (
-          <p className="compare-question">
+          <p className="compare-question" title={round.question}>
             <span className="mute">{t('chat.you')} › </span>
             {round.question}
           </p>
@@ -258,6 +260,22 @@ export function ComparePanel({
               >
                 <header className="compare-col-head">
                   <span className={`truncate ${tint ?? ''}`}>{name}</span>
+                  <span className="compare-metrics mute small">
+                    {col?.ms != null ? seconds(col.ms) : '—'}
+                    <span aria-hidden="true"> · </span>
+                    {/* Blind: the cost would tell a local model from a cloud one. */}
+                    {!col || (compare.blind && round)
+                      ? '—'
+                      : local
+                        ? t('compare.free')
+                        : t('compare.costUnknown')}
+                    {col?.tokens != null && (
+                      <>
+                        <span aria-hidden="true"> · </span>
+                        {t('compare.tokens', { count: col.tokens })}
+                      </>
+                    )}
+                  </span>
                   <span className="compare-state small" aria-live="polite">
                     {col
                       ? col.state === 'error'
@@ -281,22 +299,6 @@ export function ComparePanel({
                     </button>
                   )}
                 </header>
-                <p className="compare-metrics mute small">
-                  {col?.ms != null ? seconds(col.ms) : '—'}
-                  <span aria-hidden="true"> · </span>
-                  {/* Blind: the cost would tell a local model from a cloud one. */}
-                  {!col || (compare.blind && round)
-                    ? '—'
-                    : local
-                      ? t('compare.free')
-                      : t('compare.costUnknown')}
-                  {col?.tokens != null && (
-                    <>
-                      <span aria-hidden="true"> · </span>
-                      {t('compare.tokens', { count: col.tokens })}
-                    </>
-                  )}
-                </p>
                 <div className="compare-text" tabIndex={0}>
                   {col?.content ||
                     (col?.state === 'error' && col.error ? (
