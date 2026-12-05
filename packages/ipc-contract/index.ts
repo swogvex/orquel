@@ -58,12 +58,20 @@ export const ProviderId = z.enum([
   'codex',
   'antigravity',
   'vibe',
+  'kimi',
   'custom',
 ]);
 export type ProviderId = z.infer<typeof ProviderId>;
 
 /** Providers reached through the user's own CLI and plan (ADR-025). */
-export const CliProvider = z.enum(['claude-code', 'copilot', 'codex', 'antigravity', 'vibe']);
+export const CliProvider = z.enum([
+  'claude-code',
+  'copilot',
+  'codex',
+  'antigravity',
+  'vibe',
+  'kimi',
+]);
 export type CliProvider = z.infer<typeof CliProvider>;
 
 /** Providers that run on this PC and need no key (local models, and every CLI: the user's own plan). */
@@ -528,6 +536,7 @@ export const EXTERNAL_LINKS = {
   'codex-install': 'https://learn.chatgpt.com/docs/cli',
   'antigravity-install': 'https://antigravity.google/docs/cli',
   'vibe-install': 'https://docs.mistral.ai/mistral-vibe/introduction',
+  'kimi-install': 'https://www.kimi.com/code/docs/en/',
   'copilot-install':
     'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli',
   'anthropic-keys': 'https://console.anthropic.com/settings/keys',

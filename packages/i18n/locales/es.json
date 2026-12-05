@@ -191,7 +191,7 @@
     "error": {
       "auth": "la clave no es válida",
       "credit": "la cuenta no tiene saldo",
-      "entitlement": "esta clave no puede usar ese modelo o función",
+      "entitlement": "esta cuenta o clave no puede usar ese modelo o función",
       "not_found": "el modelo ya no está disponible",
       "rate_limit": "demasiadas peticiones ahora mismo",
       "rate_limit_wait": "demasiadas peticiones: espera {seconds} s",
@@ -323,7 +323,7 @@
     "none": {
       "status": "ningún proveedor conectado",
       "title": "orquel necesita al menos una clave para hablar con un modelo.",
-      "body": "conecta un proveedor con su propia clave de api, usa tu plan de claude, chatgpt, gemini, mistral o copilot con sus propias apps o usa modelos locales gratis con ollama. los modelos gratuitos de cada proveedor también funcionan.",
+      "body": "conecta un proveedor con su propia clave de api, usa tu plan de claude, chatgpt, gemini, mistral, kimi o copilot con sus propias apps o usa modelos locales gratis con ollama. los modelos gratuitos de cada proveedor también funcionan.",
       "useLocal": "usar modelos locales",
       "noAccount": "orquel no tiene cuenta propia: no hay usuario ni contraseña de orquel. cada proveedor se conecta con su propia clave de api, guardada cifrada en este pc, o con su propia app con tu cuenta.",
       "listTitle": "conectar un proveedor",
@@ -356,6 +356,7 @@
       "codex": "gpt · tu plan de chatgpt · vía cli",
       "antigravity": "gemini · tu plan de google ai · vía cli",
       "vibe": "mistral · tu plan de vibe · vía cli",
+      "kimi": "kimi · tu plan de kimi · vía cli",
       "custom": "cualquier servidor compatible con openai (groq, llama.cpp, vllm…)"
     },
     "cli": {
