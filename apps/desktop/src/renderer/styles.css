@@ -811,6 +811,8 @@ h1 {
 }
 .page-side {
   display: grid;
+  /* One column that never grows past its track: long titles in it truncate instead of widening the page. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-9);
 }
@@ -2637,10 +2639,12 @@ abbr.palette-cap {
 }
 .plans {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 .plan-tree {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   margin: 0;
   padding: 0 0 var(--space-3);

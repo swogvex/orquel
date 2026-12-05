@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  lockKey,
   ProviderErrorInfo,
   ProviderId,
   queueLimit,
@@ -64,9 +65,6 @@ const strings = (raw: string): string[] => {
     return [];
   }
 };
-/** Lock names compare without case or slash style (Windows paths). */
-const lockKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-
 const SELECT = `SELECT t.*, (SELECT COUNT(*) FROM task_steps s WHERE s.task_id = t.id AND s.state = 'done')
   AS steps_done FROM tasks t`;
 
@@ -340,6 +338,8 @@ export class TaskEngine {
 
   /** The kill switch: stops every running call (and its CLI process tree) and holds every queue. */
   pauseAll(): void {
+    // Already paused: nothing to do (a page firing thousands of these must cost nothing).
+    if (this.paused) return;
     this.paused = true;
     for (const live of this.running.values()) {
       live.stop = 'pause';
@@ -350,11 +350,10 @@ export class TaskEngine {
   }
 
   resumeAll(): void {
+    if (!this.paused) return;
     this.paused = false;
-    const paused = this.db().prepare(`SELECT id FROM tasks WHERE state = 'paused'`).all() as {
-      id: string;
-    }[];
-    for (const { id } of paused) this.setState(id, this.keys.has(id) ? 'queued' : 'resumable');
+    // One statement; pump() turns any task whose key is gone (restart) into "resumable".
+    this.db().prepare(`UPDATE tasks SET state = 'queued' WHERE state = 'paused'`).run();
     this.pump();
     this.changed();
   }
@@ -393,13 +392,30 @@ export class TaskEngine {
     clearTimeout(this.timer);
     const t = this.now();
     let wake = Infinity;
+    // Only what deciding needs: prompts and results stay on disk until a task actually starts.
     const queued = this.db()
-      .prepare(`SELECT * FROM tasks WHERE state = 'queued' ORDER BY created_at, rowid`)
-      .all() as Row[];
+      .prepare(
+        `SELECT id, provider, account_id, retry_at, depends_on, resources FROM tasks
+         WHERE state = 'queued' ORDER BY created_at, rowid`,
+      )
+      .all() as Pick<
+      Row,
+      'id' | 'provider' | 'account_id' | 'retry_at' | 'depends_on' | 'resources'
+    >[];
+    // Per pass, not per row: how many run per provider, and each provider's limit.
+    const busyBy = new Map<string, number>();
+    for (const r of this.running.values())
+      busyBy.set(r.provider, (busyBy.get(r.provider) ?? 0) + 1);
+    const limitOf = new Map<string, number>();
+    const limit = (provider: string) => {
+      let n = limitOf.get(provider);
+      if (n === undefined)
+        limitOf.set(provider, (n = queueLimit(ProviderId.catch('custom').parse(provider))));
+      return n;
+    };
     for (const row of queued) {
       if (this.running.size >= MAX_RUNNING) break;
-      const busy = [...this.running.values()].filter((r) => r.provider === row.provider).length;
-      if (busy >= queueLimit(ProviderId.catch('custom').parse(row.provider))) continue;
+      if ((busyBy.get(row.provider) ?? 0) >= limit(row.provider)) continue;
       if (row.retry_at !== null && row.retry_at > t) {
         wake = Math.min(wake, row.retry_at);
         continue;
@@ -429,7 +445,11 @@ export class TaskEngine {
         this.setState(row.id, 'resumable');
         continue;
       }
-      this.start(row);
+      const full = this.db().prepare('SELECT * FROM tasks WHERE id = ?').get(row.id) as
+        Row | undefined;
+      if (!full) continue;
+      this.start(full);
+      busyBy.set(row.provider, (busyBy.get(row.provider) ?? 0) + 1);
     }
     if (wake !== Infinity) {
       this.timer = setTimeout(() => this.pump(), Math.max(0, wake - t));

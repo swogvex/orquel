@@ -466,7 +466,10 @@ export const queueLimit = (provider: ProviderId): number =>
   LOCAL_PROVIDERS.includes(provider) ? 1 : 3;
 
 export const TaskId = z.uuid();
-export const TaskTitle = z.string().trim().min(1).max(120);
+/** A title shows as a name: control and bidi/format characters (‮gnp.exe) are dropped, not shown. */
+export const plainTitle = (text: string) =>
+  text.replace(/[\p{Cc}\p{Cf}]/gu, (c) => (/\s/.test(c) ? ' ' : '')).trim();
+export const TaskTitle = z.string().overwrite(plainTitle).min(1).max(120);
 export const TaskPrompt = z.string().trim().min(1).max(200_000);
 
 export const TaskStepInfo = z.strictObject({
@@ -485,7 +488,28 @@ export const LockPath = z
   .trim()
   .min(1)
   .max(300)
-  .regex(/^(?![\\/])(?![a-z]:)(?!.*(^|[\\/])\.\.([\\/]|$))[^\0<>|"?*]+$/i);
+  .regex(/^(?![\\/])(?![a-z]:)(?!.*(^|[\\/])\.\.([\\/]|$))[^\0<>|"?*]+$/i)
+  // Each segment: letters of any script, ASCII digits and a few signs only (no %VAR%, ~, $, ":" streams,
+  // control or bidi characters); not ending in "." or " " (Windows drops them: a.txt. is a.txt); not
+  // dots only; not a Windows device name, whatever follows it (CON, nul .txt, COM1.md, CONIN$…).
+  .refine(
+    (path) =>
+      path
+        .split(/[\\/]/)
+        .every(
+          (part) =>
+            /^[\p{L}0-9 _\-.()[\]@+,=&']+$/u.test(part) &&
+            !/[. ]$/.test(part) &&
+            !/^\.+$/.test(part) &&
+            !/^(con|prn|aux|nul|com\d|lpt\d|conin|conout|clock)$/i.test(
+              part.split('.')[0]?.trim() ?? '',
+            ),
+        ),
+    { message: 'a path inside the project' },
+  );
+
+/** How two lock paths are compared: no case, either slash, no trailing slash (Windows paths). */
+export const lockKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
 /** One step of a coordinator plan or recipe: who does what, after which earlier steps. */
 export const PlanStep = z.strictObject({
@@ -494,8 +518,11 @@ export const PlanStep = z.strictObject({
   accountId: AccountId,
   model: z.string().min(1).max(200),
   effort: z.string().max(32).nullable(),
-  /** Indexes of earlier steps in the same plan. */
-  dependsOn: z.array(z.number().int().nonnegative()).max(8),
+  /** Indexes of earlier steps in the same plan, each once. */
+  dependsOn: z
+    .array(z.number().int().nonnegative())
+    .max(8)
+    .refine((deps) => new Set(deps).size === deps.length, { message: 'each step once' }),
   files: z.array(LockPath).max(20),
 });
 export type PlanStep = z.infer<typeof PlanStep>;

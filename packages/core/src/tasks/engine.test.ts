@@ -415,4 +415,30 @@ describe('task engine', () => {
     ]);
     expect(engine.list().tasks[0]?.steps).toBeNull();
   });
+
+  it('a storm of pause and resume calls stays cheap and changes nothing twice', async () => {
+    const db = database();
+    const p = provider();
+    let changes = 0;
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => changes++,
+    );
+    engine.pauseAll();
+    for (let n = 0; n < 300; n++) engine.create(task(LOCAL, n));
+    const before = changes;
+    engine.pauseAll(); // already paused: nothing happens
+    expect(changes).toBe(before);
+    const t0 = performance.now();
+    for (let n = 0; n < 2000; n++) {
+      if (n % 2) engine.resumeAll();
+      else engine.pauseAll();
+    }
+    // Behaviour, not speed, is what counts here; the bound only catches the old minutes-long stall.
+    expect(performance.now() - t0).toBeLessThan(30_000);
+    engine.resumeAll();
+    expect(engine.list().tasks.filter((t) => t.state === 'running')).toHaveLength(1); // one-at-a-time local queue
+    engine.stop();
+  });
 });
