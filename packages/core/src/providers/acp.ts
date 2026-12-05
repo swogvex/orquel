@@ -1,13 +1,16 @@
 import type { ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ModelInfo } from '@orquel/ipc-contract';
 import {
+  afterExit,
   CLIS,
   cliFolder,
   defaultSpawn,
   jsonLines,
   killTree,
+  removeFolder,
+  sweepRunFolders,
   toPrompt,
   type CliProvider,
   type Spawner,
@@ -326,9 +329,12 @@ async function* answer(
   };
   // A fresh empty folder per answer, removed after it: whatever an agent writes in its own folder
   // without asking (Antigravity does) never stays on disk or reaches another session.
+  sweepRunFolders(cwd);
   const runDir = mkdtempSync(join(cwd, `${agent.provider}-`));
+  let child: ChildProcess | null = null;
+  // After the CLI exits: Windows will not delete a folder a running process works in.
   const removeRun = () =>
-    rmSync(runDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    void (child ? afterExit(child) : Promise.resolve()).then(() => removeFolder(runDir));
   let conn: Awaited<ReturnType<typeof open>>;
   try {
     conn = await open(agent, spawner, runDir, agent.modelArgs?.(model) ?? [], (method, params) => {
@@ -345,6 +351,7 @@ async function* answer(
     removeRun();
     throw error;
   }
+  child = conn.child;
   const stop = () => {
     conn.rpc.notify('session/cancel', { sessionId: conn.sessionId });
     killTree(conn.child);

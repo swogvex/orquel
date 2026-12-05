@@ -485,7 +485,22 @@ export const LockPath = z
   .trim()
   .min(1)
   .max(300)
-  .regex(/^(?![\\/])(?![a-z]:)(?!.*(^|[\\/])\.\.([\\/]|$))[^\0<>|"?*]+$/i);
+  .regex(/^(?![\\/])(?![a-z]:)(?!.*(^|[\\/])\.\.([\\/]|$))[^\0<>|"?*]+$/i)
+  // No %VAR% or ~ to expand, no dot-only segment, no Windows device name (CON, NUL.txt, COM1…).
+  .refine(
+    (path) =>
+      !/[%~]/.test(path) &&
+      path
+        .split(/[\\/]/)
+        .map((part) => part.trim())
+        .every(
+          (part) =>
+            part !== '' &&
+            !/^\.+$/.test(part) &&
+            !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(part),
+        ),
+    { message: 'a path inside the project' },
+  );
 
 /** One step of a coordinator plan or recipe: who does what, after which earlier steps. */
 export const PlanStep = z.strictObject({

@@ -12,7 +12,12 @@ import type { SendRequest, StreamPart } from './types';
 /** Answers run in folders of their own under this one; none must be left behind. */
 const base = mkdtempSync(join(tmpdir(), 'orquel-acp-test-'));
 const cwd = () => base;
-afterAll(() => expect(readdirSync(base)).toEqual([]));
+afterAll(async () => {
+  // Folders go once the CLI has exited (here: after the 3 s limit, as the fake never exits).
+  for (let i = 0; i < 50 && readdirSync(base).length; i++)
+    await new Promise((r) => setTimeout(r, 100));
+  expect(readdirSync(base)).toEqual([]);
+}, 10_000);
 
 type Msg = { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown };
 
