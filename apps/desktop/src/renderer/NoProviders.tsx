@@ -120,7 +120,9 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
               </button>
             </li>
           ))}
-          {!filtered.length && <li className="mute provider-row">{t('providers.noMatch')}</li>}
+          {!filtered.length && (
+            <li className="mute provider-row provider-row-empty">{t('providers.noMatch')}</li>
+          )}
         </ul>
         <p className="mute small">{t('providers.none.more')}</p>
       </section>

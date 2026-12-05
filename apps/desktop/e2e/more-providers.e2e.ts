@@ -81,6 +81,23 @@ const axe = async (page: Page) =>
     ).violations,
   ).toEqual([]);
 
+/** In every row, no child runs over the next one or out of its own box (a long name over its note). */
+const rowsDoNotOverlap = (page: Page, rows: string) =>
+  page.evaluate((selector) => {
+    const bad: string[] = [];
+    for (const row of document.querySelectorAll(selector)) {
+      const kids = [...row.children] as HTMLElement[];
+      kids.forEach((kid, i) => {
+        if (kid.scrollWidth > kid.clientWidth + 1 && getComputedStyle(kid).overflow === 'visible')
+          bad.push(`${kid.textContent} overflows its box`);
+        const next = kids[i + 1];
+        if (next && kid.getBoundingClientRect().right > next.getBoundingClientRect().left + 1)
+          bad.push(`${kid.textContent} runs over ${next.textContent}`);
+      });
+    }
+    return bad;
+  }, rows);
+
 test('a custom OpenAI-compatible server: connect without a key, chat with reasoning', async () => {
   test.skip(!server, `port ${PORT} is taken`);
   const dir = freshDir();
@@ -89,6 +106,17 @@ test('a custom OpenAI-compatible server: connect without a key, chat with reason
     // All 19 providers are offered (13 with a key or local, plus six CLIs on the user plan), and the list keeps its own scroll.
     const rows = page.locator('.provider-rows > li');
     await expect(rows).toHaveCount(19);
+    for (const [width, height] of [
+      [960, 640],
+      [1280, 800],
+    ] as const) {
+      await app.evaluate(
+        ({ BrowserWindow }, size) =>
+          BrowserWindow.getAllWindows()[0]?.setContentSize(size.w, size.h),
+        { w: width, h: height },
+      );
+      expect(await rowsDoNotOverlap(page, '.provider-row')).toEqual([]);
+    }
     await page.getByRole('button', { name: 'connect openai-compatible' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'connect an openai-compatible server' });

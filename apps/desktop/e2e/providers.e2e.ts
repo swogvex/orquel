@@ -90,6 +90,23 @@ const axe = async (page: Page) =>
     ).violations,
   ).toEqual([]);
 
+/** In every row, no child runs over the next one or out of its own box (a long name over its note). */
+const rowsDoNotOverlap = (page: Page, rows: string) =>
+  page.evaluate((selector) => {
+    const bad: string[] = [];
+    for (const row of document.querySelectorAll(selector)) {
+      const kids = [...row.children] as HTMLElement[];
+      kids.forEach((kid, i) => {
+        if (kid.scrollWidth > kid.clientWidth + 1 && getComputedStyle(kid).overflow === 'visible')
+          bad.push(`${kid.textContent} overflows its box`);
+        const next = kids[i + 1];
+        if (next && kid.getBoundingClientRect().right > next.getBoundingClientRect().left + 1)
+          bad.push(`${kid.textContent} runs over ${next.textContent}`);
+      });
+    }
+    return bad;
+  }, rows);
+
 test('connect local models, choose one with ctrl k, stream an answer and stop one', async () => {
   test.skip(!ollama, `port ${OLLAMA_PORT} is taken`);
   const dir = freshDir();
@@ -202,6 +219,7 @@ test('connect local models, choose one with ctrl k, stream an answer and stop on
     await page.getByRole('button', { name: 'connect provider' }).click();
     const connect = page.getByRole('dialog', { name: 'who do you want to connect?' });
     await expect(connect.getByRole('searchbox')).toBeFocused();
+    expect(await rowsDoNotOverlap(page, '.choice')).toEqual([]);
     await page.keyboard.press('ArrowDown');
     await expect(connect.getByRole('radio', { name: 'openai gpt' })).toBeChecked();
     await page.keyboard.press('Enter');
