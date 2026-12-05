@@ -11,7 +11,9 @@ export class CoreError extends Error {
       | 'failed'
       // Import: a file over the size limit, or one that is not a ChatGPT or Claude export.
       | 'too-big'
-      | 'bad-export',
+      | 'bad-export'
+      // Coordinator: its answer did not read as a plan.
+      | 'bad-plan',
   ) {
     super(code);
   }

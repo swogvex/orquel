@@ -11,6 +11,8 @@ import { useTranslation } from 'react-i18next';
 import { isBackdropClick } from './dialog';
 import { arrowFocus } from './keyboard';
 import { ModelPalette, type ModelChoice } from './ModelPalette';
+import { PlanDialog } from './PlanDialog';
+import { formatWhen } from './format';
 import { errorText, providerOf } from './providers';
 
 type Filter = 'all' | 'running' | 'you' | 'failed';
@@ -52,7 +54,9 @@ export function TasksView({ accounts }: { accounts: AccountInfo[] }) {
   const [list, setList] = useState<TaskList | 'loading' | 'error'>('loading');
   const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  // A new task, empty or prefilled from one that failed ("try another model": offered, never automatic).
+  const [creating, setCreating] = useState<{ title: string; prompt: string } | null>(null);
+  const [planning, setPlanning] = useState(false);
 
   const load = useCallback(() => {
     window.orquel.tasks.list().then(setList, () => setList('error'));
@@ -78,7 +82,18 @@ export function TasksView({ accounts }: { accounts: AccountInfo[] }) {
   const running = tasks.filter((task) => task.state === 'running').length;
   const current = tasks.find((task) => task.id === selected) ?? null;
 
+  const byId = new Map(tasks.map((task) => [task.id, task]));
   const stateText = (task: TaskInfo) => {
+    if (task.state === 'queued') {
+      const waiting = task.dependsOn.filter((d) => byId.get(d)?.state !== 'done').length;
+      if (waiting) return t('tasks.state.waitsFor', { count: waiting });
+      const held = new Set(
+        tasks.filter((x) => x.state === 'running').flatMap((x) => x.resources.map(lockKey)),
+      );
+      if (task.resources.some((r) => held.has(lockKey(r)))) return t('tasks.state.locked');
+    }
+    if (task.state === 'cancelled' && task.dependsOn.some((d) => byId.get(d)?.state !== 'done'))
+      return t('tasks.state.skipped');
     if (task.state === 'queued' && task.retryAt !== null && task.retryAt > now)
       return t('tasks.state.retry', { seconds: Math.ceil((task.retryAt - now) / 1000) });
     if (task.state === 'failed' && task.error)
@@ -114,9 +129,17 @@ export function TasksView({ accounts }: { accounts: AccountInfo[] }) {
           )}
           <button
             type="button"
+            className="button"
+            disabled={accounts.length === 0}
+            onClick={() => setPlanning(true)}
+          >
+            + {t('tasks.plan.button')}
+          </button>
+          <button
+            type="button"
             className="button button-primary"
             disabled={accounts.length === 0}
-            onClick={() => setCreating(true)}
+            onClick={() => setCreating({ title: '', prompt: '' })}
           >
             + {t('tasks.new')}
           </button>
@@ -229,22 +252,51 @@ export function TasksView({ accounts }: { accounts: AccountInfo[] }) {
             </div>
           )}
 
-          {current && <TaskCard key={current.id} task={current} stateText={stateText(current)} />}
+          {current && (
+            <TaskCard
+              key={current.id}
+              task={current}
+              stateText={stateText(current)}
+              titleOf={(taskId) => byId.get(taskId)?.title ?? taskId}
+              onRetryElsewhere={(full) =>
+                setCreating({ title: full.title, prompt: full.prompt ?? '' })
+              }
+            />
+          )}
         </section>
 
-        <Queues tasks={tasks} accounts={accounts} paused={ready?.paused ?? false} now={now} />
+        <div className="page-side">
+          <Plans tasks={tasks} onSelect={setSelected} />
+          <Queues tasks={tasks} accounts={accounts} paused={ready?.paused ?? false} now={now} />
+        </div>
       </div>
 
       {creating && (
-        <NewTask accounts={accounts} onClose={() => setCreating(false)} onCreated={setSelected} />
+        <NewTask
+          accounts={accounts}
+          initial={creating}
+          onClose={() => setCreating(null)}
+          onCreated={setSelected}
+        />
       )}
+      {planning && <PlanDialog accounts={accounts} onClose={() => setPlanning(false)} />}
     </div>
   );
 }
 
 /** The selected task: what was asked, what came back, and what can be done with it. */
-function TaskCard({ task, stateText }: { task: TaskInfo; stateText: string }) {
-  const { t } = useTranslation();
+function TaskCard({
+  task,
+  stateText,
+  titleOf,
+  onRetryElsewhere,
+}: {
+  task: TaskInfo;
+  stateText: string;
+  titleOf: (id: string) => string;
+  onRetryElsewhere: (full: TaskInfo) => void;
+}) {
+  const { t, i18n } = useTranslation();
   const [full, setFull] = useState<TaskInfo | null>(null);
   useEffect(() => {
     window.orquel.tasks.get(task.id).then(setFull, () => setFull(null));
@@ -270,6 +322,11 @@ function TaskCard({ task, stateText }: { task: TaskInfo; stateText: string }) {
           })}
         </p>
       )}
+      {task.dependsOn.length > 0 && (
+        <p className="mute small">
+          {t('tasks.card.after', { tasks: task.dependsOn.map(titleOf).join(', ') })}
+        </p>
+      )}
       {full?.prompt && (
         <div className="task-text">
           <p className="field-label">{t('tasks.card.prompt')}</p>
@@ -281,6 +338,37 @@ function TaskCard({ task, stateText }: { task: TaskInfo; stateText: string }) {
           <p className="field-label">{t('tasks.card.result')}</p>
           <p className="task-pre task-result">{full.result}</p>
         </div>
+      )}
+      {full?.steps && full.steps.length > 0 && (
+        <details className="task-steps">
+          <summary>{t('tasks.card.steps', { count: full.steps.length })}</summary>
+          <ol>
+            {full.steps.map((st) => (
+              <li key={st.seq} className="task-step">
+                <span
+                  className={`task-glyph ${st.state === 'done' ? 'mute' : st.state === 'failed' ? 'danger' : 'attention'}`}
+                  aria-hidden="true"
+                >
+                  {st.state === 'done'
+                    ? '✓'
+                    : st.state === 'failed'
+                      ? '×'
+                      : st.state === 'running'
+                        ? '▸'
+                        : '–'}
+                </span>
+                <span>
+                  {t('tasks.card.step', { n: st.seq })} · {t(`tasks.stepState.${st.state}`)}
+                </span>
+                <span className="mute small nowrap">
+                  {formatWhen(st.startedAt, i18n.language, t)}
+                  {st.finishedAt !== null &&
+                    ` · ${t('tasks.card.took', { seconds: Math.max(0, Math.round((st.finishedAt - st.startedAt) / 100) / 10) })}`}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
       <div className="task-actions">
         {stopped && (
@@ -306,7 +394,76 @@ function TaskCard({ task, stateText }: { task: TaskInfo; stateText: string }) {
             {t('tasks.card.again')}
           </button>
         )}
+        {(task.state === 'failed' || task.state === 'cancelled') && full?.prompt && (
+          <button type="button" className="button" onClick={() => onRetryElsewhere(full)}>
+            {t('tasks.card.elsewhere')}
+          </button>
+        )}
       </div>
+    </section>
+  );
+}
+
+/** Lock names compare without case or slash style, as the engine does. */
+const lockKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+
+/**
+ * Coordinator plans (P05's right column): each plan's steps in order, the step it waits for named
+ * in words instead of drawn connectors, and the final answer last. Only the latest few plans.
+ */
+function Plans({ tasks, onSelect }: { tasks: TaskInfo[]; onSelect: (id: string) => void }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const plans = new Map<string, TaskInfo[]>();
+  // The list comes newest first; a plan's tasks are listed oldest first.
+  for (const task of [...tasks].reverse())
+    if (task.planId) plans.set(task.planId, [...(plans.get(task.planId) ?? []), task]);
+  const latest = [...plans.values()].reverse().slice(0, 3);
+  if (!latest.length) return null;
+  return (
+    <section className="plans" aria-labelledby={`${id}-plans`}>
+      <h2 id={`${id}-plans`} className="section-title">
+        {t('tasks.plan.tree')}
+      </h2>
+      {latest.map((plan) => {
+        const final = plan.at(-1);
+        const steps = plan.slice(0, -1);
+        const number = new Map(steps.map((st, i) => [st.id, i + 1]));
+        return (
+          <ol key={final?.id} className="plan-tree" aria-label={final?.title}>
+            {plan.map((task) => {
+              const [glyph, tone] = LOOK[task.state];
+              const isFinal = task === final;
+              return (
+                <li key={task.id} className={isFinal ? 'plan-tree-final' : undefined}>
+                  <button
+                    type="button"
+                    className="row-button"
+                    onClick={() => onSelect(task.id)}
+                    title={task.title}
+                  >
+                    <span className={`task-glyph ${tone}`} aria-hidden="true">
+                      {glyph}
+                    </span>
+                    <span className="truncate">
+                      {isFinal
+                        ? t('tasks.plan.finalShort')
+                        : `#${number.get(task.id)} ${task.title}`}
+                    </span>
+                    {!isFinal && task.dependsOn.length > 0 && (
+                      <span className="mute small nowrap">
+                        {t('tasks.plan.afterShort', {
+                          steps: task.dependsOn.map((d) => `#${number.get(d) ?? '?'}`).join(', '),
+                        })}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        );
+      })}
     </section>
   );
 }
@@ -329,7 +486,7 @@ function Queues({
     ...new Set<ProviderId>([...accounts.map((a) => a.provider), ...tasks.map((x) => x.provider)]),
   ];
   return (
-    <aside className="page-side" aria-labelledby={`${id}-queues`}>
+    <aside aria-labelledby={`${id}-queues`}>
       <section className="queues">
         <h2 id={`${id}-queues`} className="section-title">
           {t('tasks.queues.title')}
@@ -394,18 +551,20 @@ function Queues({
 /** A new task: a title, what to do, and which model does it (chosen with the model palette). */
 function NewTask({
   accounts,
+  initial,
   onClose,
   onCreated,
 }: {
   accounts: AccountInfo[];
+  initial: { title: string; prompt: string };
   onClose: () => void;
   onCreated: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
-  const [title, setTitle] = useState('');
-  const [prompt, setPrompt] = useState('');
+  const [title, setTitle] = useState(initial.title);
+  const [prompt, setPrompt] = useState(initial.prompt);
   const [choice, setChoice] = useState<ModelChoice | null>(null);
   const [palette, setPalette] = useState(0);
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
@@ -453,7 +612,7 @@ function NewTask({
     >
       <div className="dialog-top">
         <h1 id={`${id}-title`} className="dialog-title">
-          {t('tasks.dialog.title')}
+          {t(initial.prompt ? 'tasks.dialog.elsewhereTitle' : 'tasks.dialog.title')}
         </h1>
         <button
           type="button"

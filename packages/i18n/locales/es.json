@@ -674,7 +674,10 @@
       "failed": "falló",
       "done": "hecha",
       "cancelled": "cancelada",
-      "retry": "reintento en {seconds} s"
+      "retry": "reintento en {seconds} s",
+      "waitsFor": "{count, plural, one {espera # tarea} other {espera # tareas}}",
+      "locked": "espera un archivo",
+      "skipped": "omitida · no terminó una tarea que necesitaba"
     },
     "card": {
       "resumable": "{count, plural, =0 {ningún paso había terminado} one {# paso terminado} other {# pasos terminados}} · nada quedó a medio escribir · se puede reanudar donde se quedó.",
@@ -685,7 +688,12 @@
       "restart": "empezar de cero",
       "discard": "descartar",
       "cancel": "cancelar",
-      "again": "ejecutar otra vez"
+      "again": "ejecutar otra vez",
+      "after": "después de: {tasks}",
+      "steps": "{count, plural, one {# intento} other {# intentos}}",
+      "step": "intento {n}",
+      "took": "{seconds} s",
+      "elsewhere": "probar con otro modelo"
     },
     "queues": {
       "title": "colas por proveedor",
@@ -705,7 +713,41 @@
       "model": "modelo",
       "pick": "elegir un modelo",
       "create": "añadir tarea",
-      "failed": "no se pudo añadir la tarea. inténtalo de nuevo."
+      "failed": "no se pudo añadir la tarea. inténtalo de nuevo.",
+      "elsewhereTitle": "probar con otro modelo"
+    },
+    "plan": {
+      "button": "plan",
+      "title": "planificar con un coordinador",
+      "request": "¿qué necesitas?",
+      "coordinator": "coordinador",
+      "propose": "proponer un plan",
+      "again": "proponer de nuevo",
+      "recipe": "o partir de una receta",
+      "recipePick": "elige una receta…",
+      "stepTitle": "título del paso {n}",
+      "stepPrompt": "instrucciones del paso {n}",
+      "remove": "quitar el paso {n}",
+      "after": "después de {steps}",
+      "files": "escribe {files}",
+      "final": "después {name} une los resultados en una respuesta",
+      "finalShort": "respuesta final",
+      "afterShort": "tras {steps}",
+      "recipeName": "nombre de la receta",
+      "save": "guardar como receta",
+      "saved": "receta guardada.",
+      "saveFailed": "no se pudo guardar la receta.",
+      "planning": "el coordinador está planificando…",
+      "planFailed": "el coordinador no dio un plan válido. inténtalo de nuevo o elige otro modelo.",
+      "run": "ejecutar plan",
+      "tree": "planes del coordinador"
+    },
+    "stepState": {
+      "running": "en curso",
+      "done": "hecho",
+      "failed": "falló",
+      "cancelled": "parado",
+      "interrupted": "cortado"
     }
   }
 }

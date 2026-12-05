@@ -674,7 +674,10 @@
       "failed": "failed",
       "done": "done",
       "cancelled": "cancelled",
-      "retry": "retry in {seconds} s"
+      "retry": "retry in {seconds} s",
+      "waitsFor": "{count, plural, one {waits for # task} other {waits for # tasks}}",
+      "locked": "waits for a file",
+      "skipped": "skipped · a task it needed did not finish"
     },
     "card": {
       "resumable": "{count, plural, =0 {nothing had finished yet} one {# step finished} other {# steps finished}} · nothing was half written · it can resume where it stopped.",
@@ -685,7 +688,12 @@
       "restart": "start over",
       "discard": "discard",
       "cancel": "cancel",
-      "again": "run again"
+      "again": "run again",
+      "after": "after: {tasks}",
+      "steps": "{count, plural, one {# attempt} other {# attempts}}",
+      "step": "attempt {n}",
+      "took": "{seconds} s",
+      "elsewhere": "try another model"
     },
     "queues": {
       "title": "queues per provider",
@@ -705,7 +713,41 @@
       "model": "model",
       "pick": "choose a model",
       "create": "add task",
-      "failed": "could not add the task. try again."
+      "failed": "could not add the task. try again.",
+      "elsewhereTitle": "try another model"
+    },
+    "plan": {
+      "button": "plan",
+      "title": "plan with a coordinator",
+      "request": "what do you need?",
+      "coordinator": "coordinator",
+      "propose": "propose a plan",
+      "again": "propose again",
+      "recipe": "or start from a recipe",
+      "recipePick": "choose a recipe…",
+      "stepTitle": "title of step {n}",
+      "stepPrompt": "instructions for step {n}",
+      "remove": "remove step {n}",
+      "after": "after {steps}",
+      "files": "writes {files}",
+      "final": "then {name} combines the results into one answer",
+      "finalShort": "final answer",
+      "afterShort": "after {steps}",
+      "recipeName": "recipe name",
+      "save": "save as recipe",
+      "saved": "recipe saved.",
+      "saveFailed": "could not save the recipe.",
+      "planning": "the coordinator is planning…",
+      "planFailed": "the coordinator did not give a usable plan. try again or pick another model.",
+      "run": "run plan",
+      "tree": "coordinator plans"
+    },
+    "stepState": {
+      "running": "running",
+      "done": "done",
+      "failed": "failed",
+      "cancelled": "stopped",
+      "interrupted": "cut off"
     }
   }
 }

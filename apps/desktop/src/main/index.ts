@@ -46,8 +46,12 @@ import {
   UpdateKeyInput,
   StreamId,
   CliProvider,
+  RecipeId,
+  RecipeSaveInput,
   TaskActInput,
+  TaskApproveInput,
   TaskCreateInput,
+  TaskPlanInput,
   TaskId,
   TestInput,
   type ChatEvent,
@@ -442,6 +446,31 @@ function registerProviderIpc(
       if (accountId) key = await keyFor(accountId);
     }
     await core.request({ cmd: 'tasks.act', id, action, key });
+  });
+  onCore(CH.tasksPlan, async (input) => {
+    const req = parse(TaskPlanInput, input);
+    return core.request({
+      cmd: 'tasks.plan',
+      ...req,
+      key: await keyFor(req.coordinator.accountId),
+    });
+  });
+  onCore(CH.tasksApprove, async (input) => {
+    const req = parse(TaskApproveInput, input);
+    const ids = new Set([req.coordinator.accountId, ...req.steps.map((st) => st.accountId)]);
+    const keys: Record<string, string | null> = {};
+    for (const id of ids) keys[id] = await keyFor(id);
+    return core.request({ cmd: 'tasks.approve', ...req, keys });
+  });
+  onCore(CH.recipesList, async (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    return core.request({ cmd: 'recipes.list' });
+  });
+  onCore(CH.recipesSave, async (input) =>
+    core.request({ cmd: 'recipes.save', ...parse(RecipeSaveInput, input) }),
+  );
+  onCore(CH.recipesDelete, async (input) => {
+    await core.request({ cmd: 'recipes.delete', id: parse(RecipeId, input) });
   });
   onCore(CH.tasksPauseAll, async (input) => {
     if (input !== undefined) throw new Error('invalid input');

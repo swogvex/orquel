@@ -7,6 +7,7 @@ import branches from './0006_branches.sql?raw';
 import arena from './0007_arena.sql?raw';
 import importSource from './0008_import_source.sql?raw';
 import tasks from './0009_tasks.sql?raw';
+import taskPlans from './0010_task_plans.sql?raw';
 
 export interface Migration {
   version: number;
@@ -25,4 +26,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 7, name: 'arena', sql: arena },
   { version: 8, name: 'import_source', sql: importSource },
   { version: 9, name: 'tasks', sql: tasks },
+  { version: 10, name: 'task_plans', sql: taskPlans },
 ];

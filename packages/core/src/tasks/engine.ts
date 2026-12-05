@@ -3,8 +3,11 @@ import {
   ProviderErrorInfo,
   ProviderId,
   queueLimit,
+  type Coordinator,
+  type PlanStep,
   type TaskAction,
   type TaskInfo,
+  type TaskStepInfo,
   type TaskList,
   type TaskState,
 } from '@orquel/ipc-contract';
@@ -47,12 +50,27 @@ interface Row {
   started_at: number | null;
   finished_at: number | null;
   steps_done: number;
+  depends_on: string;
+  resources: string;
+  plan_id: string | null;
+  final: number;
 }
+
+const strings = (raw: string): string[] => {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+/** Lock names compare without case or slash style (Windows paths). */
+const lockKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
 const SELECT = `SELECT t.*, (SELECT COUNT(*) FROM task_steps s WHERE s.task_id = t.id AND s.state = 'done')
   AS steps_done FROM tasks t`;
 
-function toInfo(row: Row, full: boolean): TaskInfo {
+function toInfo(row: Row, full: boolean, steps: TaskStepInfo[] | null = null): TaskInfo {
   let error: ProviderErrorInfo | null = null;
   try {
     error = row.error ? ProviderErrorInfo.parse(JSON.parse(row.error)) : null;
@@ -78,8 +96,17 @@ function toInfo(row: Row, full: boolean): TaskInfo {
     createdAt: row.created_at,
     startedAt: row.started_at,
     finishedAt: row.finished_at,
+    dependsOn: strings(row.depends_on),
+    resources: strings(row.resources),
+    planId: row.plan_id,
+    final: row.final === 1,
+    steps,
   };
 }
+
+/** The words a coordinator's final task gets: the request, then every result (added by the engine). */
+export const finalPrompt = (request: string) =>
+  `The user asked:\n\n${request}\n\nThe tasks below were done for this request. Combine their results into one clear, complete final answer for the user. Do not mention the tasks themselves.`;
 
 type Stop = 'cancel' | 'pause' | 'shutdown';
 
@@ -93,7 +120,7 @@ export class TaskEngine {
   private readonly keys = new Map<string, string | null>();
   private readonly running = new Map<
     string,
-    { provider: string; controller: AbortController; stop: Stop | null }
+    { provider: string; controller: AbortController; stop: Stop | null; locks: string[] }
   >();
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -131,14 +158,38 @@ export class TaskEngine {
   }
 
   list(): TaskList {
-    const rows = this.db().prepare(`${SELECT} ORDER BY t.created_at DESC LIMIT 500`).all() as Row[];
+    const rows = this.db()
+      .prepare(`${SELECT} ORDER BY t.created_at DESC, t.rowid DESC LIMIT 500`)
+      .all() as Row[];
     return { paused: this.paused, tasks: rows.map((r) => toInfo(r, false)) };
   }
 
   get(id: string): TaskInfo {
     const row = this.db().prepare(`${SELECT} WHERE t.id = ?`).get(id) as Row | undefined;
     if (!row) throw new CoreError('not-found');
-    return toInfo(row, true);
+    const steps = (
+      this.db()
+        .prepare(
+          `SELECT seq, kind, state, side_effects, started_at, finished_at FROM task_steps
+           WHERE task_id = ? ORDER BY seq`,
+        )
+        .all(id) as {
+        seq: number;
+        kind: string;
+        state: TaskStepInfo['state'];
+        side_effects: number;
+        started_at: number;
+        finished_at: number | null;
+      }[]
+    ).map((st) => ({
+      seq: st.seq,
+      kind: st.kind,
+      state: st.state,
+      sideEffects: st.side_effects === 1,
+      startedAt: st.started_at,
+      finishedAt: st.finished_at,
+    }));
+    return toInfo(row, true, steps);
   }
 
   create(input: {
@@ -148,8 +199,16 @@ export class TaskEngine {
     model: string;
     effort: string | null;
     key: string | null;
+    dependsOn?: string[];
+    resources?: string[];
+    planId?: string | null;
+    final?: boolean;
   }): TaskInfo {
     const db = this.db();
+    const dependsOn = input.dependsOn ?? [];
+    for (const dep of dependsOn)
+      if (!db.prepare('SELECT 1 FROM tasks WHERE id = ?').get(dep))
+        throw new CoreError('not-found');
     const account = db
       .prepare('SELECT provider FROM accounts WHERE id = ?')
       .get(input.accountId) as { provider: string } | undefined;
@@ -161,8 +220,9 @@ export class TaskEngine {
     const id = randomUUID();
     db.transaction(() => {
       db.prepare(
-        `INSERT INTO tasks (id, title, prompt, account_id, provider, model, effort, state, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (id, title, prompt, account_id, provider, model, effort, state, created_at,
+           depends_on, resources, plan_id, final)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         id,
         input.title,
@@ -173,6 +233,10 @@ export class TaskEngine {
         input.effort,
         this.paused ? 'paused' : 'queued',
         this.now(),
+        JSON.stringify(dependsOn),
+        JSON.stringify(input.resources ?? []),
+        input.planId ?? null,
+        input.final ? 1 : 0,
       );
       logActivity(db, {
         kind: 'task.created',
@@ -185,6 +249,62 @@ export class TaskEngine {
     this.pump();
     this.changed();
     return this.get(id);
+  }
+
+  /**
+   * An approved plan: one task per step (each waits for the steps it depends on and gets their
+   * results), then a final task for the coordinator that combines them all. All or nothing.
+   */
+  approve(input: {
+    request: string;
+    coordinator: Coordinator;
+    steps: PlanStep[];
+    keys: Record<string, string | null>;
+  }): { planId: string } {
+    const planId = randomUUID();
+    const ids: string[] = [];
+    const db = this.db();
+    // Checked before anything is created: a step that starts at once must never be rolled back.
+    const accounts = new Set([
+      input.coordinator.accountId,
+      ...input.steps.map((st) => st.accountId),
+    ]);
+    for (const id of accounts)
+      if (!db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(id))
+        throw new CoreError('not-found');
+    const pending = db
+      .prepare(`SELECT COUNT(*) AS n FROM tasks WHERE state NOT IN ('done', 'failed', 'cancelled')`)
+      .get() as { n: number };
+    if (pending.n + input.steps.length + 1 > MAX_PENDING) throw new CoreError('busy');
+    db.transaction(() => {
+      for (const step of input.steps) {
+        const task = this.create({
+          title: step.title,
+          prompt: step.prompt,
+          accountId: step.accountId,
+          model: step.model,
+          effort: step.effort,
+          key: input.keys[step.accountId] ?? null,
+          dependsOn: step.dependsOn.map((i) => ids[i] ?? ''),
+          resources: step.files,
+          planId,
+        });
+        ids.push(task.id);
+      }
+      this.create({
+        title: input.request.split('\n')[0]?.slice(0, 120) || 'plan',
+        prompt: input.request,
+        final: true,
+        accountId: input.coordinator.accountId,
+        model: input.coordinator.model,
+        effort: input.coordinator.effort,
+        key: input.keys[input.coordinator.accountId] ?? null,
+        dependsOn: ids,
+        resources: [],
+        planId,
+      });
+    })();
+    return { planId };
   }
 
   act(id: string, action: TaskAction, key: string | null): void {
@@ -248,6 +368,19 @@ export class TaskEngine {
     }
   }
 
+  /** The prompt, followed by the results of the tasks it depends on. */
+  private withResults(row: Row): string {
+    const deps = strings(row.depends_on);
+    const prompt = row.final === 1 ? finalPrompt(row.prompt) : row.prompt;
+    if (!deps.length) return prompt;
+    const parts = deps.map((dep) => {
+      const r = this.db().prepare('SELECT title, result FROM tasks WHERE id = ?').get(dep) as
+        { title: string; result: string | null } | undefined;
+      return `### ${r?.title ?? dep}\n${r?.result ?? ''}`;
+    });
+    return `${prompt}\n\nResults of the tasks this one builds on:\n\n${parts.join('\n\n')}`;
+  }
+
   private setState(id: string, state: TaskState, opts: { finished?: boolean } = {}) {
     this.db()
       .prepare(`UPDATE tasks SET state = ?, finished_at = COALESCE(?, finished_at) WHERE id = ?`)
@@ -261,7 +394,7 @@ export class TaskEngine {
     const t = this.now();
     let wake = Infinity;
     const queued = this.db()
-      .prepare(`SELECT * FROM tasks WHERE state = 'queued' ORDER BY created_at`)
+      .prepare(`SELECT * FROM tasks WHERE state = 'queued' ORDER BY created_at, rowid`)
       .all() as Row[];
     for (const row of queued) {
       if (this.running.size >= MAX_RUNNING) break;
@@ -271,6 +404,26 @@ export class TaskEngine {
         wake = Math.min(wake, row.retry_at);
         continue;
       }
+      const deps = strings(row.depends_on);
+      if (deps.length) {
+        const states = deps.map(
+          (dep) =>
+            (
+              this.db().prepare('SELECT state FROM tasks WHERE id = ?').get(dep) as
+                { state: TaskState } | undefined
+            )?.state,
+        );
+        // A task it needs will not finish: this one cannot do its part either.
+        if (states.some((st) => st === undefined || st === 'failed' || st === 'cancelled')) {
+          this.setState(row.id, 'cancelled', { finished: true });
+          this.keys.delete(row.id);
+          continue;
+        }
+        if (states.some((st) => st !== 'done')) continue;
+      }
+      const wants = new Set(strings(row.resources).map(lockKey));
+      if (wants.size && [...this.running.values()].some((r) => r.locks.some((l) => wants.has(l))))
+        continue; // another running task holds one of its paths
       if (!this.keys.has(row.id) || row.account_id === null) {
         // Its key is gone (restart) or its account was removed: it waits for the user.
         this.setState(row.id, 'resumable');
@@ -287,7 +440,12 @@ export class TaskEngine {
   private start(row: Row): void {
     const db = this.db();
     const controller = new AbortController();
-    const live = { provider: row.provider, controller, stop: null as Stop | null };
+    const live = {
+      provider: row.provider,
+      controller,
+      stop: null as Stop | null,
+      locks: strings(row.resources).map(lockKey),
+    };
     this.running.set(row.id, live);
     const stepId = randomUUID();
     const hash = createHash('sha256')
@@ -312,7 +470,7 @@ export class TaskEngine {
         key: this.keys.get(row.id) ?? null,
         model: row.model,
         effort: row.effort,
-        messages: [{ role: 'user', content: row.prompt }],
+        messages: [{ role: 'user', content: this.withResults(row) }],
         signal: controller.signal,
       })
       .then(
