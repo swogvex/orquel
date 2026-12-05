@@ -26,7 +26,36 @@ const start = () =>
         if (req.url === '/api/show') return json({ capabilities: ['completion'], model_info: {} });
         if (req.url === '/api/chat') {
           const last = (JSON.parse(body) as { messages: { content: string }[] }).messages.at(-1);
+          // A refused key is not retried: the task fails at once.
+          if (last?.content.startsWith('fail')) return res.writeHead(401).end();
           res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+          // The coordinator gets a plan; a prompt starting with "fail" fails; anything else answers.
+          const plan = {
+            steps: [
+              {
+                title: 'gather facts',
+                prompt: 'list two facts',
+                model: 0,
+                dependsOn: [],
+                files: [],
+              },
+              {
+                title: 'write draft',
+                prompt: 'write it',
+                model: 0,
+                dependsOn: [0],
+                files: ['notes/draft.md'],
+              },
+              { title: 'extra step', prompt: 'not needed', model: 0, dependsOn: [], files: [] },
+            ],
+          };
+          if (last?.content.includes('You coordinate a team')) {
+            res.write(
+              JSON.stringify({ message: { content: JSON.stringify(plan) }, done: false }) + '\n',
+            );
+            res.write(JSON.stringify({ message: { content: '' }, done: true }) + '\n');
+            return res.end();
+          }
           res.write(JSON.stringify({ message: { content: 'river nile' }, done: false }) + '\n');
           if (last?.content.includes('slow')) return;
           res.write(
@@ -187,6 +216,93 @@ test('add a task from the keyboard, pause everything, and nothing re-runs after 
     await page.locator('.segment', { hasText: /^all/ }).click();
     await expect(row(page, 'slow two')).toContainText('cancelled');
     await page.screenshot({ path: join(SHOTS, 'tasks-recovered-1280.png') });
+  } finally {
+    await app.close();
+  }
+});
+
+test('a coordinator plan: propose, edit, save as a recipe, run, and see it combined', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
+  const { app, page } = await launch(dir);
+  try {
+    await api(page, (o) =>
+      o.accounts.connect({
+        provider: 'ollama',
+        alias: 'local',
+        key: null,
+        preferred: true,
+        baseUrl: null,
+      }),
+    );
+    await page.reload();
+    await page.locator('.shell').waitFor();
+    await page.locator('.rail').getByRole('button', { name: /tasks/ }).click();
+
+    await page.getByRole('button', { name: '+ plan' }).click();
+    const dialog = page.getByRole('dialog', { name: 'plan with a coordinator' });
+    await expect(dialog.getByLabel('what do you need?')).toBeFocused();
+    await page.keyboard.type('explain rivers');
+    await dialog.getByRole('button', { name: /choose a model/ }).click();
+    await page
+      .getByRole('dialog', { name: 'model' })
+      .getByRole('option', { name: /qwen3:4b/ })
+      .dblclick();
+    await dialog.getByRole('button', { name: 'propose a plan' }).click();
+    const steps = dialog.locator('.plan-step:not(.plan-final)');
+    await expect(steps).toHaveCount(3);
+    await expect(steps.nth(1)).toContainText('after #1');
+    await expect(steps.nth(1)).toContainText('writes notes/draft.md');
+    await steps.nth(2).getByRole('button', { name: 'remove step 3' }).click();
+    await expect(steps).toHaveCount(2);
+    await dialog.getByLabel('recipe name').fill('research then draft');
+    await dialog.getByRole('button', { name: 'save as recipe' }).click();
+    await expect(dialog.getByRole('status')).toHaveText('recipe saved.');
+    await axe(page);
+    await page.screenshot({ path: join(SHOTS, 'tasks-plan-1280.png') });
+    await dialog.getByRole('button', { name: 'run plan' }).click();
+    await expect(dialog).toBeHidden();
+
+    // Steps in order, the final answer last, all done; the final one got both results.
+    const tree = page.locator('.plan-tree');
+    await expect(tree.locator('li')).toHaveText([
+      /#1 gather facts/,
+      /#2 write draft.*after #1/,
+      /final answer/,
+    ]);
+    await expect(row(page, 'explain rivers')).toContainText('done');
+    await tree.getByRole('button', { name: /final answer/ }).click();
+    const card = page.locator('.task-card');
+    await expect(card).toContainText('after: gather facts, write draft');
+    await expect(card).toContainText('explain rivers'); // the user's words, not internal instructions
+    await card.getByText('1 attempt').click();
+    await expect(card.locator('.task-step')).toContainText('attempt 1 · done');
+
+    // The recipe fills a new plan without asking the coordinator again.
+    await page.getByRole('button', { name: '+ plan' }).click();
+    const again = page.getByRole('dialog', { name: 'plan with a coordinator' });
+    await again.getByRole('combobox').selectOption({ label: 'research then draft' });
+    await expect(again.locator('.plan-step:not(.plan-final)')).toHaveCount(2);
+    await again.getByRole('button', { name: 'cancel' }).click();
+
+    // A failed task offers another model, never retries there by itself.
+    await api(page, async (o) => {
+      const [account] = await o.accounts.list();
+      await o.tasks.create({
+        title: 'broken',
+        prompt: 'fail please',
+        accountId: account?.id ?? '',
+        model: 'qwen3:4b',
+        effort: null,
+      });
+    });
+    await expect(row(page, 'broken')).toContainText('failed');
+    await row(page, 'broken').getByRole('button').click();
+    await card.getByRole('button', { name: 'try another model' }).click();
+    const retry = page.getByRole('dialog', { name: 'try another model' });
+    await expect(retry.getByLabel('name')).toHaveValue('broken');
+    await expect(retry.getByLabel('what to do')).toHaveValue('fail please');
+    await page.screenshot({ path: join(SHOTS, 'tasks-plan-done-1280.png') });
   } finally {
     await app.close();
   }

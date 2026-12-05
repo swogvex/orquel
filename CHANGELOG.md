@@ -5,6 +5,17 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 
 ## [Unreleased]
 ### Added
+- Use your own plan instead of API credit: Orquel runs the official app you installed and signed in to
+  (Claude Code, GitHub Copilot, Codex for ChatGPT, Antigravity for Gemini, Mistral Vibe, Kimi Code),
+  chat only, with their tools switched off. The start screen offers every plan signed in on this PC.
+- Tasks run in the background on their own model, one queue per provider (a limit on one never holds
+  up another), with retries, a pause-all switch (Ctrl Shift P) and nothing re-run on its own after a
+  crash: each stopped task can be resumed, started over or discarded.
+- Plan with a coordinator: a model of your choice splits a request into steps for your models, you
+  edit and approve the plan, steps wait for the ones they need and get their results, two steps never
+  hold the same file at once, and the coordinator combines everything into one answer.
+- Save a plan as a recipe and start a new plan from it; each task shows its attempts; a failed task
+  offers to try another model (never automatically).
 - Conversations are saved (encrypted) as you chat and come back after a restart, with your tabs,
   panels, drafts and reading position.
 - Conversation list: pinned and recent, search in titles and every message (Ctrl Shift F), provider

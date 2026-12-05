@@ -461,6 +461,87 @@ export const TaskId = z.uuid();
 export const TaskTitle = z.string().trim().min(1).max(120);
 export const TaskPrompt = z.string().trim().min(1).max(200_000);
 
+export const TaskStepInfo = z.strictObject({
+  seq: z.number().int().positive(),
+  kind: z.string(),
+  state: z.enum(['running', 'done', 'failed', 'cancelled', 'interrupted']),
+  sideEffects: z.boolean(),
+  startedAt: z.number().int(),
+  finishedAt: z.number().int().nullable(),
+});
+export type TaskStepInfo = z.infer<typeof TaskStepInfo>;
+
+/** A path a task holds while it runs: relative, no "..", no drive or leading slash. */
+export const LockPath = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .regex(/^(?![\\/])(?![a-z]:)(?!.*(^|[\\/])\.\.([\\/]|$))[^\0<>|"?*]+$/i);
+
+/** One step of a coordinator plan or recipe: who does what, after which earlier steps. */
+export const PlanStep = z.strictObject({
+  title: TaskTitle,
+  prompt: TaskPrompt,
+  accountId: AccountId,
+  model: z.string().min(1).max(200),
+  effort: z.string().max(32).nullable(),
+  /** Indexes of earlier steps in the same plan. */
+  dependsOn: z.array(z.number().int().nonnegative()).max(8),
+  files: z.array(LockPath).max(20),
+});
+export type PlanStep = z.infer<typeof PlanStep>;
+export const MAX_PLAN_STEPS = 8;
+export const PlanSteps = z
+  .array(PlanStep)
+  .min(1)
+  .max(MAX_PLAN_STEPS)
+  .refine((steps) => steps.every((st, i) => st.dependsOn.every((d) => d < i)), {
+    message: 'a step can only depend on earlier steps',
+  });
+
+/** A model the coordinator may hand a step to (the page lists what the user has). */
+export const PlanChoice = z.strictObject({
+  accountId: AccountId,
+  model: z.string().min(1).max(200),
+  name: z.string().min(1).max(200),
+});
+export type PlanChoice = z.infer<typeof PlanChoice>;
+export const PlanRequest = z.string().trim().min(1).max(20_000);
+export const Coordinator = z.strictObject({
+  accountId: AccountId,
+  model: z.string().min(1).max(200),
+  effort: z.string().max(32).nullable(),
+});
+export type Coordinator = z.infer<typeof Coordinator>;
+/** Renderer inputs; main adds the keys. */
+export const TaskPlanInput = z.strictObject({
+  request: PlanRequest,
+  coordinator: Coordinator,
+  choices: z.array(PlanChoice).min(1).max(40),
+});
+export type TaskPlanInput = z.infer<typeof TaskPlanInput>;
+export const TaskApproveInput = z.strictObject({
+  request: PlanRequest,
+  coordinator: Coordinator,
+  steps: PlanSteps,
+});
+export type TaskApproveInput = z.infer<typeof TaskApproveInput>;
+
+export const RecipeId = z.uuid();
+export const Recipe = z.strictObject({
+  id: RecipeId,
+  name: z.string(),
+  steps: z.array(PlanStep),
+  createdAt: z.number().int(),
+});
+export type Recipe = z.infer<typeof Recipe>;
+export const RecipeSaveInput = z.strictObject({
+  name: z.string().trim().min(1).max(80),
+  steps: PlanSteps,
+});
+export type RecipeSaveInput = z.infer<typeof RecipeSaveInput>;
+
 export const TaskInfo = z.strictObject({
   id: TaskId,
   title: z.string(),
@@ -482,6 +563,16 @@ export const TaskInfo = z.strictObject({
   createdAt: z.number().int(),
   startedAt: z.number().int().nullable(),
   finishedAt: z.number().int().nullable(),
+  /** Tasks this one waits for; their results are added to its prompt. */
+  dependsOn: z.array(TaskId),
+  /** Paths it holds while it runs: two tasks never hold the same one at once. */
+  resources: z.array(z.string()),
+  /** Shared by the tasks of one approved plan (or recipe run); null for a single task. */
+  planId: z.string().nullable(),
+  /** The coordinator's last task of a plan: it combines the others' results. */
+  final: z.boolean(),
+  /** Only in tasks.get: every attempt, in order (the replay timeline). */
+  steps: z.array(TaskStepInfo).nullable(),
 });
 export type TaskInfo = z.infer<typeof TaskInfo>;
 
@@ -637,6 +728,20 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
     action: TaskAction,
     key: ApiKey.nullable(),
   }),
+  z.strictObject({
+    cmd: z.literal('tasks.plan'),
+    ...TaskPlanInput.shape,
+    key: ApiKey.nullable(),
+  }),
+  z.strictObject({
+    cmd: z.literal('tasks.approve'),
+    ...TaskApproveInput.shape,
+    /** Each account's key, by account id, added by main (null for keyless accounts). */
+    keys: z.record(AccountId, ApiKey.nullable()),
+  }),
+  z.strictObject({ cmd: z.literal('recipes.list') }),
+  z.strictObject({ cmd: z.literal('recipes.save'), ...RecipeSaveInput.shape }),
+  z.strictObject({ cmd: z.literal('recipes.delete'), id: RecipeId }),
   z.strictObject({ cmd: z.literal('tasks.pauseAll') }),
   z.strictObject({ cmd: z.literal('tasks.resumeAll') }),
   z.strictObject({ cmd: z.literal('shutdown') }),
@@ -658,6 +763,11 @@ export const CoreResult = {
   'tasks.get': TaskInfo,
   'tasks.create': TaskInfo,
   'tasks.act': z.null(),
+  'tasks.plan': z.array(PlanStep),
+  'tasks.approve': z.strictObject({ planId: z.string() }),
+  'recipes.list': z.array(Recipe),
+  'recipes.save': Recipe,
+  'recipes.delete': z.null(),
   'tasks.pauseAll': z.null(),
   'tasks.resumeAll': z.null(),
   'cli.signIn': z.null(),

@@ -2536,3 +2536,97 @@ abbr.palette-cap {
 .task-model {
   justify-self: start;
 }
+
+/* ── tasks › coordinator plans ─────────────────────────── */
+
+.plan-dialog {
+  inline-size: min(820px, calc(100vw - 2 * var(--space-6)));
+}
+.plan-form {
+  display: grid;
+  gap: var(--space-3);
+  max-block-size: min(70vh, 44rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Short controls side by side; they wrap when the dialog is narrow. */
+.plan-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.plan-recipe {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.plan-recipe-name {
+  flex: 1 1 14rem;
+}
+.plan-steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-step {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+}
+.plan-step-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.plan-step-head > .button {
+  max-inline-size: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-step-prompt {
+  min-block-size: 3lh;
+  max-block-size: 12lh;
+  field-sizing: content;
+  resize: vertical;
+}
+.plan-final {
+  border-style: dashed;
+}
+.plans {
+  display: grid;
+  gap: var(--space-3);
+}
+.plan-tree {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 0 var(--space-3);
+  border-block-end: 1px solid var(--line);
+  list-style: none;
+}
+.plan-tree .row-button {
+  min-inline-size: 0;
+}
+.plan-tree-final {
+  margin-block-start: var(--space-1);
+  font-weight: 700;
+}
+.task-steps ol {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.task-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

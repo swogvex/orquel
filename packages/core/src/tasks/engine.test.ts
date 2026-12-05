@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ProviderError } from '../providers/types';
 import { migrate, openDb, type Db } from '../storage/db';
-import { backoff, MAX_ATTEMPTS, MAX_PENDING, TaskEngine } from './engine';
+import { backoff, finalPrompt, MAX_ATTEMPTS, MAX_PENDING, TaskEngine } from './engine';
 
 const KEY = 'c'.repeat(64);
 const CLOUD = '20000000-0000-4000-8000-00000000000a'; // anthropic: 3 at once
@@ -32,6 +32,7 @@ function database() {
 }
 
 type Call = {
+  messages?: { content: string }[];
   accountId: string;
   key: string | null;
   signal: AbortSignal;
@@ -44,7 +45,12 @@ function provider() {
   const calls: Call[] = [];
   return {
     calls,
-    generate: (input: { accountId: string; key: string | null; signal: AbortSignal }) =>
+    generate: (input: {
+      accountId: string;
+      key: string | null;
+      signal: AbortSignal;
+      messages?: { content: string }[];
+    }) =>
       new Promise<{ content: string; input: number; output: number; stopReason: string }>(
         (resolve, reject) => {
           input.signal.addEventListener('abort', () =>
@@ -264,5 +270,149 @@ describe('task engine', () => {
     engine.pauseAll();
     for (let n = 0; n < MAX_PENDING; n++) engine.create(task(CLOUD, n));
     expect(() => engine.create(task(CLOUD, MAX_PENDING))).toThrow('busy');
+  });
+
+  it('a task waits for the tasks it depends on and gets their results', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const research = engine.create({ ...task(CLOUD, 1), title: 'research' });
+    const draft = engine.create({ ...task(CLOUD, 2), title: 'draft', dependsOn: [research.id] });
+    expect(engine.get(draft.id).state).toBe('queued'); // a free slot, but its input is not ready
+    expect(p.calls).toHaveLength(1);
+    p.calls[0]?.resolve('three facts');
+    await tick();
+    expect(engine.get(draft.id).state).toBe('running');
+    const prompt = p.calls[1]?.messages?.[0]?.content ?? '';
+    expect(prompt).toContain('do 2');
+    expect(prompt).toContain('### research\nthree facts');
+    expect(engine.get(draft.id).dependsOn).toEqual([research.id]);
+    engine.stop();
+  });
+
+  it('a task whose input failed is cancelled, not run on half the facts', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const first = engine.create(task(CLOUD, 1));
+    const second = engine.create({ ...task(CLOUD, 2), dependsOn: [first.id] });
+    p.calls[0]?.reject(ProviderError.of('auth', 401));
+    await tick();
+    expect(engine.get(first.id).state).toBe('failed');
+    expect(engine.get(second.id).state).toBe('cancelled');
+    expect(p.calls).toHaveLength(1);
+    expect(() => engine.create({ ...task(CLOUD, 3), dependsOn: ['nope'] })).toThrow();
+  });
+
+  it('two tasks never hold the same path at once', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const a = engine.create({ ...task(CLOUD, 1), resources: ['src/auth.ts'] });
+    const b = engine.create({ ...task(CLOUD, 2), resources: ['SRC\\auth.ts'] }); // same path on Windows
+    const c = engine.create({ ...task(CLOUD, 3), resources: ['docs/readme.md'] });
+    expect(engine.get(a.id).state).toBe('running');
+    expect(engine.get(b.id).state).toBe('queued');
+    expect(engine.get(c.id).state).toBe('running');
+    p.calls[0]?.resolve('done');
+    await tick();
+    expect(engine.get(b.id).state).toBe('running');
+    engine.stop();
+  });
+
+  it('an approved plan runs its steps, then a final task for the coordinator', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const step = (title: string, accountId: string, dependsOn: number[] = []) => ({
+      title,
+      prompt: `do ${title}`,
+      accountId,
+      model: 'm',
+      effort: null,
+      dependsOn,
+      files: [],
+    });
+    const { planId } = engine.approve({
+      request: 'refactor auth, then review it',
+      coordinator: { accountId: CLOUD, model: 'boss', effort: null },
+      steps: [step('refactor', CLOUD), step('review', LOCAL, [0])],
+      keys: { [CLOUD]: 'sk-cloud', [LOCAL]: null },
+    });
+    const plan = engine
+      .list()
+      .tasks.filter((t) => t.planId === planId)
+      .reverse();
+    expect(plan.map((t) => t.title)).toEqual([
+      'refactor',
+      'review',
+      'refactor auth, then review it',
+    ]);
+    const [refactor, review, final] = plan;
+    expect(review?.dependsOn).toEqual([refactor?.id]);
+    expect(final?.dependsOn).toEqual([refactor?.id, review?.id]);
+    expect(final?.model).toBe('boss');
+    expect(final?.final).toBe(true);
+    // The user's words are kept; how to combine is added only when it is sent.
+    expect(engine.get(final?.id ?? '').prompt).toBe('refactor auth, then review it');
+    expect(p.calls[0]?.key).toBe('sk-cloud');
+    p.calls[0]?.resolve('refactored');
+    await tick();
+    p.calls[1]?.resolve('looks fine');
+    await tick();
+    const last = p.calls[2]?.messages?.[0]?.content ?? '';
+    expect(last.startsWith(finalPrompt('refactor auth, then review it'))).toBe(true);
+    expect(last).toContain('### review\nlooks fine');
+    // An unknown account refuses the whole plan before anything runs.
+    const before = p.calls.length;
+    expect(() =>
+      engine.approve({
+        request: 'x',
+        coordinator: { accountId: CLOUD, model: 'boss', effort: null },
+        steps: [step('a', CLOUD), step('b', '20000000-0000-4000-8000-0000000000ff')],
+        keys: {},
+      }),
+    ).toThrow();
+    expect(p.calls.length).toBe(before);
+    engine.stop();
+  });
+
+  it('get gives every attempt as a step, for the replay timeline', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+      Date.now,
+      () => 0,
+    );
+    const t = engine.create(task(CLOUD));
+    p.calls[0]?.reject(ProviderError.of('server', 500));
+    await tick();
+    await tick();
+    p.calls[1]?.resolve('ok');
+    await tick();
+    expect(engine.get(t.id).steps?.map((st) => [st.seq, st.state])).toEqual([
+      [1, 'failed'],
+      [2, 'done'],
+    ]);
+    expect(engine.list().tasks[0]?.steps).toBeNull();
   });
 });

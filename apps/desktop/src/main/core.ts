@@ -121,7 +121,9 @@ export function startCore(
     if (!alive) return Promise.reject(new Error('core-exited'));
     const id = nextId++;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => settle(id, (p) => p.reject(new Error('timeout'))), TIMEOUT_MS);
+      // A coordinator plan is a whole model answer (CLIs take tens of seconds); the core caps it at 180 s.
+      const limit = req.cmd === 'tasks.plan' ? 190_000 : TIMEOUT_MS;
+      const timer = setTimeout(() => settle(id, (p) => p.reject(new Error('timeout'))), limit);
       pending.set(id, {
         resolve: (v) => {
           const parsed = CoreResult[req.cmd].safeParse(v);

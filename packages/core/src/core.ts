@@ -50,11 +50,12 @@ import {
   updateConversation,
 } from './conversations';
 import { ProviderService, type Adapters } from './providers/service';
+import { deleteRecipe, listRecipes, parsePlan, planPrompt, saveRecipe } from './tasks/coordinator';
 import { TaskEngine } from './tasks/engine';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Commands that talk to a provider and so answer with a promise. */
-type AsyncCommand = 'accounts.test' | 'models.list';
+type AsyncCommand = 'accounts.test' | 'models.list' | 'tasks.plan';
 /** Manual backups are full copies that are never pruned, so a burst of clicks (or a script) is capped. */
 export const MANUAL_BACKUP_INTERVAL_MS = 10_000;
 /** Present while the core runs; still there at the next start means the last session crashed. */
@@ -224,6 +225,31 @@ export class Core {
         });
       case 'tasks.act':
         this.tasks.act(request.id, request.action, request.key);
+        return null;
+      case 'tasks.plan':
+        return this.providers
+          .generate({
+            accountId: request.coordinator.accountId,
+            key: request.key,
+            model: request.coordinator.model,
+            effort: request.coordinator.effort,
+            messages: [{ role: 'user', content: planPrompt(request.request, request.choices) }],
+            signal: AbortSignal.timeout(180_000),
+          })
+          .then((answer) => parsePlan(answer.content, request.choices));
+      case 'tasks.approve':
+        return this.tasks.approve({
+          request: request.request,
+          coordinator: request.coordinator,
+          steps: request.steps,
+          keys: request.keys,
+        });
+      case 'recipes.list':
+        return listRecipes(this.requireDb());
+      case 'recipes.save':
+        return saveRecipe(this.requireDb(), request.name, request.steps);
+      case 'recipes.delete':
+        deleteRecipe(this.requireDb(), request.id);
         return null;
       case 'tasks.pauseAll':
         this.tasks.pauseAll();

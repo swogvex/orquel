@@ -23,7 +23,12 @@ import type {
   ModelInfo,
   RecoveryStatus,
   StorageSummary,
+  PlanStep,
+  Recipe,
+  RecipeSaveInput,
   TaskActInput,
+  TaskApproveInput,
+  TaskPlanInput,
   TaskCreateInput,
   TaskInfo,
   TaskList,
@@ -84,6 +89,11 @@ export const CH = {
   tasksPauseAll: 'tasks:pause-all',
   tasksResumeAll: 'tasks:resume-all',
   tasksChanged: 'tasks:changed',
+  tasksPlan: 'tasks:plan',
+  tasksApprove: 'tasks:approve',
+  recipesList: 'recipes:list',
+  recipesSave: 'recipes:save',
+  recipesDelete: 'recipes:delete',
   detach: 'window:detach',
   toMain: 'window:to-main',
   fromWindow: 'window:from-window',
@@ -203,6 +213,15 @@ export interface OrquelApi {
     resumeAll(): Promise<void>;
     /** Called when any task changes; returns an unsubscribe. */
     onChanged(cb: () => void): () => void;
+    /** The coordinator proposes steps for a request; nothing runs until approve. */
+    plan(input: TaskPlanInput): Promise<PlanStep[]>;
+    /** Runs an approved plan: its steps, then the coordinator's final answer. */
+    approve(input: TaskApproveInput): Promise<{ planId: string }>;
+  };
+  recipes: {
+    list(): Promise<Recipe[]>;
+    save(input: RecipeSaveInput): Promise<Recipe>;
+    delete(id: string): Promise<void>;
   };
   cli: {
     /** Opens the CLI's own sign-in (Claude Code, Copilot, Codex) in a console window. */

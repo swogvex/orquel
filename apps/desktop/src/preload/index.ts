@@ -105,6 +105,8 @@ const api: OrquelApi = {
     create: (input) => ipcRenderer.invoke(CH.tasksCreate, input),
     act: (input) => ipcRenderer.invoke(CH.tasksAct, input),
     pauseAll: () => ipcRenderer.invoke(CH.tasksPauseAll),
+    plan: (input) => ipcRenderer.invoke(CH.tasksPlan, input),
+    approve: (input) => ipcRenderer.invoke(CH.tasksApprove, input),
     resumeAll: () => ipcRenderer.invoke(CH.tasksResumeAll),
     onChanged: (cb) => {
       if (typeof cb !== 'function') throw new TypeError('callback required');
@@ -114,6 +116,11 @@ const api: OrquelApi = {
         ipcRenderer.off(CH.tasksChanged, listener);
       };
     },
+  },
+  recipes: {
+    list: () => ipcRenderer.invoke(CH.recipesList),
+    save: (input) => ipcRenderer.invoke(CH.recipesSave, input),
+    delete: (id) => ipcRenderer.invoke(CH.recipesDelete, id),
   },
   cli: {
     signIn: (provider) => ipcRenderer.invoke(CH.cliSignIn, provider),
