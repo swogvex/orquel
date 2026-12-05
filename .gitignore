@@ -31,3 +31,4 @@ Thumbs.db
 # second git dir that backs up the private files above
 .git-private/
 test-results/
+.orquel-projects-*/

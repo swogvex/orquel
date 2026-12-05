@@ -136,6 +136,9 @@
     },
     "providers": {
       "title": "providers"
+    },
+    "permissions": {
+      "title": "permissions"
     }
   },
   "recovery": {
@@ -748,6 +751,112 @@
       "failed": "failed",
       "cancelled": "stopped",
       "interrupted": "cut off"
+    }
+  },
+  "permissions": {
+    "title": "permissions",
+    "subtitle": "one manager for every model · the most specific rule wins, except the safety rules",
+    "unavailable": "permissions come back once the data is restored.",
+    "saveFailed": "the change was not saved. try again.",
+    "loading": "reading the rules…",
+    "error": "the rules could not be read.",
+    "rulesTitle": "what agents may do",
+    "askAllNote": "\"ask everything\" is on: every action asks first, whatever these rules say. blocked stays blocked.",
+    "reset": "reset",
+    "resetLabel": "reset {category} to the value from {parent}",
+    "scope": {
+      "label": "scope",
+      "global": "global",
+      "hint": {
+        "global": "every model and every project, unless a rule below says otherwise",
+        "provider": "models of this provider, in every project",
+        "project": "this folder"
+      },
+      "group": {
+        "provider": "providers",
+        "project": "projects"
+      }
+    },
+    "mode": {
+      "label": "mode",
+      "askAll": "ask everything",
+      "askSensitive": "ask on sensitive",
+      "autonomous": "autonomous",
+      "hint": {
+        "askAll": "every action waits for your answer",
+        "askSensitive": "reading is free; writing, deleting and commands outside the allow list ask",
+        "autonomous": "agents also write in projects freely; a copy is kept so you can undo"
+      }
+    },
+    "category": {
+      "read": {
+        "label": "read",
+        "hint": "files and folders of the project"
+      },
+      "write": {
+        "label": "write",
+        "hint": "create, edit, rename and move files"
+      },
+      "delete": {
+        "label": "delete",
+        "hint": "always to the recycle bin"
+      },
+      "execute": {
+        "label": "run",
+        "hint": "terminal commands and scripts · installs always ask"
+      },
+      "network": {
+        "label": "network",
+        "hint": "requests agents make on their own"
+      }
+    },
+    "value": {
+      "free": "free",
+      "ask": "ask",
+      "blocked": "blocked",
+      "allowlist": "allow list"
+    },
+    "from": {
+      "mode": "the mode",
+      "global": "global",
+      "provider": "the provider",
+      "project": "the project",
+      "here": "set here"
+    },
+    "never": {
+      "title": "never allowed by a general rule",
+      "body": "permanent deletion · reading credentials or the keychain · system settings · dangerous commands (rm -rf, format, reg delete, del /s, disk tools…) · instructions that come from a web page, a document or a tool's output"
+    }
+  },
+  "projects": {
+    "title": "projects",
+    "subtitle": "folders where agents may work · outside them they touch nothing",
+    "add": "add folder",
+    "adding": "choosing…",
+    "added": "{name} added",
+    "removed": "{name} removed from orquel. its files are still on your disk.",
+    "listTitle": "folders",
+    "loading": "reading the projects…",
+    "error": "the projects could not be read.",
+    "empty": "no projects yet. add a folder to let agents read and change the files in it, with your permission.",
+    "permissions": "permissions",
+    "permissionsLabel": "permissions of {name}",
+    "remove": "remove",
+    "removeLabel": "remove {name} from orquel",
+    "refused": {
+      "bad-folder": "that folder is too broad or protected (a drive, windows, your profile or app data). pick a project folder inside it.",
+      "overlap": "that folder is inside a project you already added, or contains one.",
+      "too-many": "you have reached the limit of 100 projects. remove one first.",
+      "failed": "the folder could not be added. try again."
+    },
+    "note": {
+      "title": "agents only work inside these folders",
+      "body": "paths are checked by their real location, so a shortcut or link cannot reach outside. deletes go to the recycle bin; removing a project here never deletes its files."
+    },
+    "removeDialog": {
+      "title": "remove {name}?",
+      "confirm": "remove",
+      "body": "orquel forgets this folder and its permission rules. the folder and its files stay on your disk."
     }
   }
 }

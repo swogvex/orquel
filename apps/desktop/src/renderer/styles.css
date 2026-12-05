@@ -960,6 +960,115 @@ h1 {
   font-size: var(--text-11);
 }
 
+/* ── projects ──────────────────────────────────────────── */
+
+.projects-section {
+  margin-block-start: var(--space-9);
+}
+/* Columns shared by every row (subgrid): the name column is as wide as the longest name (capped, then
+   it wraps), the path takes the rest and wraps at its backslashes; date and buttons line up. */
+.project-list {
+  display: grid;
+  grid-template-columns: fit-content(24ch) minmax(0, 1fr) max-content auto;
+  align-content: start;
+  column-gap: var(--space-4);
+  max-block-size: min(32rem, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--line);
+}
+.project-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-block-size: 44px;
+  padding-block: var(--space-1);
+  border-block-end: 1px solid var(--line);
+}
+.project-name {
+  overflow-wrap: anywhere;
+}
+.project-actions {
+  display: flex;
+  justify-content: end;
+  gap: var(--space-2);
+}
+@container (inline-size < 640px) {
+  .project-list {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .project-name,
+  .project-path,
+  .project-when {
+    grid-column: 1;
+  }
+  .project-actions {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+  }
+}
+
+/* ── settings › permissions ────────────────────────────── */
+
+/* One grid for the whole page (subgrid): scope, mode and every rule share the label, control and
+   reset columns, so the controls line up whether or not a row has something to reset. */
+.permission-page {
+  display: grid;
+  /* The controls column is as wide as the widest control (the mode), so every row shares it. */
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, max-content) max-content;
+  column-gap: var(--space-6);
+}
+.permission-page > *,
+.permission-rules > * {
+  grid-column: 1 / -1;
+}
+.permission-page > .page-head {
+  margin-block-end: var(--space-6);
+}
+.permission-page > .setting,
+.permission-rules,
+.permission-rules > .setting {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+.permission-page .setting > .setting-text {
+  grid-column: 1;
+}
+.permission-page .segmented {
+  min-inline-size: 0;
+}
+.permission-page .setting > .field {
+  inline-size: 100%;
+}
+.permission-rules {
+  margin-block-start: var(--space-6);
+}
+.permission-reset[data-idle] {
+  visibility: hidden;
+}
+.permission-mode-note {
+  padding-block: var(--space-2);
+  color: var(--attention);
+}
+@container (inline-size < 760px) {
+  .permission-page {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+  .permission-page .setting > .setting-text {
+    grid-column: 1 / -1;
+  }
+  /* Stacked: every control takes the full control column, so they still line up. */
+  .permission-page .setting > .segmented,
+  .permission-page .setting > .field {
+    grid-column: 1;
+    justify-self: stretch;
+  }
+}
+
 /* ── recovery ──────────────────────────────────────────── */
 
 .notice {

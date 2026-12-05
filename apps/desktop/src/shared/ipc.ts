@@ -24,6 +24,11 @@ import type {
   RecoveryStatus,
   StorageSummary,
   PlanStep,
+  PermissionMode,
+  PermissionScope,
+  PermissionSetInput,
+  PermissionView,
+  Project,
   Recipe,
   RecipeSaveInput,
   TaskActInput,
@@ -94,6 +99,12 @@ export const CH = {
   recipesList: 'recipes:list',
   recipesSave: 'recipes:save',
   recipesDelete: 'recipes:delete',
+  projectsList: 'projects:list',
+  projectsChoose: 'projects:choose',
+  projectsRemove: 'projects:remove',
+  permissionsGet: 'permissions:get',
+  permissionsSet: 'permissions:set',
+  permissionsSetMode: 'permissions:set-mode',
   detach: 'window:detach',
   toMain: 'window:to-main',
   fromWindow: 'window:from-window',
@@ -222,6 +233,21 @@ export interface OrquelApi {
     list(): Promise<Recipe[]>;
     save(input: RecipeSaveInput): Promise<Recipe>;
     delete(id: string): Promise<void>;
+  };
+  projects: {
+    list(): Promise<Project[]>;
+    /** Opens the folder picker and adds the folder; null when cancelled. Rejects with a code
+     * (bad-folder, overlap, too-many) when the folder cannot be a project. */
+    choose(): Promise<Project | null>;
+    /** Orquel forgets the folder and its rules; the files are not touched. */
+    remove(id: string): Promise<void>;
+  };
+  permissions: {
+    /** The rules of one scope, each with where it comes from. */
+    get(scope: PermissionScope): Promise<PermissionView>;
+    /** Sets one rule (null: inherit again) and returns the scope's rules. */
+    set(input: PermissionSetInput): Promise<PermissionView>;
+    setMode(mode: PermissionMode): Promise<void>;
   };
   cli: {
     /** Opens the CLI's own sign-in (Claude Code, Copilot, Codex) in a console window. */

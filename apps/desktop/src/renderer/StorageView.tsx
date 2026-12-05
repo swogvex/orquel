@@ -6,7 +6,7 @@ import { ImportSection } from './ImportSection';
 import { formatBytes, formatWhen } from './format';
 
 /** A path that may wrap only after its backslashes. */
-const Path = ({ path }: { path: string }) =>
+export const Path = ({ path }: { path: string }) =>
   path.split('\\').map((part, i) => (
     <Fragment key={i}>
       {i > 0 && '\\'}

@@ -4,7 +4,7 @@ import type { Settings, SettingsPatch } from '../shared/settings';
 import { arrowFocus } from './keyboard';
 import { StorageView } from './StorageView';
 
-export const SETTINGS_PAGES = ['appearance', 'providers', 'storage'] as const;
+export const SETTINGS_PAGES = ['appearance', 'providers', 'permissions', 'storage'] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
 type Props = {
@@ -16,6 +16,8 @@ type Props = {
   locked: boolean;
   /** Settings › providers, built by the app (it owns the accounts and the connect dialog). */
   providers: ReactNode;
+  /** Settings › permissions, built by the app (it owns the scope, so projects can open it). */
+  permissions: ReactNode;
   /** After an import: go to the conversations. */
   onOpenConversations: () => void;
 };
@@ -28,6 +30,7 @@ export function SettingsView({
   damaged,
   locked,
   providers,
+  permissions,
   onOpenConversations,
 }: Props) {
   const { t } = useTranslation();
@@ -73,6 +76,8 @@ export function SettingsView({
           />
         ) : page === 'providers' ? (
           providers
+        ) : page === 'permissions' ? (
+          permissions
         ) : (
           <div className="settings-column">
             <h1 className="page-title">{t('settings.appearance.title')}</h1>
@@ -100,12 +105,14 @@ export function SettingsView({
 type Option<V> = { value: V; label: string };
 
 /** A labelled radio group drawn as joined segments; native radios give arrow keys and screen-reader roles. */
-function Segmented<V extends string | number | boolean>(props: {
+export function Segmented<V extends string | number | boolean>(props: {
   label: string;
   hint: string;
   value: V;
   options: Option<V>[];
   onChange: (v: V) => void;
+  /** After the control, on the same row (e.g. a reset button). */
+  aside?: ReactNode;
 }) {
   const id = useId();
   return (
@@ -136,6 +143,7 @@ function Segmented<V extends string | number | boolean>(props: {
           </label>
         ))}
       </div>
+      {props.aside}
     </div>
   );
 }

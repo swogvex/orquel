@@ -3,11 +3,13 @@ import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
 import { SECTIONS, type Section, type Settings, type SettingsPatch } from '../shared/settings';
 import { applySettings, onSystemThemeChange } from './apply-settings';
-import type { RecoveryStatus, ToMain } from '@orquel/ipc-contract';
+import type { PermissionScope, RecoveryStatus, ToMain } from '@orquel/ipc-contract';
 import { LockedScreen, RecoveryNotice, RecoveryScreen } from './Recovery';
 import { SettingsView, type SettingsPage } from './SettingsView';
 import { TitleBar } from './TitleBar';
 import { TasksView } from './TasksView';
+import { PermissionsView } from './PermissionsView';
+import { ProjectsView } from './ProjectsView';
 import { UsageView } from './UsageView';
 import { arrowFocus } from './keyboard';
 import type { ProviderId } from '@orquel/ipc-contract';
@@ -93,6 +95,7 @@ export function App({ initial }: { initial: Settings }) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState(initial);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>('appearance');
+  const [permissionScope, setPermissionScope] = useState<PermissionScope>({ kind: 'global' });
   const [recovery, setRecovery] = useState<RecoveryStatus['state']>('ok');
   const [accounts, reloadAccounts] = useAccounts();
   const [connect, setConnect] = useState<{ open: boolean; provider?: ProviderId | undefined }>({
@@ -318,6 +321,15 @@ export function App({ initial }: { initial: Settings }) {
   ) : (
     <NoProviders onConnect={openConnect} />
   );
+  const permissionsPage = damaged ? (
+    <p className="empty-body">{t('permissions.unavailable')}</p>
+  ) : (
+    <PermissionsView
+      scope={permissionScope}
+      onScope={setPermissionScope}
+      providers={accountList.map((a) => a.provider)}
+    />
+  );
   // Damaged: the screen covers everything but storage, where backups are restored. Locked: it covers
   // everything but settings, so language and theme still work and storage lists the backups.
   const showRecoveryScreen = locked
@@ -495,12 +507,23 @@ export function App({ initial }: { initial: Settings }) {
             damaged={damaged}
             locked={locked}
             providers={providersPage}
+            permissions={permissionsPage}
             onOpenConversations={() => {
               setHasConversations(true);
               setListVersion((n) => n + 1);
               update({ section: 'conversations' });
             }}
           />
+        ) : section === 'projects' && !damaged ? (
+          <div className="settings-page">
+            <ProjectsView
+              onPermissions={(p) => {
+                setPermissionScope({ kind: 'project', id: p.id });
+                setSettingsPage('permissions');
+                update({ section: 'settings' });
+              }}
+            />
+          </div>
         ) : section === 'tasks' && !damaged ? (
           <div className="settings-page">
             <TasksView accounts={accountList} />
