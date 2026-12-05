@@ -1,4 +1,5 @@
 import {
+  lockKey,
   queueLimit,
   type AccountInfo,
   type ProviderId,
@@ -8,7 +9,7 @@ import {
 } from '@orquel/ipc-contract';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isBackdropClick } from './dialog';
+import { isBackdropClick, openModal } from './dialog';
 import { arrowFocus } from './keyboard';
 import { ModelPalette, type ModelChoice } from './ModelPalette';
 import { PlanDialog } from './PlanDialog';
@@ -404,9 +405,6 @@ function TaskCard({
   );
 }
 
-/** Lock names compare without case or slash style, as the engine does. */
-const lockKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-
 /**
  * Coordinator plans (P05's right column): each plan's steps in order, the step it waits for named
  * in words instead of drawn connectors, and the final answer last. Only the latest few plans.
@@ -416,7 +414,7 @@ function Plans({ tasks, onSelect }: { tasks: TaskInfo[]; onSelect: (id: string) 
   const id = useId();
   const plans = new Map<string, TaskInfo[]>();
   // The list comes newest first; a plan's tasks are listed oldest first.
-  for (const task of [...tasks].reverse())
+  for (const task of tasks.toReversed())
     if (task.planId) plans.set(task.planId, [...(plans.get(task.planId) ?? []), task]);
   const latest = [...plans.values()].reverse().slice(0, 3);
   if (!latest.length) return null;
@@ -569,13 +567,7 @@ function NewTask({
   const [palette, setPalette] = useState(0);
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
   const nameRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    // Once the dialog has placed its own focus (its first button, ×), move it to the first field.
-    const frame = requestAnimationFrame(() => nameRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  useEffect(() => openModal(ref.current, () => nameRef.current), []);
   const typed = title.trim() !== '' || prompt.trim() !== '';
   const ok = title.trim() !== '' && prompt.trim() !== '' && choice !== null;
 

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChatMessage, ProviderId } from '@orquel/ipc-contract';
@@ -173,4 +173,51 @@ export function cliFolder(): string {
   const dir = join(tmpdir(), 'orquel-cli');
   mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+/** Resolves once the child has exited (at once if it already has), or after `limitMs` at most. */
+export const afterExit = (child: ChildProcess, limitMs = 3000): Promise<void> =>
+  child.exitCode !== null || child.signalCode !== null
+    ? Promise.resolve()
+    : new Promise((resolve) => {
+        const timer = setTimeout(resolve, limitMs);
+        timer.unref?.();
+        const done = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        child.once('close', done);
+        child.once('error', done);
+      });
+
+/** Deletes a run folder; a folder Windows still holds is left for the next sweep. */
+export function removeFolder(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch {
+    // Still in use: sweepRunFolders takes it later.
+  }
+}
+
+/** Run folders older than this were left by a crash or a stuck CLI; any answer sweeps them. */
+export const STALE_RUN_MS = 10 * 60 * 1000;
+
+export function sweepRunFolders(root: string, now = Date.now()): void {
+  let names: string[];
+  try {
+    names = readdirSync(root);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    // Only our own run folders: "<provider>-XXXXXX" as mkdtemp makes them.
+    if (!/^[a-z-]+-[A-Za-z0-9]{6}$/.test(name)) continue;
+    const dir = join(root, name);
+    try {
+      if (statSync(dir).isDirectory() && now - statSync(dir).mtimeMs > STALE_RUN_MS)
+        removeFolder(dir);
+    } catch {
+      // Gone already.
+    }
+  }
 }

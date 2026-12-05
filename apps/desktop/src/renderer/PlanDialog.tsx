@@ -7,7 +7,7 @@ import {
 } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isBackdropClick } from './dialog';
+import { isBackdropClick, openModal } from './dialog';
 import { ModelPalette, type ModelChoice } from './ModelPalette';
 import { mainModels, providerOf } from './providers';
 
@@ -69,11 +69,8 @@ export function PlanDialog({
   const [picking, setPicking] = useState<{ for: number; n: number }>({ for: -1, n: 0 });
 
   useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    const frame = requestAnimationFrame(() => requestRef.current?.focus());
     window.orquel.recipes.list().then(setRecipes, () => setRecipes([]));
-    return () => cancelAnimationFrame(frame);
+    return openModal(ref.current, () => requestRef.current);
   }, []);
 
   const modelName = (st: { accountId: string; model: string }) =>

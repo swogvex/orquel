@@ -67,6 +67,16 @@ describe('coordinator plan', () => {
       expect(() => parsePlan(text, choices), text).toThrow('bad-plan');
   });
 
+  it('drops repeated dependencies', () => {
+    const text = JSON.stringify({
+      steps: [
+        { title: 'a', prompt: 'p', model: 0 },
+        { title: 'b', prompt: 'p', model: 0, dependsOn: [0, 0, 0] },
+      ],
+    });
+    expect(parsePlan(text, choices)[1]?.dependsOn).toEqual([0]);
+  });
+
   it('keeps at most eight steps', () => {
     const many = {
       steps: Array.from({ length: 12 }, (_, i) => ({ title: `s${i}`, prompt: 'p', model: 0 })),
@@ -74,10 +84,70 @@ describe('coordinator plan', () => {
     expect(parsePlan(JSON.stringify(many), choices)).toHaveLength(8);
   });
 
+  it('lock paths refuse every Windows trick the black-box pass found', () => {
+    for (const ok of ['notas/datos.md', 'ríos/año.md', 'a (1)/b-c_d.txt', 'src/[id].ts'])
+      expect(LockPath.safeParse(ok).success, ok).toBe(true);
+    for (const bad of [
+      'COM¹',
+      'COM².md',
+      'LPT³',
+      'CONIN$',
+      'conout$.txt',
+      'CLOCK$',
+      'nul .txt',
+      'x/a:b',
+      'file.txt:stream',
+      'a.txt.',
+      'a\nb',
+      'a\tb',
+      '‮gnp.exe',
+      '$env:windir/x',
+    ])
+      expect(LockPath.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    // Surrounding spaces are trimmed, so "a.txt " is the same lock as "a.txt".
+    expect(LockPath.parse('a.txt ')).toBe('a.txt');
+  });
+
+  it('a plan keeps one copy of each path and refuses repeated dependencies', () => {
+    const text = JSON.stringify({
+      steps: [
+        {
+          title: 'a',
+          prompt: 'p',
+          model: 0,
+          files: ['ok/one.txt', 'OK/ONE.TXT', 'ok\\one.txt', 'two.md'],
+        },
+      ],
+    });
+    expect(parsePlan(text, choices)[0]?.files).toEqual(['ok/one.txt', 'two.md']);
+    const step = { title: 't', prompt: 'p', accountId: A, model: 'm', effort: null, files: [] };
+    expect(
+      PlanSteps.safeParse([
+        { ...step, dependsOn: [] },
+        { ...step, dependsOn: [0, 0] },
+      ]).success,
+    ).toBe(false);
+  });
+
   it('lock paths stay inside the project and steps only look back', () => {
     for (const ok of ['src/a.ts', 'docs\\readme.md', 'a b/c.txt'])
       expect(LockPath.safeParse(ok).success, ok).toBe(true);
-    for (const bad of ['/etc/x', '\\\\server\\share', 'C:\\x', '../x', 'a/../../b', 'a|b'])
+    for (const bad of [
+      'CON',
+      'nul.txt',
+      'docs/COM1.md',
+      '%WINDIR%/x',
+      '~/x',
+      '...',
+      'a/./b',
+      'a//b',
+      '/etc/x',
+      '\\\\server\\share',
+      'C:\\x',
+      '../x',
+      'a/../../b',
+      'a|b',
+    ])
       expect(LockPath.safeParse(bad).success, bad).toBe(false);
     const step = { title: 't', prompt: 'p', accountId: A, model: 'm', effort: null, files: [] };
     expect(

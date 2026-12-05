@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  lockKey,
   ProviderErrorInfo,
   ProviderId,
   queueLimit,
@@ -64,9 +65,6 @@ const strings = (raw: string): string[] => {
     return [];
   }
 };
-/** Lock names compare without case or slash style (Windows paths). */
-const lockKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-
 const SELECT = `SELECT t.*, (SELECT COUNT(*) FROM task_steps s WHERE s.task_id = t.id AND s.state = 'done')
   AS steps_done FROM tasks t`;
 
@@ -340,6 +338,8 @@ export class TaskEngine {
 
   /** The kill switch: stops every running call (and its CLI process tree) and holds every queue. */
   pauseAll(): void {
+    // Already paused: nothing to do (a page firing thousands of these must cost nothing).
+    if (this.paused) return;
     this.paused = true;
     for (const live of this.running.values()) {
       live.stop = 'pause';
@@ -350,11 +350,10 @@ export class TaskEngine {
   }
 
   resumeAll(): void {
+    if (!this.paused) return;
     this.paused = false;
-    const paused = this.db().prepare(`SELECT id FROM tasks WHERE state = 'paused'`).all() as {
-      id: string;
-    }[];
-    for (const { id } of paused) this.setState(id, this.keys.has(id) ? 'queued' : 'resumable');
+    // One statement; pump() turns any task whose key is gone (restart) into "resumable".
+    this.db().prepare(`UPDATE tasks SET state = 'queued' WHERE state = 'paused'`).run();
     this.pump();
     this.changed();
   }

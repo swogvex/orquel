@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  lockKey,
   LockPath,
   MAX_PLAN_STEPS,
   PlanStep,
@@ -62,9 +63,12 @@ export function parsePlan(text: string, choices: PlanChoice[]): PlanStep[] {
       effort: null,
       dependsOn: (Array.isArray(st['dependsOn']) ? st['dependsOn'] : [])
         .filter((d): d is number => Number.isInteger(d) && d >= 0 && d < i)
+        .filter((d, at, all) => all.indexOf(d) === at)
         .slice(0, 8),
       files: (Array.isArray(st['files']) ? st['files'] : [])
         .filter((f): f is string => LockPath.safeParse(f).success)
+        // One copy of each path, as the locks compare them (no case, either slash).
+        .filter((f, at, all) => all.findIndex((g) => lockKey(g) === lockKey(f)) === at)
         .slice(0, 20),
     };
   });
