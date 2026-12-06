@@ -1886,8 +1886,12 @@ abbr.palette-cap {
 .chat-log:has(> .chat-empty) {
   /* Named and sized only while empty, so width queries inside conversations are not affected. */
   container: chat-empty / size;
-  /* Safe: in a short panel the text starts at the top instead of being cut off above it. */
-  align-content: safe center;
+  /* One row at least as tall as the log, centred by auto margins: in a short panel the text starts
+     at the top and scrolls instead of being cut off above it. */
+  grid-template-rows: minmax(min-content, 1fr);
+}
+.chat-log > .chat-empty {
+  margin-block: auto;
 }
 .turn {
   display: grid;
@@ -2957,9 +2961,18 @@ abbr.palette-cap {
   }
 }
 
-/* a short panel keeps its words; the welcome Obi steps aside */
+/* a short panel keeps its words: the welcome Obi steps aside and the padding tightens */
 @container chat-empty (height < 26rem) {
+  .chat-empty {
+    padding-block: var(--space-2);
+  }
   .chat-empty .obi {
+    display: none;
+  }
+}
+/* a tiny panel keeps only the title, so its welcome never needs a scrollbar */
+@container chat-empty (height < 9rem) {
+  .chat-empty .empty-body {
     display: none;
   }
 }
@@ -2968,19 +2981,35 @@ abbr.palette-cap {
   transform: translate(2px, 3px);
 }
 
-/* status bar: Obi and its state, in a slot as wide as the longest state so nothing after it moves */
-.status-obi {
+/* Obi beside the composer: its state on the left, the key hints on the right */
+.composer-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--space-4);
+  min-block-size: 18px;
+}
+.composer-obi {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  color: var(--mute);
 }
-.status-obi-text {
+.composer-obi[data-state='error'] {
+  color: var(--danger);
+}
+.composer-obi-text {
   display: grid;
 }
-.status-obi-text > * {
+.composer-obi-text > * {
   grid-area: 1 / 1;
   visibility: hidden;
 }
-.status-obi-text > [data-on] {
+.composer-obi-text > [data-on] {
   visibility: visible;
+}
+/* while the person writes, Obi looks up at the box */
+.composer:has(.composer-input:focus:not(:placeholder-shown)) .composer-obi .obi-idle .obi-eyes {
+  transform: translate(2px, -3px);
 }

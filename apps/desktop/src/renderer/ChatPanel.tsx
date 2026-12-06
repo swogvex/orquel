@@ -9,6 +9,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { useTranslation } from 'react-i18next';
 import { ChatField } from './ChatField';
 import { Obi } from './Obi';
+import { OBI_STATES, obiState, obiStateKey } from './obi-state';
+import { useJustFinished } from './use-just-finished';
 import { readScroll, writeScroll } from './scroll';
 import type { ModelChoice } from './ModelPalette';
 import { errorText, providerOf } from './providers';
@@ -177,6 +179,20 @@ export function ChatPanel({
   const usable = choice && account ? choice : null;
   const meta = account ? providerOf(account.provider) : undefined;
   const streamId = [...writing].find(([, c]) => c === key)?.[0] ?? null;
+  // Obi beside the composer speaks for the conversation on screen.
+  const [justFinished, finish] = useJustFinished();
+  const answer = turns.findLast((turn) => turn.role === 'assistant');
+  const obi = obiState({
+    live: streamId
+      ? [answer?.content || answer?.reasoning ? 'streaming' : 'waiting']
+      : answer?.state === 'error'
+        ? ['error']
+        : [],
+    // shortcut: approvals is 0 until the approvals inbox exists (M6 PR 2).
+    approvals: 0,
+    justFinished,
+    composing: false,
+  });
 
   const liveChanged = () => {
     const map = new Map([...live.current].map(([sid, l]) => [sid, l.conversationId]));
@@ -303,11 +319,12 @@ export function ChatPanel({
           // The provider is idle only when none of its answers is still being written.
           const busy = [...live.current.values()].some((l) => l.provider === entry.provider);
           if (event.stopReason !== 'error' && !busy) report(entry.provider, null);
+          if (event.stopReason !== 'error' && event.stopReason !== 'cancelled') finish();
           liveChanged();
           callbacks.current.onSaved();
         }
       }),
-    [],
+    [finish],
   );
 
   useEffect(() => {
@@ -701,11 +718,25 @@ export function ChatPanel({
             </button>
           )}
         </div>
-        {!compact && (
-          <p className="composer-hint mute small">
-            {t(streamId ? 'chat.keysStreaming' : 'chat.keys')}
-          </p>
-        )}
+        <div className="composer-status">
+          <span className="composer-obi" data-state={obi}>
+            <Obi state={obi} size={18} />
+            {/* Every label sits in the same cell and only the current one shows, so the slot is as
+                wide as the longest and the key hints beside it never move. */}
+            <span className="composer-obi-text small">
+              {OBI_STATES.map((s) => (
+                <span key={s} data-on={s === obi || undefined}>
+                  {t(obiStateKey(s))}
+                </span>
+              ))}
+            </span>
+          </span>
+          {!compact && (
+            <p className="composer-hint mute small">
+              {t(streamId ? 'chat.keysStreaming' : 'chat.keys')}
+            </p>
+          )}
+        </div>
       </form>
     </section>
   );

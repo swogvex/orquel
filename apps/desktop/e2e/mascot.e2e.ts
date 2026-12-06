@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // Obi end to end, against a fake Ollama ("slow" never finishes): the hero and welcome Obi, the
-// status bar state (ready → done → writing) in a slot that never moves the provider dots, and the
-// welcome Obi looking at the composer while the person types.
+// composer state (ready → done → failed → writing) in a slot that never moves the key hints, and
+// both Obis looking at the box while the person types.
 
 const MAIN = join(__dirname, '../out/main/index.js');
 const SHOTS = join(__dirname, '../../../test-results/screens');
@@ -32,6 +32,10 @@ const startOllama = () =>
           const last = (JSON.parse(body) as { messages: { content: string }[] }).messages.at(-1);
           res.writeHead(200, { 'content-type': 'application/x-ndjson' });
           const line = (v: unknown) => res.write(JSON.stringify(v) + '\n');
+          if (last?.content === 'fail') {
+            line({ error: 'boom' });
+            return res.end();
+          }
           line({ message: { role: 'assistant', content: 'echo: ' }, done: false });
           if (last?.content === 'slow') return;
           line({ message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop' });
@@ -73,7 +77,7 @@ async function theme(page: Page, name: 'night' | 'day') {
   await page.getByRole('button', { name: 'conversations', exact: true }).click();
 }
 
-test('obi: hero, welcome, status bar states and listening', async () => {
+test('obi: welcome, composer states and listening', async () => {
   test.skip(!ollama, `port ${PORT} is taken`);
   const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
   const app = await electron.launch({
@@ -88,13 +92,10 @@ test('obi: hero, welcome, status bar states and listening', async () => {
     win?.setContentSize(1280, 800);
   });
   await page.evaluate('window.orquel.app.recoveryStatus()');
-  const state = page.locator('.status-obi-text [data-on]');
+  const state = page.locator('.composer-obi-text [data-on]');
   try {
-    // No providers: the hero already says what is missing, so only the status bar Obi shows.
-    await expect(page.locator('.no-providers .obi')).toHaveCount(0);
-    await expect(state).toHaveText('ready');
-    // Decorative: visible text says the state, so screen readers skip the drawing.
-    await expect(page.locator('.status-obi .obi')).toHaveAttribute('aria-hidden', 'true');
+    // No providers: the hero already says what is missing; the status bar has no Obi either.
+    await expect(page.locator('.obi')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'use local models' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'start' }).click();
@@ -104,20 +105,24 @@ test('obi: hero, welcome, status bar states and listening', async () => {
       .getByRole('dialog', { name: 'model' })
       .getByRole('option', { name: /qwen3:14b/ })
       .dblclick();
-    const welcome = page.locator('.chat-empty .obi');
-    await expect(welcome).toBeVisible();
-    const dot = page.locator('.statusbar .status-button').first();
-    const dotX = async () => (await dot.boundingBox())?.x;
-    const x = await dotX();
+    await expect(page.locator('.chat-empty .obi')).toBeVisible();
+    await expect(state).toHaveText('ready');
+    // Decorative: the text beside it says the state, so screen readers skip the drawing.
+    await expect(page.locator('.composer-obi .obi')).toHaveAttribute('aria-hidden', 'true');
+    // The state slot keeps one width, so the key hints never move when the state changes.
+    const slot = page.locator('.composer-obi-text');
+    const slotWidth = async () => (await slot.boundingBox())?.width;
+    const width = await slotWidth();
     await axe(page);
 
-    // Listening: typing turns the welcome Obi's eyes to the composer; an empty box does not.
+    // Listening: typing turns both Obis' eyes to the box; an empty box does not.
     const eyes = page.locator('.chat-empty .obi-eyes');
     const box = page.getByRole('combobox', { name: 'message' });
     await box.focus();
     await expect(eyes).toHaveCSS('transform', 'none');
     await box.fill('hello');
     await expect(eyes).not.toHaveCSS('transform', 'none');
+    await expect(page.locator('.composer-obi .obi-eyes')).not.toHaveCSS('transform', 'none');
     for (const t of ['night', 'day'] as const) {
       await theme(page, t);
       await box.focus();
@@ -129,26 +134,58 @@ test('obi: hero, welcome, status bar states and listening', async () => {
     // An answer that ends: done for a moment, then ready again.
     await box.press('Enter');
     await expect(state).toHaveText('done');
+    await page.waitForTimeout(400); // colour transition
     await page.screenshot({ path: join(SHOTS, '1280-night-obi-done.png') });
-    expect(await dotX()).toBe(x);
+    await page
+      .locator('.composer')
+      .screenshot({ path: join(SHOTS, '1280-night-obi-done-composer.png') });
+    expect(await slotWidth()).toBe(width);
     await expect(state).toHaveText('ready', { timeout: 5000 });
 
-    // An answer that keeps coming: writing, and still the dots stay put.
+    // A failed answer: red, until the next message.
+    await box.fill('fail');
+    await box.press('Enter');
+    await expect(state).toHaveText('something failed');
+    expect(await slotWidth()).toBe(width);
+    await page.waitForTimeout(400); // colour transition
+    await page.screenshot({ path: join(SHOTS, '1280-night-obi-error.png') });
+    await page
+      .locator('.composer')
+      .screenshot({ path: join(SHOTS, '1280-night-obi-error-composer.png') });
+
+    // An answer that keeps coming: writing.
     await box.fill('slow');
     await box.press('Enter');
     await expect(state).toHaveText('writing the answer');
-    expect(await dotX()).toBe(x);
+    await page.waitForTimeout(400); // colour transition
     await page.screenshot({ path: join(SHOTS, '1280-night-obi-writing.png') });
+    await page
+      .locator('.composer')
+      .screenshot({ path: join(SHOTS, '1280-night-obi-writing-composer.png') });
+    await theme(page, 'day');
+    await page.waitForTimeout(400); // colour transition
+    await page.screenshot({ path: join(SHOTS, '1280-day-obi-writing.png') });
+    await page
+      .locator('.composer')
+      .screenshot({ path: join(SHOTS, '1280-day-obi-writing-composer.png') });
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.setContentSize(960, 640),
+    );
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: join(SHOTS, '960-day-obi-writing.png') });
+    expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
 
     // Reduced motion: no animation runs, the state still reads.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     expect(
       await page.evaluate(
-        () => document.querySelector('.status-obi .obi-ring')?.getAnimations().length,
+        () => document.querySelector('.composer-obi .obi-cursor')?.getAnimations().length,
       ),
     ).toBe(0);
     await expect(state).toHaveText('writing the answer');
+    // Stopping is not "done".
     await page.getByRole('button', { name: 'stop' }).click();
+    await expect(state).toHaveText('ready');
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });
