@@ -8,6 +8,7 @@ import { ChatPanel, type Activity, type ChatAction } from './ChatPanel';
 import { ModelPalette, type ModelChoice } from './ModelPalette';
 import { useAccounts } from './providers';
 import { StatusBar } from './StatusBar';
+import { useJustFinished } from './use-just-finished';
 import { TitleBar } from './TitleBar';
 
 /** `#detached=<conversation id>`: this window shows one conversation of its own. */
@@ -34,6 +35,7 @@ export function DetachedWindow({ initial, id }: { initial: Settings; id: string 
   const [last, setLast] = useState<ModelChoice | null>(null);
   const [paletteRequest, setPaletteRequest] = useState(0);
   const [activity, setActivity] = useState<Partial<Record<ProviderId, Activity>>>({});
+  const [justFinished, track] = useJustFinished();
   const accountList = accounts.state === 'ok' ? accounts.data : [];
   const usable = (c: ModelChoice | null) =>
     c && accountList.some((a) => a.id === c.accountId) ? c : null;
@@ -97,12 +99,13 @@ export function DetachedWindow({ initial, id }: { initial: Settings; id: string 
                 draftKey={draftKey}
                 title={title}
                 onAction={onAction}
-                onActivity={(provider, a) =>
+                onActivity={(provider, a) => {
+                  track(provider, a);
                   setActivity((all) => {
                     const others = Object.entries(all).filter(([p]) => p !== provider);
                     return Object.fromEntries(a ? [...others, [provider, a]] : others);
-                  })
-                }
+                  });
+                }}
                 onConversation={(next) => {
                   setConversationId(next);
                   if (next === null) {
@@ -128,7 +131,12 @@ export function DetachedWindow({ initial, id }: { initial: Settings; id: string 
           </div>
         </div>
       </main>
-      <StatusBar accounts={accountList} activity={activity} onOpen={() => onAction('providers')} />
+      <StatusBar
+        accounts={accountList}
+        activity={activity}
+        justFinished={justFinished}
+        onOpen={() => onAction('providers')}
+      />
       <ModelPalette
         openRequest={paletteRequest}
         accounts={accountList}

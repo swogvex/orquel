@@ -17,6 +17,7 @@ import { ChatPanel, type Activity, type ChatAction } from './ChatPanel';
 import { ComparePanel } from './ComparePanel';
 import { ConversationList } from './ConversationList';
 import { StatusBar } from './StatusBar';
+import { useJustFinished } from './use-just-finished';
 import {
   arrangement,
   MAX_COMPARED_MODELS,
@@ -356,11 +357,14 @@ export function App({ initial }: { initial: Settings }) {
         ×
       </button>
     );
-  const setActivity = (tabId: string, provider: ProviderId, a: Activity | null) =>
+  const [justFinished, track] = useJustFinished();
+  const setActivity = (tabId: string, provider: ProviderId, a: Activity | null) => {
+    track(`${tabId} ${provider}`, a);
     setActivities((all) => {
       const others = Object.entries(all[tabId] ?? {}).filter(([p]) => p !== provider);
       return { ...all, [tabId]: Object.fromEntries(a ? [...others, [provider, a]] : others) };
     });
+  };
   const chat = (tab: Tab, shown: boolean, index: number) =>
     tab.compare ? (
       <ComparePanel
@@ -579,6 +583,7 @@ export function App({ initial }: { initial: Settings }) {
       <StatusBar
         accounts={accountList}
         activity={activity}
+        justFinished={justFinished}
         onOpen={() => onChatAction('providers')}
       />
       {connect.open && (

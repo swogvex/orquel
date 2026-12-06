@@ -2,6 +2,8 @@ import type { AccountInfo, ProviderId } from '@orquel/ipc-contract';
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Activity } from './ChatPanel';
+import { Obi } from './Obi';
+import { OBI_STATES, obiState, obiStateKey } from './obi-state';
 import { errorText, PROVIDERS } from './providers';
 
 type DotState = 'ready' | 'waiting' | 'streaming' | 'error';
@@ -10,6 +12,8 @@ type Props = {
   accounts: AccountInfo[];
   activity: Partial<Record<ProviderId, Activity>>;
   onOpen: () => void;
+  /** An answer ended without error a moment ago (Obi is happy for OBI_DONE_MS). */
+  justFinished: boolean;
 };
 
 /**
@@ -19,7 +23,7 @@ type Props = {
  * All dots share one rhythm: every animation is pinned to the document clock (3.2 s breath = two
  * 1.6 s pulses), so dots added later or changing state never drift apart.
  */
-export function StatusBar({ accounts, activity, onOpen }: Props) {
+export function StatusBar({ accounts, activity, onOpen, justFinished }: Props) {
   const { t } = useTranslation();
   const bar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -27,9 +31,28 @@ export function StatusBar({ accounts, activity, onOpen }: Props) {
       for (const a of dot.getAnimations()) a.startTime = 0;
   });
   const connected = PROVIDERS.filter((p) => accounts.some((a) => a.provider === p.id));
+  // shortcut: approvals is 0 until the approvals inbox exists (M6 PR 2).
+  const obi = obiState({
+    live: Object.values(activity).map((a) => a.state),
+    approvals: 0,
+    justFinished,
+    composing: false,
+  });
 
   return (
     <footer ref={bar} className="statusbar">
+      <span className="status-item status-obi">
+        <Obi state={obi} size={18} />
+        {/* Every label sits in the same cell and only the current one shows, so the slot is as wide
+            as the longest and the provider dots never move when the state changes. */}
+        <span className="status-obi-text">
+          {OBI_STATES.map((s) => (
+            <span key={s} data-on={s === obi || undefined}>
+              {t(obiStateKey(s))}
+            </span>
+          ))}
+        </span>
+      </span>
       {connected.length ? (
         connected.map((p) => {
           const now = activity[p.id];

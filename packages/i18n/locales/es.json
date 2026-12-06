@@ -858,5 +858,16 @@
       "confirm": "quitar",
       "body": "orquel olvida esta carpeta y sus reglas de permisos. la carpeta y sus archivos se quedan en tu disco."
     }
+  },
+  "mascot": {
+    "state": {
+      "idle": "listo",
+      "listening": "escuchando",
+      "thinking": "pensando",
+      "streaming": "escribiendo la respuesta",
+      "done": "hecho",
+      "approval": "necesita tu sí",
+      "error": "algo ha fallado"
+    }
   }
 }

@@ -8,6 +8,7 @@ import { titleFrom } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChatField } from './ChatField';
+import { Obi } from './Obi';
 import { readScroll, writeScroll } from './scroll';
 import type { ModelChoice } from './ModelPalette';
 import { errorText, providerOf } from './providers';
@@ -537,6 +538,7 @@ export function ChatPanel({
           {!turns.length && !loading && !usable && noProviders}
           {!turns.length && !loading && (usable || !noProviders) && (
             <div className="empty chat-empty">
+              <Obi state="idle" size={72} />
               <p className="empty-title">
                 {usable ? t('chat.emptyTitle', { model: usable.name }) : t('chat.chooseTitle')}
               </p>
