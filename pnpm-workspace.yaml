@@ -6,10 +6,6 @@ packages:
 minimumReleaseAge: 10080
 # Lets `VAR=1 cmd` in package scripts work the same on Windows and macOS.
 shellEmulator: true
-# cross-spawn 7.1.x fixes two advisories (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh); owner allowed it
-# one day before the end of its cooldown (2026-12-04). Drop this exclude after 2026-12-06.
-minimumReleaseAgeExclude:
-  - cross-spawn
 overrides:
   cross-spawn: ^7.1.2
 allowBuilds:
