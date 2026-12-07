@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { CoreError } from '../errors';
 import { logActivity } from '../log/activity';
 import { setPermission } from '../permissions';
+import { allow } from './commands';
 import type { Db } from '../storage/db';
 
 export const MAX_PREVIEW = 20_000;
@@ -20,6 +21,8 @@ export interface ApprovalRequest {
   preview: string | null;
   rule: string;
   untrusted: boolean;
+  /** Commands: the list entry "always" adds; null where "always" is not offered. */
+  alwaysEntry: string | null;
 }
 export type ApprovalState = 'pending' | 'allowed' | 'denied' | 'expired';
 export type ApprovalAnswer = 'once' | 'always' | 'deny';
@@ -45,6 +48,7 @@ interface Row {
   preview: string | null;
   rule: string;
   untrusted: number;
+  always_entry: string | null;
   state: ApprovalState;
   decided_at: number | null;
 }
@@ -63,6 +67,7 @@ const toApproval = (r: Row): Approval => ({
   preview: r.preview,
   rule: r.rule,
   untrusted: r.untrusted === 1,
+  alwaysEntry: r.always_entry,
   state: r.state,
   decidedAt: r.decided_at,
 });
@@ -97,8 +102,8 @@ export class Approvals {
     this.db()
       .prepare(
         `INSERT INTO approvals (id, created_at, provider, model, project_id, conversation_id, task_id,
-           run_id, category, action, resource, preview, rule, untrusted, state)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+           run_id, category, action, resource, preview, rule, untrusted, always_entry, state)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
       )
       .run(
         id,
@@ -115,6 +120,7 @@ export class Approvals {
         request.preview?.slice(0, MAX_PREVIEW) ?? null,
         request.rule,
         request.untrusted ? 1 : 0,
+        request.alwaysEntry,
       );
     const answered = new Promise<ApprovalState>((resolve) => {
       this.waiting.set(id, resolve);
@@ -131,10 +137,13 @@ export class Approvals {
     const row = db.prepare("SELECT * FROM approvals WHERE id = ? AND state = 'pending'").get(id) as
       Row | undefined;
     if (!row) throw new CoreError('not-found');
-    // Deleting, commands and the network can never become free; "always" is not offered for them.
-    if (answer === 'always' && row.category !== 'read' && row.category !== 'write')
+    // Deleting and the network never become free; a command joins the allow list only where the
+    // request offered it (never installs or inline code).
+    const command = row.category === 'execute' && row.always_entry !== null;
+    if (answer === 'always' && row.category !== 'read' && row.category !== 'write' && !command)
       throw new CoreError('failed');
-    if (answer === 'always')
+    if (answer === 'always' && command && row.always_entry) allow(db, row.always_entry, now);
+    else if (answer === 'always')
       setPermission(
         db,
         { scope: { kind: 'project', id: row.project_id }, category: row.category, value: 'free' },

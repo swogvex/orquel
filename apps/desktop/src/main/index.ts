@@ -29,6 +29,7 @@ import {
   ConversationId,
   ConversationProjectInput,
   ActivityQuery,
+  AllowlistEntryInput,
   ApprovalAnswerInput,
   UndoInput,
   ToMain,
@@ -531,6 +532,13 @@ function registerProviderIpc(
   onCore(CH.approvalsList, async () => core.request({ cmd: 'approvals.list' }));
   onCore(CH.activityList, async (input) =>
     core.request({ cmd: 'activity.list', query: parse(ActivityQuery, input) }),
+  );
+  onCore(CH.allowlistList, async () => core.request({ cmd: 'allowlist.list' }));
+  onCore(CH.allowlistAdd, async (input) =>
+    core.request({ cmd: 'allowlist.add', ...parse(AllowlistEntryInput, input) }),
+  );
+  onCore(CH.allowlistRemove, async (input) =>
+    core.request({ cmd: 'allowlist.remove', ...parse(AllowlistEntryInput, input) }),
   );
   onCore(CH.runsUndo, async (input) =>
     core.request({ cmd: 'runs.undo', id: parse(UndoInput, input).id }),

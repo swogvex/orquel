@@ -807,7 +807,7 @@
       },
       "execute": {
         "label": "ejecutar",
-        "hint": "comandos de terminal y scripts · instalar siempre pregunta"
+        "hint": "comandos de terminal y scripts · la lista de abajo corre sin preguntar · las instalaciones siempre preguntan"
       },
       "network": {
         "label": "red",
@@ -880,7 +880,8 @@
       "list_files": "listar",
       "read_file": "leer",
       "write_file": "escribir",
-      "delete_file": "borrar"
+      "delete_file": "borrar",
+      "run_command": "ejecutar"
     },
     "state": {
       "asking": "espera tu sí",
@@ -888,7 +889,10 @@
       "done": "hecho",
       "refused": "rechazado",
       "failed": "falló"
-    }
+    },
+    "exitCode": "código de salida {code}",
+    "output": "salida",
+    "noOutput": "(sin salida)"
   },
   "approval": {
     "title": "¿{action} {path}?",
@@ -898,14 +902,17 @@
       "provider": "una regla de este proveedor lo pide.",
       "project": "una regla de este proyecto lo pide.",
       "askAll": "\"preguntar todo\" está activado: nada se hace sin tu sí.",
-      "untrusted": "el modelo acaba de leer un archivo: después, las acciones sensibles siempre preguntan."
+      "untrusted": "el modelo acaba de leer un archivo: después, las acciones sensibles siempre preguntan.",
+      "install": "las instalaciones y el código escrito en la propia línea siempre preguntan."
     },
     "preview": "ver el contenido nuevo",
     "deny": "denegar",
     "always": "siempre en {project}",
     "thisProject": "este proyecto",
     "once": "permitir una vez",
-    "failed": "tu respuesta no llegó. inténtalo de nuevo."
+    "failed": "tu respuesta no llegó. inténtalo de nuevo.",
+    "commandNote": "un comando puede cambiar cualquier archivo de la carpeta, y \"deshacer\" no puede devolver esos cambios.",
+    "alwaysCommand": "permitir siempre este comando"
   },
   "approvals": {
     "title": "aprobaciones",
@@ -960,7 +967,9 @@
       "provider": "regla del proveedor",
       "project": "regla del proyecto",
       "askAll": "preguntar todo",
-      "untrusted": "tras una lectura"
+      "untrusted": "tras una lectura",
+      "install": "instalación o código en línea",
+      "command": "nunca se ejecuta"
     },
     "detail": {
       "model": "modelo",
@@ -974,5 +983,23 @@
     "body": "cada archivo vuelve a como estaba antes de esta respuesta; los archivos que creó van a la papelera. lo que hayas editado en esos archivos desde entonces se pierde.",
     "confirm": "deshacer cambios",
     "done": "{count, plural, one {# archivo restaurado} other {# archivos restaurados}}"
+  },
+  "allowlist": {
+    "title": "comandos que corren sin preguntar",
+    "hint": "un comando corre al momento si empieza por uno de estos. las instalaciones, el código escrito en la propia línea, la red y las consolas (cmd, powershell…) nunca. si el modelo cambió un archivo, estos también preguntan.",
+    "newLabel": "comando para añadir",
+    "placeholder": "escribe para filtrar, o añade p. ej. pnpm test",
+    "add": "añadir",
+    "added": "\"{entry}\" añadido",
+    "removed": "\"{entry}\" quitado",
+    "refused": "ese comando no puede correr sin preguntar (instalaciones, código en línea, red, consolas o caracteres especiales).",
+    "failed": "no se pudo cambiar la lista. inténtalo de nuevo.",
+    "loading": "leyendo la lista…",
+    "error": "no se pudo leer la lista. inténtalo de nuevo.",
+    "empty": "la lista está vacía: todos los comandos preguntan.",
+    "remove": "quitar",
+    "removeLabel": "quitar {entry}",
+    "noMatch": "ningún comando de la lista coincide. pulsa añadir para ponerlo.",
+    "count": "{count, plural, one {# comando} other {# comandos}}"
   }
 }

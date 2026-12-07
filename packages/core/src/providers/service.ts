@@ -473,6 +473,7 @@ export class ProviderService {
             runId: answerId,
             signal: controller.signal,
             untrusted: false,
+            wrote: false,
             onStep: (step) => {
               // The last state of each call is kept with the answer.
               steps.set(step.id, step);

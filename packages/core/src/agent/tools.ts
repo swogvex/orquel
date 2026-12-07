@@ -1,4 +1,5 @@
 import { ToolName, type Project, type ProviderId, type ToolStep } from '@orquel/ipc-contract';
+import { statSync } from 'node:fs';
 import { z } from 'zod';
 import { CoreError } from '../errors';
 import { logActivity } from '../log/activity';
@@ -7,6 +8,16 @@ import type { ToolCall, ToolSpec } from '../providers/types';
 import type { Db } from '../storage/db';
 import { MAX_PREVIEW, type Approvals } from './approvals';
 import { listDir, MAX_FILE_BYTES, readText, removeFile, resolveIn, writeText } from './files';
+import {
+  checkCommand,
+  classify,
+  commandLine,
+  findProgram,
+  isAllowed,
+  MAX_ARGS,
+  parseEntry,
+  runProgram,
+} from './commands';
 import { keepOriginal } from './snapshots';
 
 const path = {
@@ -41,6 +52,26 @@ export const FILE_TOOLS: ToolSpec[] = [
     description: 'Sends a file to the recycle bin. The user is always asked first.',
     parameters: { type: 'object', properties: { path }, required: ['path'] },
   },
+  {
+    name: 'run_command',
+    description:
+      'Runs one program in the project folder, without a shell: give the program name and each ' +
+      'argument separately (no pipes, redirection or "&&"). Commands on the user allow list ' +
+      'run at once; others wait for the user. Stops after 2 minutes. Returns the exit code and ' +
+      'output. File changes made by a command cannot be undone.',
+    parameters: {
+      type: 'object',
+      properties: {
+        command: {
+          type: 'string',
+          description: 'Program name found on PATH, e.g. "git" or "pnpm".',
+        },
+        args: { type: 'array', items: { type: 'string' }, description: 'Arguments, one per item.' },
+        cwd: { ...path, description: 'Folder to run in, relative to the project; "" is its root.' },
+      },
+      required: ['command', 'args'],
+    },
+  },
 ];
 
 const Path = z.string().max(1000);
@@ -49,12 +80,18 @@ const ARGS = {
   read_file: z.object({ path: Path }),
   write_file: z.object({ path: Path, content: z.string().max(MAX_FILE_BYTES) }),
   delete_file: z.object({ path: Path }),
+  run_command: z.object({
+    command: z.string().max(64),
+    args: z.array(z.string().max(4000)).max(MAX_ARGS).default([]),
+    cwd: Path.default(''),
+  }),
 } satisfies Record<ToolName, z.ZodType>;
 const CATEGORY = {
   list_files: 'read',
   read_file: 'read',
   write_file: 'write',
   delete_file: 'delete',
+  run_command: 'execute',
 } as const satisfies Record<ToolName, ToolStep['category']>;
 
 /** Everything one answer's tool calls need; `untrusted` turns on after the first read. */
@@ -70,6 +107,8 @@ export interface ToolRun {
   runId: string;
   signal: AbortSignal;
   untrusted: boolean;
+  /** The model changed a file in this run: listed commands (which may run project scripts) ask. */
+  wrote: boolean;
   /** Each change of a call's state, for the chat. */
   onStep: (step: ToolStep) => void;
 }
@@ -83,7 +122,8 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
   const known = (ToolName.options as readonly string[]).includes(call.name);
   const tool = (known ? call.name : 'read_file') as ToolName;
   const parsed = known ? ARGS[tool].safeParse(call.args) : null;
-  const rawPath = parsed?.success ? parsed.data.path : '';
+  const data = parsed?.success ? (parsed.data as Record<string, unknown>) : {};
+  const rawPath = String(data['cwd'] ?? data['path'] ?? '');
   const step: ToolStep = {
     id: call.id.slice(0, 200) || 'call',
     tool,
@@ -94,16 +134,20 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
     preview: null,
     rule: '',
     error: null,
+    command: null,
+    output: null,
+    exitCode: null,
+    canAlways: CATEGORY[tool] === 'read' || CATEGORY[tool] === 'write',
   };
   const log = (decision: 'free' | 'allowed' | 'denied' | 'blocked', result?: 'ok' | 'failed') =>
     logActivity(run.db, {
       kind: `agent.${tool}`,
       actor: run.provider,
-      summary: `${tool} ${step.path}`,
+      summary: `${tool} ${step.command ?? step.path}`,
       model: run.model,
       projectId: run.project.id,
       conversationId: run.conversationId,
-      resource: step.path,
+      resource: step.command ?? step.path,
       rule: step.rule,
       decision,
       ...(result ? { result } : {}),
@@ -115,28 +159,65 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
   if (!known || !parsed?.success)
     return end('failed', `error: ${known ? 'bad arguments' : 'unknown tool'}`, 'bad-call');
 
-  const content = String((parsed.data as Record<string, unknown>)['content'] ?? '');
+  const content = String(data['content'] ?? '');
+  let target: ReturnType<typeof resolveIn>;
   try {
-    step.path = resolveIn(run.project, rawPath).rel;
+    target = resolveIn(run.project, rawPath);
+    step.path = target.rel;
   } catch {
     step.rule = 'outside';
     log('blocked');
     return end('refused', 'refused: that path is outside the project', 'outside');
+  }
+  // Commands: what the program is decides the category, and whether "always" may be offered.
+  const command = String(data['command'] ?? '');
+  const args = (data['args'] ?? []) as string[];
+  let alwaysAsk = false;
+  let program = '';
+  if (tool === 'run_command') {
+    step.command = commandLine(command, args);
+    try {
+      checkCommand(command, args);
+    } catch {
+      return end('failed', 'error: give a plain program name and separate arguments', 'bad-call');
+    }
+    const kind = classify(command, args);
+    if (kind.kind === 'blocked') {
+      step.rule = 'command';
+      log('blocked');
+      return end('refused', 'refused: this program is never run by agents', 'blocked');
+    }
+    step.category = kind.category;
+    alwaysAsk = kind.alwaysAsk;
+    step.canAlways = kind.category === 'execute' && !alwaysAsk;
+    try {
+      program = findProgram(command, run.project.path);
+    } catch {
+      return end('failed', `error: ${command} was not found on this computer`, 'not-found');
+    }
   }
   const verdict = decide(run.db, {
     provider: run.provider,
     projectId: run.project.id,
     category: step.category,
     untrusted: run.untrusted,
+    allowlisted: tool === 'run_command' && !run.wrote && isAllowed(run.db, command, args),
   });
-  step.rule = verdict.rule;
+  step.rule = alwaysAsk && verdict.verdict === 'allow' ? 'install' : verdict.rule;
   if (verdict.verdict === 'deny') {
     log('blocked');
     return end('refused', 'refused: a permission rule blocks this', 'blocked');
   }
   let decision: 'free' | 'allowed' = 'free';
-  if (verdict.verdict === 'ask') {
+  if (verdict.verdict === 'ask' || alwaysAsk) {
     if (tool === 'write_file') step.preview = content.slice(0, MAX_PREVIEW);
+    let alwaysEntry: string | null = null;
+    if (step.canAlways && tool === 'run_command')
+      try {
+        alwaysEntry = parseEntry(step.command ?? '').join(' ');
+      } catch {
+        step.canAlways = false;
+      }
     const { id, answer: asked } = run.approvals.ask(
       {
         provider: run.provider,
@@ -147,10 +228,11 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
         runId: run.runId,
         category: step.category,
         action: tool,
-        resource: step.path,
+        resource: step.command ?? step.path,
         preview: step.preview,
         rule: step.rule,
         untrusted: run.untrusted,
+        alwaysEntry,
       },
       run.signal,
     );
@@ -188,10 +270,24 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
       run.untrusted = true;
     } else if (tool === 'write_file') {
       writeText(run.project, step.path, content, keep);
+      run.wrote = true;
       answer = 'written';
-    } else {
+    } else if (tool === 'delete_file') {
       await removeFile(run.project, step.path, run.trash, keep);
+      run.wrote = true;
       answer = 'sent to the recycle bin';
+    } else {
+      if (!statSync(target.abs).isDirectory()) throw new CoreError('not-a-folder');
+      const result = await runProgram(program, args, target.abs, run.signal);
+      // A command may change anything in the folder, and its output is text from outside.
+      run.wrote = true;
+      run.untrusted = true;
+      step.exitCode = result.exitCode;
+      step.output = result.output.slice(-20_000);
+      if (run.signal.aborted) throw new CoreError('failed');
+      answer =
+        (result.timedOut ? 'stopped: it ran past 2 minutes\n' : '') +
+        `exit code: ${result.exitCode ?? 'none'}\n${result.output}`;
     }
     log(decision, 'ok');
     return end('done', answer);

@@ -807,7 +807,7 @@
       },
       "execute": {
         "label": "run",
-        "hint": "terminal commands and scripts · installs always ask"
+        "hint": "terminal commands and scripts · the list below runs without asking · installs always ask"
       },
       "network": {
         "label": "network",
@@ -880,7 +880,8 @@
       "list_files": "list",
       "read_file": "read",
       "write_file": "write",
-      "delete_file": "delete"
+      "delete_file": "delete",
+      "run_command": "run"
     },
     "state": {
       "asking": "waiting for your yes",
@@ -888,7 +889,10 @@
       "done": "done",
       "refused": "refused",
       "failed": "failed"
-    }
+    },
+    "exitCode": "exit code {code}",
+    "output": "output",
+    "noOutput": "(no output)"
   },
   "approval": {
     "title": "{action} {path}?",
@@ -898,14 +902,17 @@
       "provider": "a rule for this provider asks for this.",
       "project": "a rule for this project asks for this.",
       "askAll": "\"ask everything\" is on: nothing runs without your yes.",
-      "untrusted": "the model just read a file: after that, sensitive actions always ask."
+      "untrusted": "the model just read a file: after that, sensitive actions always ask.",
+      "install": "installs and code written on the command line always ask."
     },
     "preview": "see the new content",
     "deny": "deny",
     "always": "always in {project}",
     "thisProject": "this project",
     "once": "allow once",
-    "failed": "your answer did not arrive. try again."
+    "failed": "your answer did not arrive. try again.",
+    "commandNote": "a command can change any file in the folder, and \"undo\" cannot put those changes back.",
+    "alwaysCommand": "always allow this command"
   },
   "approvals": {
     "title": "approvals",
@@ -960,7 +967,9 @@
       "provider": "provider rule",
       "project": "project rule",
       "askAll": "ask everything",
-      "untrusted": "after a read"
+      "untrusted": "after a read",
+      "install": "install or inline code",
+      "command": "never run"
     },
     "detail": {
       "model": "model",
@@ -974,5 +983,23 @@
     "body": "each file goes back to how it was before this answer; files it created go to the recycle bin. edits you made to those files since then are lost.",
     "confirm": "undo changes",
     "done": "{count, plural, one {# file put back} other {# files put back}}"
+  },
+  "allowlist": {
+    "title": "commands that run without asking",
+    "hint": "a command runs at once when it starts with one of these. installs, code written on the command line, the network and consoles (cmd, powershell…) never do. after the model changes a file, these ask too.",
+    "newLabel": "command to add",
+    "placeholder": "type to filter, or add e.g. pnpm test",
+    "add": "add",
+    "added": "\"{entry}\" added",
+    "removed": "\"{entry}\" removed",
+    "refused": "that command cannot run without asking (installs, inline code, network, consoles or special characters).",
+    "failed": "could not change the list. try again.",
+    "loading": "reading the list…",
+    "error": "could not read the list. try again.",
+    "empty": "the list is empty: every command asks.",
+    "remove": "remove",
+    "removeLabel": "remove {entry}",
+    "noMatch": "no command on the list matches. press add to put it there.",
+    "count": "{count, plural, one {# command} other {# commands}}"
   }
 }

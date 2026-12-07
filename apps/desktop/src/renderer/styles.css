@@ -3292,3 +3292,67 @@ abbr.palette-cap {
   align-items: center;
   gap: var(--space-3);
 }
+
+/* ── agent commands ────────────────────────────────────── */
+
+/* A command's output opens under its step, in its own scroll pane; it never widens the chat. */
+.tool-output {
+  grid-column: 2 / -1;
+  min-inline-size: 0;
+  contain: inline-size;
+}
+.tool-output pre {
+  max-block-size: 16lh;
+  margin: var(--space-1) 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--line);
+  white-space: pre;
+}
+.tool-output pre:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: -2px;
+}
+.allowlist {
+  display: grid;
+  gap: var(--space-3);
+  margin-block-start: var(--space-9);
+}
+.allowlist .setting-hint {
+  max-inline-size: 72ch;
+}
+.allowlist-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.allowlist-add .field {
+  flex: 1 1 24ch;
+  min-inline-size: 0;
+  max-inline-size: 48ch;
+}
+/* Entries in columns as wide as the longest one fits; each truncates with a tooltip. */
+.allowlist-entries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-1) var(--space-4);
+  max-block-size: 22rem;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  overflow-y: auto;
+  list-style: none;
+}
+.allowlist-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding-block: var(--space-1);
+  border-block-end: 1px solid var(--line);
+}
+.allowlist-entry code {
+  min-inline-size: 0;
+  font-size: var(--text-13);
+}

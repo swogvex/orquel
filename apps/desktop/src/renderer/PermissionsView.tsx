@@ -1,3 +1,4 @@
+import { AllowlistEditor } from './AllowlistEditor';
 import {
   PERMISSION_CHOICES,
   type PermissionMode,
@@ -203,6 +204,7 @@ export function PermissionsView({
             })}
           </>
         )}
+        <AllowlistEditor />
         <div className="note">
           <p className="danger">
             <span aria-hidden="true">× </span>

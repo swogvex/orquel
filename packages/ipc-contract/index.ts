@@ -391,7 +391,13 @@ export const ConversationList = z.strictObject({
 export type ConversationList = z.infer<typeof ConversationList>;
 
 /** File tools an API model may call in a chat that works in a project. */
-export const ToolName = z.enum(['list_files', 'read_file', 'write_file', 'delete_file']);
+export const ToolName = z.enum([
+  'list_files',
+  'read_file',
+  'write_file',
+  'delete_file',
+  'run_command',
+]);
 export type ToolName = z.infer<typeof ToolName>;
 /** One tool call as the chat shows it, from asking to its end. */
 export const ToolStep = z.strictObject({
@@ -399,8 +405,14 @@ export const ToolStep = z.strictObject({
   tool: ToolName,
   /** Inside the project, as the model gave it (already checked when it is not 'refused'). */
   path: z.string().max(1000),
-  category: z.enum(['read', 'write', 'delete']),
+  category: z.enum(['read', 'write', 'delete', 'execute', 'network']),
   state: z.enum(['asking', 'running', 'done', 'refused', 'failed']),
+  /** Commands: the line as the user reads it, its output (end kept) and exit code. */
+  command: z.string().max(5000).nullable().default(null),
+  output: z.string().max(20_000).nullable().default(null),
+  exitCode: z.number().int().nullable().default(null),
+  /** Whether the card may offer "always" (never for deletes, installs, inline code, network). */
+  canAlways: z.boolean().default(false),
   /** While asking: the approval to answer. */
   approvalId: z.uuid().nullable(),
   /** What a write would put in the file (capped), shown as text only. */
@@ -796,6 +808,7 @@ export const Approval = z.strictObject({
   preview: z.string().nullable(),
   rule: z.string(),
   untrusted: z.boolean(),
+  alwaysEntry: z.string().nullable(),
   state: z.enum(['pending', 'allowed', 'denied', 'expired']),
   decidedAt: z.number().nullable(),
 });
@@ -824,6 +837,8 @@ export const ActivityRow = z.strictObject({
   conversationId: z.string().nullable(),
 });
 export type ActivityRow = z.infer<typeof ActivityRow>;
+/** A command the allow list lets run free: program name and its first arguments. */
+export const AllowlistEntryInput = z.strictObject({ entry: z.string().min(1).max(200) });
 export const UndoInput = z.strictObject({ id: z.uuid() });
 export const UndoResult = z.strictObject({ restored: z.number().int(), removed: z.number().int() });
 export type UndoResult = z.infer<typeof UndoResult>;
@@ -936,6 +951,9 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('conversations.setProject'), ...ConversationProjectInput.shape }),
   z.strictObject({ cmd: z.literal('approvals.answer'), ...ApprovalAnswerInput.shape }),
   z.strictObject({ cmd: z.literal('approvals.list') }),
+  z.strictObject({ cmd: z.literal('allowlist.list') }),
+  z.strictObject({ cmd: z.literal('allowlist.add'), ...AllowlistEntryInput.shape }),
+  z.strictObject({ cmd: z.literal('allowlist.remove'), ...AllowlistEntryInput.shape }),
   z.strictObject({ cmd: z.literal('activity.list'), query: ActivityQuery }),
   /** Puts back the files an answer changed; `id` is the answer's message id. */
   z.strictObject({ cmd: z.literal('runs.undo'), ...UndoInput.shape }),
@@ -974,6 +992,9 @@ export const CoreResult = {
   'conversations.setProject': z.null(),
   'approvals.answer': z.null(),
   'approvals.list': z.array(Approval),
+  'allowlist.list': z.array(z.string()),
+  'allowlist.add': z.array(z.string()),
+  'allowlist.remove': z.array(z.string()),
   'activity.list': z.array(ActivityRow),
   'runs.undo': UndoResult,
   'cli.signIn': z.null(),
