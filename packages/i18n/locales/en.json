@@ -635,7 +635,11 @@
     "editHint": "enter sends · esc cancels · the old version stays",
     "prevVersion": "previous version",
     "nextVersion": "next version",
-    "version": "version {n} of {count}"
+    "version": "version {n} of {count}",
+    "project": {
+      "label": "project",
+      "none": "no project"
+    }
   },
   "app": {
     "preparing": "preparing encrypted storage…",
@@ -869,5 +873,38 @@
       "approval": "needs your yes",
       "error": "something failed"
     }
+  },
+  "tool": {
+    "title": "what the model did in the project",
+    "name": {
+      "list_files": "list",
+      "read_file": "read",
+      "write_file": "write",
+      "delete_file": "delete"
+    },
+    "state": {
+      "asking": "waiting for your yes",
+      "running": "working",
+      "done": "done",
+      "refused": "refused",
+      "failed": "failed"
+    }
+  },
+  "approval": {
+    "title": "{action} {path}?",
+    "rule": {
+      "mode": "the permission mode asks for this.",
+      "global": "a global rule asks for this.",
+      "provider": "a rule for this provider asks for this.",
+      "project": "a rule for this project asks for this.",
+      "askAll": "\"ask everything\" is on: nothing runs without your yes.",
+      "untrusted": "the model just read a file: after that, sensitive actions always ask."
+    },
+    "preview": "see the new content",
+    "deny": "deny",
+    "always": "always in {project}",
+    "thisProject": "this project",
+    "once": "allow once",
+    "failed": "your answer did not arrive. try again."
   }
 }

@@ -105,6 +105,8 @@ export const CH = {
   permissionsGet: 'permissions:get',
   permissionsSet: 'permissions:set',
   permissionsSetMode: 'permissions:set-mode',
+  conversationsSetProject: 'conversations:set-project',
+  approvalsAnswer: 'approvals:answer',
   detach: 'window:detach',
   toMain: 'window:to-main',
   fromWindow: 'window:from-window',
@@ -168,6 +170,8 @@ export interface OrquelApi {
     /** Pinned first, then most recently used; `total` counts matches past the limit too. */
     list(input: ConversationListInput): Promise<ConversationList>;
     get(id: string): Promise<ConversationDetail>;
+    /** Lets the conversation's model work in a project with file tools; null = chat only. */
+    setProject(id: string, projectId: string | null): Promise<void>;
     /** Rename, pin or archive. */
     update(input: ConversationUpdate): Promise<void>;
     /** To the trash (emptied after 30 days). */
@@ -248,6 +252,10 @@ export interface OrquelApi {
     /** Sets one rule (null: inherit again) and returns the scope's rules. */
     set(input: PermissionSetInput): Promise<PermissionView>;
     setMode(mode: PermissionMode): Promise<void>;
+  };
+  approvals: {
+    /** Answers an agent action waiting in a chat: once, always for its project, or no. */
+    answer(id: string, answer: 'once' | 'always' | 'deny'): Promise<void>;
   };
   cli: {
     /** Opens the CLI's own sign-in (Claude Code, Copilot, Codex) in a console window. */

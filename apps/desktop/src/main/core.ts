@@ -5,8 +5,8 @@ import {
   type ChatEvent,
   type CoreRequest,
 } from '@orquel/ipc-contract';
-import { app, MessageChannelMain, utilityProcess } from 'electron';
-import { join } from 'node:path';
+import { app, MessageChannelMain, shell, utilityProcess } from 'electron';
+import { isAbsolute, join } from 'node:path';
 
 const TIMEOUT_MS = 30_000;
 
@@ -101,8 +101,19 @@ export function startCore(
 
   port1.on('message', ({ data }) => {
     const event = CoreEvent.safeParse(data);
-    if (event.success)
-      return event.data.event === 'chat' ? onChat(event.data.data) : onTasksChanged();
+    if (event.success) {
+      const e = event.data;
+      if (e.event === 'trash') {
+        // The core checked the path is inside a project; the recycle bin keeps it recoverable.
+        const reply = (ok: boolean) => port1.postMessage({ trashed: e.data.id, ok });
+        if (!isAbsolute(e.data.path)) return reply(false);
+        return void shell.trashItem(e.data.path).then(
+          () => reply(true),
+          () => reply(false),
+        );
+      }
+      return e.event === 'chat' ? onChat(e.data) : onTasksChanged();
+    }
     const reply = CoreReply.safeParse(data);
     if (!reply.success) return;
     const r = reply.data;

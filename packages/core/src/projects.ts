@@ -111,6 +111,7 @@ export function removeProject(db: Db, id: string, now = Date.now()): void {
   if (!project) throw new CoreError('not-found');
   transaction(db, () => {
     db.prepare("DELETE FROM permission_rules WHERE scope = 'project' AND scope_id = ?").run(id);
+    db.prepare('UPDATE conversations SET project_id = NULL WHERE project_id = ?').run(id);
     db.prepare('DELETE FROM projects WHERE id = ?').run(id);
   });
   logActivity(db, { kind: 'project.removed', actor: 'user', summary: project.name }, now);

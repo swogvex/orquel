@@ -6,13 +6,46 @@ import type {
   ProviderErrorKind,
 } from '@orquel/ipc-contract';
 
+/** A tool the model may call; `parameters` is a JSON Schema object. */
+export interface ToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+/** One tool call the model asked for; `args` is untrusted until the tool validates it. */
+export interface ToolCall {
+  id: string;
+  name: string;
+  args: unknown;
+}
+/**
+ * A conversation during a tool loop: plain messages, the model's own turn that asked for tools
+ * (`raw` is that provider's message, replayed as is: thinking signatures, reasoning items) and the
+ * result of each call.
+ */
+export type LoopMessage =
+  | ChatMessage
+  | { role: 'calls'; raw: unknown; calls: ToolCall[] }
+  | { role: 'result'; call: ToolCall; content: string };
+
 /** What an adapter streams back; the service tags each part with the stream id. */
 export type StreamPart =
   | { type: 'text'; delta: string }
   | { type: 'reasoning'; delta: string }
   | { type: 'usage'; input: number; output: number }
   | { type: 'limits'; limits: ApiLimits }
+  /** The model stopped to call tools: run them, append `calls` and the results, and send again. */
+  | { type: 'calls'; raw: unknown; calls: ToolCall[] }
   | { type: 'done'; stopReason: string };
+
+/** Parses a tool call's JSON arguments; anything unreadable becomes null for the tool to refuse. */
+export function parseArgs(json: string): unknown {
+  try {
+    return JSON.parse(json || '{}') as unknown;
+  } catch {
+    return null;
+  }
+}
 
 export interface SendRequest {
   key: string | null;
@@ -21,9 +54,11 @@ export interface SendRequest {
   model: string;
   /** Cached info for `model`, when we have it (max output, effort levels). */
   info: ModelInfo | undefined;
-  messages: ChatMessage[];
+  messages: LoopMessage[];
   effort: string | null;
   signal: AbortSignal;
+  /** Offered only when the model reports tool use and the chat works in a project. */
+  tools?: ToolSpec[];
 }
 
 /**

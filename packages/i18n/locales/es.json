@@ -635,7 +635,11 @@
     "editHint": "enter envía · esc cancela · la versión anterior se queda",
     "prevVersion": "versión anterior",
     "nextVersion": "versión siguiente",
-    "version": "versión {n} de {count}"
+    "version": "versión {n} de {count}",
+    "project": {
+      "label": "proyecto",
+      "none": "sin proyecto"
+    }
   },
   "app": {
     "preparing": "preparando el almacenamiento cifrado…",
@@ -869,5 +873,38 @@
       "approval": "necesita tu sí",
       "error": "algo ha fallado"
     }
+  },
+  "tool": {
+    "title": "lo que hizo el modelo en el proyecto",
+    "name": {
+      "list_files": "listar",
+      "read_file": "leer",
+      "write_file": "escribir",
+      "delete_file": "borrar"
+    },
+    "state": {
+      "asking": "espera tu sí",
+      "running": "trabajando",
+      "done": "hecho",
+      "refused": "rechazado",
+      "failed": "falló"
+    }
+  },
+  "approval": {
+    "title": "¿{action} {path}?",
+    "rule": {
+      "mode": "el modo de permisos lo pide.",
+      "global": "una regla global lo pide.",
+      "provider": "una regla de este proveedor lo pide.",
+      "project": "una regla de este proyecto lo pide.",
+      "askAll": "\"preguntar todo\" está activado: nada se hace sin tu sí.",
+      "untrusted": "el modelo acaba de leer un archivo: después, las acciones sensibles siempre preguntan."
+    },
+    "preview": "ver el contenido nuevo",
+    "deny": "denegar",
+    "always": "siempre en {project}",
+    "thisProject": "este proyecto",
+    "once": "permitir una vez",
+    "failed": "tu respuesta no llegó. inténtalo de nuevo."
   }
 }

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChatMessage, ProviderId } from '@orquel/ipc-contract';
-import { ProviderError } from './types';
+import { ProviderError, type LoopMessage } from './types';
 
 /**
  * What every external agent (ADR-025) shares: the user's own, unmodified CLI is found where its
@@ -123,7 +123,11 @@ export function openSignIn(provider: ProviderId, now = Date.now()): void {
 }
 
 /** One prompt from the whole conversation: the CLI keeps no session of ours, so it gets the history each time. */
-export function toPrompt(messages: ChatMessage[]): string {
+export function toPrompt(loop: LoopMessage[]): string {
+  // CLIs are never offered Orquel's tools, so only plain messages reach them.
+  const messages = loop.filter(
+    (m): m is ChatMessage => m.role === 'user' || m.role === 'assistant',
+  );
   if (messages.length === 1) return messages[0]?.content ?? '';
   // shortcut: the history travels as a transcript; switch to `--resume` sessions if answers suffer.
   const turns = messages.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`);

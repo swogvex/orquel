@@ -9,7 +9,9 @@ import {
   type ConversationUpdate,
   type StoredTurn,
   titleFrom,
+  ToolStep,
 } from '@orquel/ipc-contract';
+import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { CoreError } from './errors';
 import { transaction, type Db } from './storage/db';
@@ -49,6 +51,8 @@ type MessageRow = {
   provider: string | null;
   state: StoredTurn['state'];
   error: string | null;
+  /** Missing in rows read through older schemas (tests). */
+  steps?: string | null;
 };
 
 const SUMMARY = `
@@ -64,6 +68,19 @@ const VIEW = {
 
 /** A provider id or error saved by an older or newer app reads as unknown instead of failing. */
 const providerOf = (value: string | null) => ProviderId.safeParse(value).data ?? null;
+/** Stored steps, or none when the row has none or they no longer read (never breaks the chat). */
+const stepsOf = (value: string | null | undefined): ToolStep[] => {
+  try {
+    return (
+      z
+        .array(ToolStep)
+        .max(500)
+        .safeParse(JSON.parse(value ?? '[]')).data ?? []
+    );
+  } catch {
+    return [];
+  }
+};
 const errorOf = (value: string | null) => {
   try {
     return ProviderErrorInfo.safeParse(JSON.parse(value ?? 'null')).data ?? null;
@@ -153,6 +170,7 @@ const toTurn = (m: MessageRow, all: MessageRow[]): StoredTurn => {
     state: m.state,
     error: errorOf(m.error),
     branches: siblings.length > 1 ? siblings : [],
+    steps: stepsOf(m.steps),
   };
 };
 
@@ -170,7 +188,20 @@ export function getConversation(db: Db, id: string): ConversationDetail {
           effort: row.effort,
         }
       : null;
-  return { ...summary(row), choice, turns };
+  const { project_id: projectId } = db
+    .prepare('SELECT project_id FROM conversations WHERE id = ?')
+    .get(id) as { project_id: string | null };
+  return { ...summary(row), choice, turns, projectId };
+}
+
+/** Lets the conversation's model work in a project folder (with file tools), or stops it. */
+export function setConversationProject(db: Db, id: string, projectId: string | null): void {
+  if (projectId && !db.prepare('SELECT 1 FROM projects WHERE id = ?').get(projectId))
+    throw new CoreError('not-found');
+  const changed = db
+    .prepare('UPDATE conversations SET project_id = ? WHERE id = ?')
+    .run(projectId, id).changes;
+  if (!changed) throw new CoreError('not-found');
 }
 
 /** Shows another version of a message: the branch continues with its newest messages. */
@@ -351,6 +382,7 @@ export type Answer = {
   reasoning: string;
   state: Exclude<StoredTurn['state'], 'streaming'>;
   error: ProviderErrorInfo | null;
+  steps?: ToolStep[];
 };
 
 /** What a compare column asked, of which model: enough to save it as a turn. */
@@ -424,12 +456,13 @@ export function appendTurn(
 /** Saves a finished answer (also stopped or failed ones). A deleted conversation is ignored. */
 export function finishTurn(db: Db, answerId: string, answer: Answer): void {
   db.prepare(
-    'UPDATE messages SET content = ?, reasoning = ?, state = ?, error = ? WHERE id = ?',
+    'UPDATE messages SET content = ?, reasoning = ?, state = ?, error = ?, steps = ? WHERE id = ?',
   ).run(
     answer.content,
     answer.reasoning,
     answer.state,
     answer.error ? JSON.stringify(answer.error) : null,
+    answer.steps?.length ? JSON.stringify(answer.steps) : null,
     answerId,
   );
 }

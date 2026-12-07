@@ -33,8 +33,10 @@ function setup(reply: (history: ChatMessage[]) => string[] = () => ['ok']) {
   adapters.ollama = {
     listModels: async () => ({ models: [], limits: null }),
     async *send({ messages }) {
-      seen.push(messages);
-      const parts = reply(messages);
+      // No project here, so no tools: only plain messages.
+      const plain = messages as ChatMessage[];
+      seen.push(plain);
+      const parts = reply(plain);
       if (parts[0] === 'FAIL') throw ProviderError.of('network');
       for (const delta of parts) yield { type: 'text', delta };
       yield { type: 'done', stopReason: 'end' };

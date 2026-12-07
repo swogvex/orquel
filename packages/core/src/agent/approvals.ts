@@ -87,8 +87,12 @@ export class Approvals {
       .run(now);
   }
 
-  ask(request: ApprovalRequest, signal: AbortSignal, now = Date.now()): Promise<ApprovalState> {
-    if (signal.aborted) return Promise.resolve('expired');
+  ask(
+    request: ApprovalRequest,
+    signal: AbortSignal,
+    now = Date.now(),
+  ): { id: string; answer: Promise<ApprovalState> } {
+    if (signal.aborted) return { id: '', answer: Promise.resolve('expired') };
     const id = randomUUID();
     this.db()
       .prepare(
@@ -119,7 +123,7 @@ export class Approvals {
       });
     });
     this.changed();
-    return answered;
+    return { id, answer: answered };
   }
 
   answer(id: string, answer: ApprovalAnswer, now = Date.now()): Approval {

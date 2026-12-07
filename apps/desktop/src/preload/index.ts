@@ -63,6 +63,8 @@ const api: OrquelApi = {
   conversations: {
     list: (input) => ipcRenderer.invoke(CH.listConversations, input),
     get: (id) => ipcRenderer.invoke(CH.getConversation, id),
+    setProject: (id, projectId) =>
+      ipcRenderer.invoke(CH.conversationsSetProject, { id, projectId }),
     update: (input) => ipcRenderer.invoke(CH.updateConversation, input),
     trash: (id) => ipcRenderer.invoke(CH.trashConversation, id),
     restore: (id) => ipcRenderer.invoke(CH.restoreConversation, id),
@@ -131,6 +133,9 @@ const api: OrquelApi = {
     get: (scope) => ipcRenderer.invoke(CH.permissionsGet, scope),
     set: (input) => ipcRenderer.invoke(CH.permissionsSet, input),
     setMode: (mode) => ipcRenderer.invoke(CH.permissionsSetMode, mode),
+  },
+  approvals: {
+    answer: (id, answer) => ipcRenderer.invoke(CH.approvalsAnswer, { id, answer }),
   },
   cli: {
     signIn: (provider) => ipcRenderer.invoke(CH.cliSignIn, provider),

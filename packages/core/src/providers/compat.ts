@@ -2,7 +2,13 @@ import type { ModelInfo, ProviderId, Support } from '@orquel/ipc-contract';
 import OpenAI from 'openai';
 import { mapError } from './openai';
 import { SNAPSHOT, withRegistry } from './registry';
-import { ProviderError, unknownModel, type ProviderAdapter } from './types';
+import {
+  parseArgs,
+  ProviderError,
+  unknownModel,
+  type LoopMessage,
+  type ProviderAdapter,
+} from './types';
 
 /** Ids that name embedding, speech, image or moderation models: they cannot chat. */
 const NOT_CHAT =
@@ -157,7 +163,7 @@ export function compatAdapter(fetchImpl: typeof fetch, cfg: CompatConfig): Provi
       }
     },
 
-    async *send({ key, baseUrl, model, info, messages, effort, signal }) {
+    async *send({ key, baseUrl, model, info, messages, effort, signal, tools }) {
       const useEffort =
         effort !== null && cfg.effort !== undefined && (info?.efforts.includes(effort) ?? false);
       let stream;
@@ -165,8 +171,20 @@ export function compatAdapter(fetchImpl: typeof fetch, cfg: CompatConfig): Provi
         stream = await client(key, baseUrl, 2).chat.completions.create(
           {
             model,
-            messages,
+            messages: toChat(messages),
             stream: true,
+            ...(tools?.length
+              ? {
+                  tools: tools.map((t) => ({
+                    type: 'function' as const,
+                    function: {
+                      name: t.name,
+                      description: t.description,
+                      parameters: t.parameters,
+                    },
+                  })),
+                }
+              : {}),
             ...(cfg.usage ? { stream_options: { include_usage: true } } : {}),
             ...(useEffort && cfg.effort ? cfg.effort(effort) : {}),
           },
@@ -178,6 +196,10 @@ export function compatAdapter(fetchImpl: typeof fetch, cfg: CompatConfig): Provi
 
       let stopReason = 'end';
       let usage: { input: number; output: number } | null = null;
+      // Kept to replay the model's turn when it calls tools.
+      let said = '';
+      let reasoningContent = '';
+      const pending: { id: string; name: string; args: string }[] = [];
       try {
         for await (const chunk of stream) {
           const choice = chunk.choices[0];
@@ -193,10 +215,29 @@ export function compatAdapter(fetchImpl: typeof fetch, cfg: CompatConfig): Provi
                   .join('')
               : '');
           if (thought) yield { type: 'reasoning', delta: thought };
+          reasoningContent += str(delta['reasoning_content']);
           const text = str(delta['content']);
           if (text) yield { type: 'text', delta: text };
+          said += text;
+          // Each call arrives in pieces, keyed by its index: id and name first, then the arguments.
+          for (const piece of Array.isArray(delta['tool_calls'])
+            ? (delta['tool_calls'] as Raw[])
+            : []) {
+            const i = Number(piece['index'] ?? pending.length);
+            if (!Number.isInteger(i) || i < 0 || i > 64) continue;
+            const fn = (piece['function'] ?? {}) as Raw;
+            const call = (pending[i] ??= { id: '', name: '', args: '' });
+            call.id ||= str(piece['id']);
+            call.name ||= str(fn['name']);
+            call.args += str(fn['arguments']);
+          }
           if (choice?.finish_reason)
-            stopReason = choice.finish_reason === 'length' ? 'max_tokens' : 'end';
+            stopReason =
+              choice.finish_reason === 'length'
+                ? 'max_tokens'
+                : choice.finish_reason === 'tool_calls'
+                  ? 'tool_use'
+                  : 'end';
           if (chunk.usage)
             usage = { input: chunk.usage.prompt_tokens, output: chunk.usage.completion_tokens };
         }
@@ -204,7 +245,38 @@ export function compatAdapter(fetchImpl: typeof fetch, cfg: CompatConfig): Provi
         throw fail(error);
       }
       if (usage) yield { type: 'usage', ...usage };
+      const calls = pending.filter(Boolean);
+      if (stopReason === 'tool_use' && calls.length) {
+        const raw = {
+          role: 'assistant',
+          content: said || null,
+          tool_calls: calls.map((c) => ({
+            id: c.id,
+            type: 'function',
+            function: { name: c.name, arguments: c.args },
+          })),
+          // DeepSeek, Qwen and Kimi want their reasoning back in the same answer's tool loop.
+          ...(reasoningContent ? { reasoning_content: reasoningContent } : {}),
+        };
+        yield {
+          type: 'calls',
+          raw,
+          calls: calls.map((c) => ({ id: c.id, name: c.name, args: parseArgs(c.args) })),
+        };
+      }
       yield { type: 'done', stopReason };
     },
   };
+}
+
+type ChatParam = OpenAI.Chat.ChatCompletionMessageParam;
+/** Tool calls go back as the model's own message, each result as a `tool` message. */
+function toChat(messages: LoopMessage[]): ChatParam[] {
+  return messages.map((m): ChatParam =>
+    m.role === 'calls'
+      ? (m.raw as ChatParam)
+      : m.role === 'result'
+        ? { role: 'tool', tool_call_id: m.call.id, content: m.content }
+        : m,
+  );
 }
