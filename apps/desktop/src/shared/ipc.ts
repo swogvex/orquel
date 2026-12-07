@@ -1,4 +1,8 @@
 import type {
+  ActivityQuery,
+  ActivityRow,
+  Approval,
+  UndoResult,
   ArenaStats,
   AccountId,
   AccountInfo,
@@ -107,6 +111,10 @@ export const CH = {
   permissionsSetMode: 'permissions:set-mode',
   conversationsSetProject: 'conversations:set-project',
   approvalsAnswer: 'approvals:answer',
+  approvalsList: 'approvals:list',
+  approvalsChanged: 'approvals:changed',
+  activityList: 'activity:list',
+  runsUndo: 'runs:undo',
   detach: 'window:detach',
   toMain: 'window:to-main',
   fromWindow: 'window:from-window',
@@ -256,6 +264,18 @@ export interface OrquelApi {
   approvals: {
     /** Answers an agent action waiting in a chat: once, always for its project, or no. */
     answer(id: string, answer: 'once' | 'always' | 'deny'): Promise<void>;
+    /** Waiting first, then the latest answered ones. */
+    list(): Promise<Approval[]>;
+    /** Something started or stopped waiting; returns the unsubscribe function. */
+    onChanged(cb: () => void): () => void;
+  };
+  activity: {
+    /** Agent actions, newest first. */
+    list(query: ActivityQuery): Promise<ActivityRow[]>;
+  };
+  runs: {
+    /** Puts back the files one answer changed (by the answer's id). */
+    undo(id: string): Promise<UndoResult>;
   };
   cli: {
     /** Opens the CLI's own sign-in (Claude Code, Copilot, Codex) in a console window. */

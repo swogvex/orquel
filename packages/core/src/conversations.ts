@@ -154,7 +154,7 @@ export function pathTo(messages: MessageRow[], head: string | null): MessageRow[
   return path.reverse();
 }
 
-const toTurn = (m: MessageRow, all: MessageRow[]): StoredTurn => {
+const toTurn = (m: MessageRow, all: MessageRow[], undoable: Set<string>): StoredTurn => {
   const siblings =
     m.role === 'user'
       ? all.filter((x) => x.role === 'user' && x.parent_id === m.parent_id).map((x) => x.id)
@@ -171,6 +171,7 @@ const toTurn = (m: MessageRow, all: MessageRow[]): StoredTurn => {
     error: errorOf(m.error),
     branches: siblings.length > 1 ? siblings : [],
     steps: stepsOf(m.steps),
+    undoable: undoable.has(m.id),
   };
 };
 
@@ -178,7 +179,18 @@ export function getConversation(db: Db, id: string): ConversationDetail {
   const row = db.prepare(`${SUMMARY} WHERE c.id = ?`).get(id) as ConversationRow | undefined;
   if (!row) throw new CoreError('not-found');
   const all = allMessages(db, id);
-  const turns = pathTo(all, row.head_id).map((m) => toTurn(m, all));
+  // Answers whose file changes still have their originals kept.
+  const undoable = new Set(
+    (
+      db
+        .prepare(
+          `SELECT DISTINCT s.run_id AS id FROM snapshots s
+             JOIN messages m ON m.id = s.run_id WHERE m.conversation_id = ?`,
+        )
+        .all(id) as { id: string }[]
+    ).map((r) => r.id),
+  );
+  const turns = pathTo(all, row.head_id).map((m) => toTurn(m, all, undoable));
   const choice =
     row.account_id && row.model && row.model_name
       ? {

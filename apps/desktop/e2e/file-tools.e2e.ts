@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -104,29 +104,41 @@ const stepsOverlap = (page: Page) =>
     return bad;
   });
 
-test('file tools: a chat in a project asks before writing, then writes', async () => {
-  test.skip(!ollama, `port ${PORT} is taken`);
+const NOTES = 'docs/notes-from-the-meeting.md';
+
+/** The app with local models on, one project folder added, and a new chat in it with qwen3. */
+async function inProject(existing?: string) {
   const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
   rmSync(WORK, { recursive: true, force: true });
   const folder = join(WORK, 'meeting-site');
-  mkdirSync(folder, { recursive: true });
+  mkdirSync(join(folder, 'docs'), { recursive: true });
+  if (existing !== undefined) writeFileSync(join(folder, NOTES), existing);
   const app = await electron.launch({
     args: [MAIN, `--user-data-dir=${dir}`, '--lang=en-US'],
     env: { ...process.env, ORQUEL_OLLAMA_URL: `http://127.0.0.1:${PORT}` },
   });
+  const close = async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(WORK, { recursive: true, force: true });
+  };
   const page = await app.firstWindow();
-  await page.locator('.shell').waitFor();
-  await app.evaluate(({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows()[0];
-    win?.unmaximize();
-    win?.setContentSize(1280, 800);
-  });
-  await page.evaluate('window.orquel.app.recoveryStatus()');
+  const size = (w: number, h: number) =>
+    app.evaluate(
+      ({ BrowserWindow }, [w, h]) => {
+        const win = BrowserWindow.getAllWindows()[0];
+        win?.unmaximize();
+        win?.setContentSize(w, h);
+      },
+      [w, h] as const,
+    );
   try {
+    await page.locator('.shell').waitFor();
+    await size(1280, 800);
+    await page.evaluate('window.orquel.app.recoveryStatus()');
     await page.getByRole('button', { name: 'use local models' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'start' }).click();
     await expect(page.getByRole('contentinfo')).toContainText('ollama');
-
     await app.evaluate(({ dialog }, p) => {
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p] })) as never;
     }, folder);
@@ -134,7 +146,6 @@ test('file tools: a chat in a project asks before writing, then writes', async (
     await page.getByRole('button', { name: 'add folder' }).click();
     await expect(page.locator('.project-row')).toHaveCount(1, { timeout: 15_000 });
     await page.getByRole('button', { name: 'conversations', exact: true }).click();
-
     await page.keyboard.press('Control+k');
     await page
       .getByRole('dialog', { name: 'model' })
@@ -143,15 +154,25 @@ test('file tools: a chat in a project asks before writing, then writes', async (
     const picker = page.getByRole('combobox', { name: 'project', exact: true });
     await expect(picker).toHaveValue('');
     await picker.selectOption({ label: 'meeting-site' });
+  } catch (error) {
+    await close();
+    throw error;
+  }
+  const box = page.getByRole('combobox', { name: 'message' });
+  return { page, folder, box, size, close };
+}
 
-    const box = page.getByRole('combobox', { name: 'message' });
+test('file tools: a chat in a project asks before writing, then writes', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const { page, folder, box, size, close } = await inProject();
+  try {
     await box.fill('write the notes');
     await box.press('Enter');
     const card = page.locator('.approval-card');
-    await expect(card).toContainText('write docs/notes-from-the-meeting.md?');
+    await expect(card).toContainText(`write ${NOTES}?`);
     await expect(page.locator('.composer-obi-text [data-on]')).toHaveText('needs your yes');
     // Nothing is written before the yes; focus stays in the box the person was typing in.
-    expect(existsSync(join(folder, 'docs/notes-from-the-meeting.md'))).toBe(false);
+    expect(existsSync(join(folder, NOTES))).toBe(false);
     await expect(box).toBeFocused();
     await card.getByText('see the new content').click();
     expect(await stepsOverlap(page)).toEqual([]);
@@ -160,10 +181,7 @@ test('file tools: a chat in a project asks before writing, then writes', async (
       [1280, 800],
       [960, 640],
     ] as const) {
-      await app.evaluate(
-        ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]?.setContentSize(w, h),
-        [w, h] as const,
-      );
+      await size(w, h);
       for (const t of ['night', 'day'] as const) {
         await theme(page, t);
         await page.waitForTimeout(300);
@@ -178,11 +196,87 @@ test('file tools: a chat in a project asks before writing, then writes', async (
     await expect(card).toHaveCount(0);
     await expect(page.locator('.tool-step[data-state="done"]')).toHaveCount(1);
     await expect(page.locator('.turn').last()).toContainText('saved');
-    expect(readFileSync(join(folder, 'docs/notes-from-the-meeting.md'), 'utf8')).toBe(CONTENT);
+    expect(readFileSync(join(folder, NOTES), 'utf8')).toBe(CONTENT);
     await page.screenshot({ path: join(SHOTS, '960-night-tool-done.png') });
   } finally {
-    await app.close();
-    rmSync(dir, { recursive: true, force: true });
-    rmSync(WORK, { recursive: true, force: true });
+    await close();
+  }
+});
+
+test('approvals: [!] counts what waits, answers it, logs it, and the answer can be undone', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const { page, folder, box, size, close } = await inProject('old notes');
+  const rail = page.getByRole('navigation', { name: 'sections' });
+  const inbox = rail.getByRole('button', { name: /^approvals/ });
+  const waiting = page.locator('.approvals-waiting .approval-card');
+  try {
+    // Empty states first: nothing waits, nothing logged.
+    await inbox.click();
+    await expect(page.getByText('nothing waits for your yes')).toBeVisible();
+    await expect(page.getByText('no agent actions yet')).toBeVisible();
+    await page.screenshot({ path: join(SHOTS, '1280-night-approvals-empty.png') });
+    await page.getByRole('button', { name: 'conversations', exact: true }).click();
+
+    await box.fill('write the notes');
+    await box.press('Enter');
+    await expect(page.locator('.approval-card')).toBeVisible();
+    // One real count, on the rail and in its spoken name (P06 #9).
+    await expect(inbox).toHaveAccessibleName('approvals, 1 waits for your yes');
+    await expect(rail.locator('.rail-count')).toHaveText('1');
+    await inbox.click();
+    await expect(waiting).toContainText(`write ${NOTES}?`);
+    await expect(waiting).toContainText('meeting-site');
+    await expect(waiting).toBeFocused();
+    await axe(page);
+    for (const [w, h] of [
+      [1280, 800],
+      [960, 640],
+    ] as const) {
+      await size(w, h);
+      for (const t of ['night', 'day'] as const) {
+        await theme(page, t);
+        await inbox.click();
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: join(SHOTS, `${w}-${t}-approvals.png`) });
+      }
+      expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+    }
+    // Narrow: two tabs, one pane at a time (P06 #4).
+    await expect(page.getByRole('tablist', { name: 'approvals' })).toBeVisible();
+    await expect(page.locator('.approvals-log')).toBeHidden();
+    await axe(page);
+    await theme(page, 'night');
+    await inbox.click();
+
+    await waiting.getByRole('button', { name: 'allow once' }).click();
+    await expect(page.getByText('nothing waits for your yes')).toBeVisible();
+    await expect(inbox).toHaveAccessibleName('approvals');
+    // The log: one row per action, its result named, the full detail on opening it (P06 #1, #2).
+    const row = page.locator('.activity-row').first();
+    await expect(row).toHaveAttribute('data-outcome', 'done');
+    await expect(row).toContainText('write');
+    await row.locator('summary').click();
+    await expect(row.locator('.activity-detail')).toContainText('you allowed');
+    await axe(page);
+    await page.screenshot({ path: join(SHOTS, '960-night-activity.png') });
+    await page.getByLabel('decision').selectOption({ label: 'you denied' });
+    await expect(page.getByText('no agent actions yet')).toBeVisible();
+    await page.getByLabel('decision').selectOption({ label: 'all' });
+    await expect(page.locator('.activity-row')).toHaveCount(1);
+
+    // Back in the chat: undo puts the file back as it was.
+    await row.locator('summary').click();
+    await row.getByRole('button', { name: 'open the chat' }).click();
+    await expect(page.locator('.turn').last()).toContainText('saved');
+    expect(readFileSync(join(folder, NOTES), 'utf8')).toBe(CONTENT);
+    await page.getByRole('button', { name: 'undo these changes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'undo the file changes of this answer?' });
+    await expect(dialog).toBeVisible();
+    await page.screenshot({ path: join(SHOTS, '960-night-undo.png') });
+    await dialog.getByRole('button', { name: 'undo changes' }).click();
+    await expect(page.getByText('1 file put back')).toBeVisible();
+    expect(readFileSync(join(folder, NOTES), 'utf8')).toBe('old notes');
+  } finally {
+    await close();
   }
 });

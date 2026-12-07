@@ -469,7 +469,8 @@ export class ProviderService {
             model: input.model,
             project,
             conversationId: input.conversationId,
-            runId: input.streamId,
+            // Undo puts back what one answer changed, so its changes are kept under its id.
+            runId: answerId,
             signal: controller.signal,
             untrusted: false,
             onStep: (step) => {

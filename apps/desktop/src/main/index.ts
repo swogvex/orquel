@@ -28,7 +28,9 @@ import {
   ConnectInput,
   ConversationId,
   ConversationProjectInput,
+  ActivityQuery,
   ApprovalAnswerInput,
+  UndoInput,
   ToMain,
   ConversationListInput,
   ConversationUpdate,
@@ -526,6 +528,13 @@ function registerProviderIpc(
     const { id, answer } = parse(ApprovalAnswerInput, input);
     await core.request({ cmd: 'approvals.answer', id, answer });
   });
+  onCore(CH.approvalsList, async () => core.request({ cmd: 'approvals.list' }));
+  onCore(CH.activityList, async (input) =>
+    core.request({ cmd: 'activity.list', query: parse(ActivityQuery, input) }),
+  );
+  onCore(CH.runsUndo, async (input) =>
+    core.request({ cmd: 'runs.undo', id: parse(UndoInput, input).id }),
+  );
 }
 
 /** A page that crashed (or reloaded) no longer reads its streams: stop them in the core. */
@@ -537,10 +546,11 @@ function cancelStreamsOf(owner: WebContents) {
     }
 }
 
-/** Every window shows the task list (status bar, tasks page), so each one hears of a change. */
-function broadcastTasks() {
+/** Every window shows tasks and the approvals count (rail, status bar), so each one hears of a change. */
+function broadcastChange(what: 'tasks-changed' | 'approvals-changed') {
+  const channel = what === 'tasks-changed' ? CH.tasksChanged : CH.approvalsChanged;
   for (const win of BrowserWindow.getAllWindows())
-    if (!win.isDestroyed()) win.webContents.send(CH.tasksChanged);
+    if (!win.isDestroyed()) win.webContents.send(channel);
 }
 
 function forwardChat(event: ChatEvent) {
@@ -696,7 +706,7 @@ void app.whenReady().then(async () => {
       return null;
     });
   dbKeyReady = dbKey;
-  core = startCore(userData, dbKey, forwardChat, broadcastTasks);
+  core = startCore(userData, dbKey, forwardChat, broadcastChange);
   registerIpc();
   // The "system" theme follows Windows; keep the resize background in step with it.
   nativeTheme.on('updated', syncBackground);

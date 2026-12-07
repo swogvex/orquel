@@ -3107,3 +3107,188 @@ abbr.palette-cap {
   outline: 2px solid var(--live);
   outline-offset: -2px;
 }
+
+/* ── approvals and activity (P06) ──────────────────────── */
+
+/* Something waits: [!] turns amber with its count; the label says the number for screen readers. */
+.rail-button[data-waiting] {
+  color: var(--attention);
+}
+.rail-count {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 1px;
+  min-inline-size: 14px;
+  padding-inline: 2px;
+  background: var(--attention);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+/* The page fills the area and each pane scrolls on its own (P06 #3). */
+.settings-page:has(> .approvals-page) {
+  display: grid;
+  overflow: hidden;
+}
+.approvals-page {
+  container: approvals / inline-size;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: var(--space-4);
+  inline-size: 100%;
+  max-inline-size: 1200px;
+  min-block-size: 0;
+  margin-inline: auto;
+}
+.approvals-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  min-block-size: 0;
+}
+.approvals-panes:has(> .approvals-waiting) {
+  grid-template-columns: minmax(22rem, 2fr) minmax(0, 3fr);
+}
+.approvals-pane {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-block-size: 0;
+  overflow: auto;
+  padding-inline-end: var(--space-2);
+}
+.approvals-waiting .approval-card {
+  margin-block: 0;
+}
+.approval-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+.approval-stopped {
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--line);
+}
+/* Tabs only when both panes cannot sit side by side (P06 #4). */
+.approvals-tabs {
+  display: none;
+  gap: var(--space-2);
+  border-block-end: 1px solid var(--line);
+}
+.approvals-tab {
+  min-block-size: 32px;
+  padding-inline: var(--space-3);
+  color: var(--mute);
+  border-block-end: 2px solid transparent;
+}
+.approvals-tab:hover {
+  color: var(--ink);
+}
+.approvals-tab[aria-selected='true'] {
+  color: var(--live);
+  border-block-end-color: var(--live);
+}
+@container approvals (width < 60rem) {
+  .approvals-tabs {
+    display: flex;
+  }
+  .approvals-panes:has(> .approvals-waiting) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .approvals-page[data-tab='waiting'] .approvals-log,
+  .approvals-page[data-tab='log'] .approvals-waiting {
+    display: none;
+  }
+}
+.activity-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.activity-filter {
+  display: grid;
+  gap: var(--space-1);
+}
+.activity-filter select {
+  min-block-size: 32px;
+  padding-block: 0;
+}
+/* One set of columns for the head and every row (subgrid): sized to the longest value, the file
+   column takes the rest and truncates with a tooltip (P06 #1, #2). */
+.activity-table {
+  display: grid;
+  grid-template-columns:
+    max-content max-content minmax(4rem, max-content) max-content minmax(6rem, 1fr)
+    minmax(4rem, max-content);
+  column-gap: var(--space-4);
+  font-size: var(--text-13);
+}
+.activity-head,
+.activity-rows,
+.activity-row,
+.activity-row > details,
+.activity-row summary {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.activity-head {
+  padding-block: var(--space-1);
+  border-block-end: 1px solid var(--line);
+}
+.activity-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.activity-row {
+  border-block-end: 1px solid var(--line);
+}
+.activity-row summary {
+  align-items: baseline;
+  padding-block: var(--space-2);
+  cursor: pointer;
+  list-style: none;
+}
+.activity-row summary::-webkit-details-marker {
+  display: none;
+}
+.activity-row summary:hover {
+  background: var(--panel);
+}
+.activity-row summary > * {
+  min-inline-size: 0;
+}
+.activity-row[data-outcome='done'] .activity-outcome {
+  color: var(--live);
+}
+.activity-row[data-outcome='refused'] .activity-outcome {
+  color: var(--attention);
+}
+.activity-row[data-outcome='failed'] .activity-outcome {
+  color: var(--danger);
+}
+/* What opens below a row spans the whole width (details wraps it in its own box). */
+.activity-row > details::details-content {
+  grid-column: 1 / -1;
+}
+.activity-detail {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+.activity-detail dt {
+  color: var(--mute);
+}
+.activity-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.undo-changes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}

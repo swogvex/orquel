@@ -32,7 +32,8 @@ process.parentPort?.once('message', (event) => {
   // Without its key the database is never opened, so nothing can be damaged or replaced by mistake.
   // Streamed chat output goes to main on the same port, as unrequested events.
   const emit = (data: ChatEvent) => port?.postMessage({ event: 'chat', data });
-  const tasksChanged = () => port?.postMessage({ event: 'tasks', data: { type: 'tasks-changed' } });
+  const changed = (what: 'tasks' | 'approvals') =>
+    port?.postMessage({ event: 'tasks', data: { type: `${what}-changed` } });
   // Only main can use the recycle bin: ask it over the port and wait for its answer.
   const trashing = new Map<string, (ok: boolean) => void>();
   const trash = (path: string) =>
@@ -42,7 +43,7 @@ process.parentPort?.once('message', (event) => {
       port?.postMessage({ event: 'trash', data: { id, path } });
     });
   const core = dbKey
-    ? new Core(dataDir, dbKey, undefined, emit, undefined, tasksChanged, trash)
+    ? new Core(dataDir, dbKey, undefined, emit, undefined, changed, trash)
     : undefined;
   let fatal: string | undefined;
   try {

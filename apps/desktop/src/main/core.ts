@@ -55,7 +55,7 @@ export function startCore(
   dataDir: string,
   dbKey: Promise<string | null>,
   onChat: (event: ChatEvent) => void,
-  onTasksChanged: () => void = () => undefined,
+  onChanged: (what: 'tasks-changed' | 'approvals-changed') => void = () => undefined,
 ) {
   const child = utilityProcess.fork(join(__dirname, 'core-host.js'), [], {
     serviceName: 'orquel-core',
@@ -112,7 +112,7 @@ export function startCore(
           () => reply(false),
         );
       }
-      return e.event === 'chat' ? onChat(e.data) : onTasksChanged();
+      return e.event === 'chat' ? onChat(e.data) : onChanged(e.data.type);
     }
     const reply = CoreReply.safeParse(data);
     if (!reply.success) return;
