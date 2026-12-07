@@ -34,9 +34,15 @@ export interface AcpAgent {
    * request) and will not send a prompt if the agent does not confirm it.
    */
   askMode?: string;
+  /** Settings passed as variables, for CLIs that turn their tools off only in config. */
+  env?: Readonly<Record<string, string>>;
 }
 
-/** Copilot CLI 1.0.121 (`copilot --help`, read 2026-12-04). It keeps its own session log on disk; no flag turns it off. */
+/**
+ * Copilot CLI 1.0.121 (`copilot --help`, read 2026-12-04). It keeps its own session log on disk; no flag
+ * turns it off. An empty `--available-tools` still left it reading files and running read-only commands
+ * unasked (checked 2026-12-07): deny rules win over everything, so every tool kind is denied as well.
+ */
 export const COPILOT: AcpAgent = {
   provider: 'copilot',
   args: [
@@ -45,6 +51,12 @@ export const COPILOT: AcpAgent = {
     '--no-custom-instructions',
     '--disable-builtin-mcps',
     '--disable-client-telemetry',
+    '--disallow-temp-dir',
+    '--deny-tool=shell',
+    '--deny-tool=write',
+    '--deny-tool=read',
+    '--deny-tool=url',
+    '--deny-tool=memory',
   ],
   modelArgs: (model) => ['--model', model],
 };
@@ -62,8 +74,15 @@ export const ANTIGRAVITY: AcpAgent = {
 };
 
 /** Mistral Vibe's own ACP server (`vibe-acp` 3.2.1, winget MistralAI.MistralVibe.ACP), signed in with the user's plan. */
-// Its default mode, accept-edits, approves file edits without asking: Orquel switches to `ask`.
-export const VIBE: AcpAgent = { provider: 'vibe', args: [], askMode: 'ask' };
+// Its default mode, accept-edits, approves file edits without asking: Orquel switches to `ask`. Even
+// in `ask` it runs read-only shell commands unasked, outside its folder too (checked 2026-12-07), and
+// has no flag for that: its `VIBE_*` variables override the user's config for this process only.
+export const VIBE: AcpAgent = {
+  provider: 'vibe',
+  args: [],
+  askMode: 'ask',
+  env: { VIBE_DISABLED_TOOLS: '["*"]', VIBE_OUTSIDE_WORKDIR: 'deny' },
+};
 
 /** Kimi Code 2.9.0 (`kimi acp`, read 2026-12-05): models and thinking as config options; `default` = manual approvals. */
 export const KIMI: AcpAgent = { provider: 'kimi', args: ['acp'], askMode: 'default' };
@@ -208,7 +227,7 @@ async function open(
 ) {
   let child: ChildProcess;
   try {
-    child = spawner(CLIS[agent.provider].binary(), [...agent.args, ...extra], cwd);
+    child = spawner(CLIS[agent.provider].binary(), [...agent.args, ...extra], cwd, agent.env);
   } catch {
     throw ProviderError.of('unavailable');
   }

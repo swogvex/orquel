@@ -38,8 +38,12 @@ function fakeAgent(
     hang?: boolean;
   } = {},
 ) {
-  const calls: { args: string[]; received: Msg[] }[] = [];
-  const spawner: Spawner = (_bin, args) => {
+  const calls: {
+    args: string[];
+    env: Readonly<Record<string, string>> | undefined;
+    received: Msg[];
+  }[] = [];
+  const spawner: Spawner = (_bin, args, _cwd, env) => {
     const child = new EventEmitter() as ChildProcess & EventEmitter;
     const stdout = new PassThrough();
     const stdin = new PassThrough();
@@ -51,7 +55,7 @@ function fakeAgent(
       signalCode: null,
       pid: undefined,
     });
-    const call = { args, received: [] as Msg[] };
+    const call = { args, env, received: [] as Msg[] };
     calls.push(call);
     if (opts.missing) {
       setTimeout(() => {
@@ -205,6 +209,10 @@ describe('acp agent (copilot)', () => {
     expect(args).toEqual(
       expect.arrayContaining(['--acp', '--available-tools', '--disable-builtin-mcps']),
     );
+    // Its own tools are denied outright: an empty tool list alone still let it read files.
+    for (const kind of ['shell', 'write', 'read', 'url', 'memory'])
+      expect(args).toContain(`--deny-tool=${kind}`);
+    expect(args).toContain('--disallow-temp-dir');
     expect(args.slice(-2)).toEqual(['--model', 'gpt-6-sol']);
     const init = received.find((m) => m.method === 'initialize');
     expect(init?.params).toMatchObject({
@@ -278,6 +286,7 @@ describe('acp agent (copilot)', () => {
     ]);
     const { spawner, calls } = fakeAgent({ vibe: true });
     await collect(acpAdapter(VIBE, cwd, spawner).send(req({ model: 'medium', effort: 'low' })));
+    expect(calls[0]?.env).toEqual({ VIBE_DISABLED_TOOLS: '["*"]', VIBE_OUTSIDE_WORKDIR: 'deny' });
     const sent = (calls[0]?.received ?? []).map((m) => [m.method, m.params]);
     const order = sent.map(([method]) => method);
     expect(order.indexOf('session/set_mode')).toBeLessThan(order.indexOf('session/prompt'));
