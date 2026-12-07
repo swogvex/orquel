@@ -1884,8 +1884,14 @@ abbr.palette-cap {
   background: var(--bg);
 }
 .chat-log:has(> .chat-empty) {
-  /* Safe: in a short panel the text starts at the top instead of being cut off above it. */
-  align-content: safe center;
+  /* Named and sized only while empty, so width queries inside conversations are not affected. */
+  container: chat-empty / size;
+  /* One row at least as tall as the log, centred by auto margins: in a short panel the text starts
+     at the top and scrolls instead of being cut off above it. */
+  grid-template-rows: minmax(min-content, 1fr);
+}
+.chat-log > .chat-empty {
+  margin-block: auto;
 }
 .turn {
   display: grid;
@@ -2781,4 +2787,229 @@ abbr.palette-cap {
 }
 .provider-row-empty {
   display: block;
+}
+
+/* ── mascot: Obi (docs/ai/32-mascot.md) ─────────────────── */
+/* Tokens only, no new colours.
+   Motion carries meaning, like the status dots: under 32 px Obi only moves while something
+   happens; idle life (breath, blink) is for the big Obi in empty states. The global
+   data-motion / prefers-reduced-motion rules at the top of styles.css stop all of it; the state
+   still reads from colour, eyes and the dashed ring. */
+
+.obi {
+  flex: none;
+  overflow: visible;
+}
+.obi * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.obi-ring {
+  fill: none;
+  stroke: var(--live);
+  stroke-width: 7;
+  transition: stroke 0.3s;
+}
+.obi-cursor {
+  fill: var(--live);
+  transform-origin: 0 50%;
+  transition: fill 0.3s;
+}
+.obi-eyes {
+  transition: transform 0.25s ease;
+}
+.obi-eyes-open circle {
+  fill: var(--ink);
+}
+.obi-eyes-happy path,
+.obi-eyes-x path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.obi-eyes-happy,
+.obi-eyes-x {
+  display: none;
+}
+
+/* small optical variant (status bar): thicker strokes so it reads at 16–24 px */
+.obi-small .obi-ring {
+  stroke-width: 11;
+}
+.obi-small .obi-eyes-open circle {
+  r: 5.6px;
+}
+.obi-small .obi-eyes-happy path,
+.obi-small .obi-eyes-x path {
+  stroke-width: 4.5;
+}
+.obi-small .obi-cursor {
+  height: 11px;
+}
+
+/* states: colour */
+.obi-approval .obi-ring {
+  stroke: var(--attention);
+}
+.obi-approval .obi-cursor {
+  fill: var(--attention);
+}
+.obi-error .obi-ring {
+  stroke: var(--danger);
+}
+.obi-error .obi-cursor {
+  fill: var(--danger);
+}
+
+/* states: face */
+.obi-done .obi-eyes-open,
+.obi-error .obi-eyes-open {
+  display: none;
+}
+.obi-done .obi-eyes-happy,
+.obi-error .obi-eyes-x {
+  display: inline;
+}
+.obi-listening .obi-eyes {
+  transform: translate(2px, 3px);
+}
+.obi-approval .obi-eyes {
+  transform: scale(1.25);
+}
+
+/* states: motion */
+.obi-thinking .obi-ring {
+  stroke-dasharray: 22 10;
+  animation: obi-spin 1.4s linear infinite;
+}
+.obi-thinking .obi-eyes {
+  animation: obi-look 1.6s ease-in-out infinite;
+}
+.obi-streaming .obi-cursor {
+  animation: obi-type 0.32s ease-in-out infinite alternate;
+}
+.obi-approval .obi-cursor {
+  animation: obi-blink 1.1s steps(1) infinite;
+}
+.obi-done .obi-body {
+  animation: obi-hop 0.55s ease-out 2;
+}
+.obi-error .obi-body {
+  animation: obi-shake 0.35s 3;
+}
+.obi:not(.obi-small).obi-idle .obi-body {
+  animation: obi-breathe 3.2s ease-in-out infinite;
+}
+.obi:not(.obi-small).obi-idle .obi-eyes-open {
+  animation: obi-wink 5s infinite;
+}
+
+@keyframes obi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes obi-look {
+  0%,
+  100% {
+    transform: translate(-3px, -3px);
+  }
+  50% {
+    transform: translate(3px, -3px);
+  }
+}
+@keyframes obi-type {
+  from {
+    transform: scaleX(0.25);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes obi-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes obi-hop {
+  40% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes obi-shake {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+@keyframes obi-breathe {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes obi-wink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* a short panel keeps its words: the welcome Obi steps aside and the padding tightens */
+@container chat-empty (height < 26rem) {
+  .chat-empty {
+    padding-block: var(--space-2);
+  }
+  .chat-empty .obi {
+    display: none;
+  }
+}
+/* a tiny panel keeps only the title, so its welcome never needs a scrollbar */
+@container chat-empty (height < 9rem) {
+  .chat-empty .empty-body {
+    display: none;
+  }
+}
+/* listening: the welcome Obi looks down at the composer while the person writes in it */
+.chat:has(.composer-input:focus:not(:placeholder-shown)) .chat-empty .obi-eyes {
+  transform: translate(2px, 3px);
+}
+
+/* Obi beside the composer: its state on the left, the key hints on the right */
+.composer-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--space-4);
+  min-block-size: 18px;
+}
+.composer-obi {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--mute);
+}
+.composer-obi[data-state='error'] {
+  color: var(--danger);
+}
+.composer-obi-text {
+  display: grid;
+}
+.composer-obi-text > * {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.composer-obi-text > [data-on] {
+  visibility: visible;
+}
+/* while the person writes, Obi looks up at the box */
+.composer:has(.composer-input:focus:not(:placeholder-shown)) .composer-obi .obi-idle .obi-eyes {
+  transform: translate(2px, -3px);
 }

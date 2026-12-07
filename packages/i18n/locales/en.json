@@ -858,5 +858,16 @@
       "confirm": "remove",
       "body": "orquel forgets this folder and its permission rules. the folder and its files stay on your disk."
     }
+  },
+  "mascot": {
+    "state": {
+      "idle": "ready",
+      "listening": "listening",
+      "thinking": "thinking",
+      "streaming": "writing the answer",
+      "done": "done",
+      "approval": "needs your yes",
+      "error": "something failed"
+    }
   }
 }
