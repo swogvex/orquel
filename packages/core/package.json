@@ -17,7 +17,7 @@
     "better-sqlite3-multiple-ciphers": "13.2.0",
     "fflate": "0.8.3",
     "openai": "^7.65.0",
-    "undici": "7.30.2",
+    "undici": "8.14.0",
     "zod": "^4.6.7"
   }
 }
