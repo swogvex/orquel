@@ -24,8 +24,11 @@ const MANIFEST = 'manifest.json';
 const KEEP_PER_REASON = 7;
 
 /** Temp file + fsync + rename, so a crash leaves either the old file or the new one. */
-export function writeFileAtomic(file: string, data: string | Uint8Array): void {
-  const tmp = `${file}.tmp`;
+export function writeFileAtomic(
+  file: string,
+  data: string | Uint8Array,
+  tmp = `${file}.tmp`,
+): void {
   // A fresh file, never an existing one: a planted hardlink at .tmp must not be written through.
   rmSync(tmp, { force: true });
   const fd = openSync(tmp, 'wx');
