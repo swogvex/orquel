@@ -906,5 +906,73 @@
     "thisProject": "este proyecto",
     "once": "permitir una vez",
     "failed": "tu respuesta no llegó. inténtalo de nuevo."
+  },
+  "approvals": {
+    "title": "aprobaciones",
+    "subtitle": "lo que los agentes quieren hacer en tus proyectos, y todo lo que hicieron.",
+    "nothingWaits": "nada espera tu sí. cada acción de los agentes está en el registro de abajo.",
+    "error": "no se pudo leer lo que espera. inténtalo de nuevo.",
+    "waiting": "{count, plural, one {# espera} other {# esperan}}",
+    "log": "registro",
+    "stopped": "{action} {path}: la respuesta se detuvo mientras esperaba, así que no se hizo nada.",
+    "openChat": "abrir el chat",
+    "railLabel": "aprobaciones, {count, plural, one {# espera tu sí} other {# esperan tu sí}}"
+  },
+  "activity": {
+    "filter": {
+      "agent": "agente",
+      "action": "acción",
+      "decision": "decisión",
+      "since": "cuándo",
+      "all": "todos"
+    },
+    "decision": {
+      "free": "sin preguntar",
+      "allowed": "lo permitiste",
+      "denied": "lo denegaste",
+      "blocked": "lo bloqueó una regla"
+    },
+    "since": {
+      "all": "siempre",
+      "today": "hoy",
+      "week": "últimos 7 días",
+      "month": "últimos 30 días"
+    },
+    "loading": "leyendo el registro…",
+    "error": "no se pudo leer el registro. inténtalo de nuevo.",
+    "empty": "aún no hay acciones de agentes. cuando un modelo trabaje en un proyecto, cada paso aparecerá aquí.",
+    "col": {
+      "result": "resultado",
+      "when": "cuándo",
+      "agent": "agente",
+      "action": "acción",
+      "resource": "archivo",
+      "rule": "por qué"
+    },
+    "outcome": {
+      "done": "hecho",
+      "refused": "rechazado",
+      "failed": "falló"
+    },
+    "rule": {
+      "mode": "modo de permisos",
+      "global": "regla global",
+      "provider": "regla del proveedor",
+      "project": "regla del proyecto",
+      "askAll": "preguntar todo",
+      "untrusted": "tras una lectura"
+    },
+    "detail": {
+      "model": "modelo",
+      "project": "proyecto",
+      "chat": "chat"
+    }
+  },
+  "undo": {
+    "button": "deshacer estos cambios",
+    "title": "¿deshacer los cambios en archivos de esta respuesta?",
+    "body": "cada archivo vuelve a como estaba antes de esta respuesta; los archivos que creó van a la papelera. lo que hayas editado en esos archivos desde entonces se pierde.",
+    "confirm": "deshacer cambios",
+    "done": "{count, plural, one {# archivo restaurado} other {# archivos restaurados}}"
   }
 }

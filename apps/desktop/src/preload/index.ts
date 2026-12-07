@@ -136,6 +136,21 @@ const api: OrquelApi = {
   },
   approvals: {
     answer: (id, answer) => ipcRenderer.invoke(CH.approvalsAnswer, { id, answer }),
+    list: () => ipcRenderer.invoke(CH.approvalsList),
+    onChanged: (cb) => {
+      if (typeof cb !== 'function') throw new TypeError('callback required');
+      const listener = () => cb();
+      ipcRenderer.on(CH.approvalsChanged, listener);
+      return () => {
+        ipcRenderer.off(CH.approvalsChanged, listener);
+      };
+    },
+  },
+  activity: {
+    list: (query) => ipcRenderer.invoke(CH.activityList, query),
+  },
+  runs: {
+    undo: (id) => ipcRenderer.invoke(CH.runsUndo, { id }),
   },
   cli: {
     signIn: (provider) => ipcRenderer.invoke(CH.cliSignIn, provider),

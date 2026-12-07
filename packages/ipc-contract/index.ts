@@ -426,6 +426,8 @@ export const StoredTurn = z.strictObject({
   branches: z.array(z.uuid()),
   /** An answer in a project: what its model did with the file tools, as each call ended. */
   steps: z.array(ToolStep).max(500),
+  /** Its file changes can still be put back (a copy of each original is kept). */
+  undoable: z.boolean(),
 });
 export type StoredTurn = z.infer<typeof StoredTurn>;
 
@@ -777,6 +779,54 @@ export const ApprovalAnswerInput = z.strictObject({
   id: z.uuid(),
   answer: z.enum(['once', 'always', 'deny']),
 });
+/** An agent action that waited (or waits) for the user. */
+export const Approval = z.strictObject({
+  id: z.uuid(),
+  createdAt: z.number(),
+  provider: ProviderId,
+  model: z.string(),
+  projectId: z.string(),
+  conversationId: z.string().nullable(),
+  taskId: z.string().nullable(),
+  /** The answer (or task step) that asked. */
+  runId: z.string(),
+  category: PermissionCategory,
+  action: z.string(),
+  resource: z.string(),
+  preview: z.string().nullable(),
+  rule: z.string(),
+  untrusted: z.boolean(),
+  state: z.enum(['pending', 'allowed', 'denied', 'expired']),
+  decidedAt: z.number().nullable(),
+});
+export type Approval = z.infer<typeof Approval>;
+export const AgentDecision = z.enum(['free', 'allowed', 'denied', 'blocked']);
+/** What the activity page shows: agent actions only, newest first. */
+export const ActivityQuery = z.strictObject({
+  provider: ProviderId.nullable(),
+  action: ToolName.nullable(),
+  decision: AgentDecision.nullable(),
+  /** Only entries at or after this time (ms). */
+  since: z.number().int().min(0).nullable(),
+});
+export type ActivityQuery = z.infer<typeof ActivityQuery>;
+export const ActivityRow = z.strictObject({
+  id: z.number().int(),
+  at: z.number(),
+  provider: z.string(),
+  model: z.string().nullable(),
+  action: z.string(),
+  resource: z.string().nullable(),
+  rule: z.string().nullable(),
+  decision: AgentDecision.nullable(),
+  result: z.enum(['ok', 'failed']).nullable(),
+  projectId: z.string().nullable(),
+  conversationId: z.string().nullable(),
+});
+export type ActivityRow = z.infer<typeof ActivityRow>;
+export const UndoInput = z.strictObject({ id: z.uuid() });
+export const UndoResult = z.strictObject({ restored: z.number().int(), removed: z.number().int() });
+export type UndoResult = z.infer<typeof UndoResult>;
 
 export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('accounts.list') }),
@@ -885,6 +935,10 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('permissions.setMode'), mode: PermissionMode }),
   z.strictObject({ cmd: z.literal('conversations.setProject'), ...ConversationProjectInput.shape }),
   z.strictObject({ cmd: z.literal('approvals.answer'), ...ApprovalAnswerInput.shape }),
+  z.strictObject({ cmd: z.literal('approvals.list') }),
+  z.strictObject({ cmd: z.literal('activity.list'), query: ActivityQuery }),
+  /** Puts back the files an answer changed; `id` is the answer's message id. */
+  z.strictObject({ cmd: z.literal('runs.undo'), ...UndoInput.shape }),
   z.strictObject({ cmd: z.literal('shutdown') }),
 ]);
 export type CoreRequest = z.infer<typeof CoreRequest>;
@@ -919,6 +973,9 @@ export const CoreResult = {
   'permissions.setMode': z.null(),
   'conversations.setProject': z.null(),
   'approvals.answer': z.null(),
+  'approvals.list': z.array(Approval),
+  'activity.list': z.array(ActivityRow),
+  'runs.undo': UndoResult,
   'cli.signIn': z.null(),
   'chat.compare': z.null(),
   'conversations.keep': z.null(),
@@ -955,7 +1012,9 @@ export const CoreReply = z.union([
 ]);
 /** Unrequested messages from the core: streamed chat output. */
 /** Something about the tasks changed; the page asks for the list again. */
-export const TasksChanged = z.strictObject({ type: z.literal('tasks-changed') });
+export const TasksChanged = z.strictObject({
+  type: z.enum(['tasks-changed', 'approvals-changed']),
+});
 export type TasksChanged = z.infer<typeof TasksChanged>;
 
 export const CoreEvent = z.discriminatedUnion('event', [

@@ -9,6 +9,7 @@ import { SettingsView, type SettingsPage } from './SettingsView';
 import { TitleBar } from './TitleBar';
 import { TasksView } from './TasksView';
 import { PermissionsView } from './PermissionsView';
+import { ApprovalsView } from './ApprovalsView';
 import { ProjectsView } from './ProjectsView';
 import { UsageView } from './UsageView';
 import { arrowFocus } from './keyboard';
@@ -97,6 +98,17 @@ export function App({ initial }: { initial: Settings }) {
   const [settingsPage, setSettingsPage] = useState<SettingsPage>('appearance');
   const [permissionScope, setPermissionScope] = useState<PermissionScope>({ kind: 'global' });
   const [recovery, setRecovery] = useState<RecoveryStatus['state']>('ok');
+  // One real count of what waits for a yes, for the rail (P06 #9).
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    const read = () =>
+      window.orquel.approvals.list().then(
+        (all) => setWaiting(all.filter((a) => a.state === 'pending').length),
+        () => undefined,
+      );
+    read();
+    return window.orquel.approvals.onChanged(() => void read());
+  }, []);
   const [accounts, reloadAccounts] = useAccounts();
   const [connect, setConnect] = useState<{ open: boolean; provider?: ProviderId | undefined }>({
     open: false,
@@ -486,7 +498,7 @@ export function App({ initial }: { initial: Settings }) {
           <Tabs layout={layout} dispatch={dispatch} live={live} onNew={newTab} onClose={closeTab} />
         )}
       </TitleBar>
-      <Rail current={section} onSelect={(s) => update({ section: s })} />
+      <Rail current={section} waiting={waiting} onSelect={(s) => update({ section: s })} />
       <main className="main" aria-label={t(`section.${section}`)}>
         {recovery === 'recovered' && <RecoveryNotice onDismiss={() => setRecovery('ok')} />}
         {showRecoveryScreen && locked ? (
@@ -521,6 +533,15 @@ export function App({ initial }: { initial: Settings }) {
                 setPermissionScope({ kind: 'project', id: p.id });
                 setSettingsPage('permissions');
                 update({ section: 'settings' });
+              }}
+            />
+          </div>
+        ) : section === 'approvals' && !damaged ? (
+          <div className="settings-page">
+            <ApprovalsView
+              onOpenConversation={(id) => {
+                dispatch({ type: 'open', conversationId: id, inNewTab: false });
+                update({ section: 'conversations' });
               }}
             />
           </div>
@@ -599,7 +620,16 @@ export function App({ initial }: { initial: Settings }) {
   );
 }
 
-function Rail({ current, onSelect }: { current: Section; onSelect: (s: Section) => void }) {
+function Rail({
+  current,
+  waiting,
+  onSelect,
+}: {
+  current: Section;
+  /** Agent actions waiting for a yes, shown on [!]. */
+  waiting: number;
+  onSelect: (s: Section) => void;
+}) {
   const { t } = useTranslation();
 
   const button = (s: Section) => (
@@ -607,12 +637,22 @@ function Rail({ current, onSelect }: { current: Section; onSelect: (s: Section) 
       key={s}
       type="button"
       className="rail-button"
-      aria-label={t(`section.${s}`)}
+      aria-label={
+        s === 'approvals' && waiting
+          ? t('approvals.railLabel', { count: waiting })
+          : t(`section.${s}`)
+      }
       aria-current={s === current ? 'page' : undefined}
       title={t(`section.${s}`)}
+      data-waiting={(s === 'approvals' && waiting) || undefined}
       onClick={() => onSelect(s)}
     >
       {GLYPH[s]}
+      {s === 'approvals' && waiting > 0 && (
+        <span className="rail-count" aria-hidden="true">
+          {waiting > 9 ? '9+' : waiting}
+        </span>
+      )}
     </button>
   );
 

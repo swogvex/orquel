@@ -906,5 +906,73 @@
     "thisProject": "this project",
     "once": "allow once",
     "failed": "your answer did not arrive. try again."
+  },
+  "approvals": {
+    "title": "approvals",
+    "subtitle": "what agents want to do in your projects, and everything they did.",
+    "nothingWaits": "nothing waits for your yes. every agent action is in the log below.",
+    "error": "could not read what waits. try again.",
+    "waiting": "{count, plural, one {# waiting} other {# waiting}}",
+    "log": "log",
+    "stopped": "{action} {path}: the answer was stopped while it waited, so nothing ran.",
+    "openChat": "open the chat",
+    "railLabel": "approvals, {count, plural, one {# waits for your yes} other {# wait for your yes}}"
+  },
+  "activity": {
+    "filter": {
+      "agent": "agent",
+      "action": "action",
+      "decision": "decision",
+      "since": "when",
+      "all": "all"
+    },
+    "decision": {
+      "free": "ran free",
+      "allowed": "you allowed",
+      "denied": "you denied",
+      "blocked": "a rule blocked"
+    },
+    "since": {
+      "all": "any time",
+      "today": "today",
+      "week": "last 7 days",
+      "month": "last 30 days"
+    },
+    "loading": "reading the log…",
+    "error": "could not read the log. try again.",
+    "empty": "no agent actions yet. when a model works in a project, each step shows up here.",
+    "col": {
+      "result": "result",
+      "when": "when",
+      "agent": "agent",
+      "action": "action",
+      "resource": "file",
+      "rule": "why"
+    },
+    "outcome": {
+      "done": "done",
+      "refused": "refused",
+      "failed": "failed"
+    },
+    "rule": {
+      "mode": "permission mode",
+      "global": "global rule",
+      "provider": "provider rule",
+      "project": "project rule",
+      "askAll": "ask everything",
+      "untrusted": "after a read"
+    },
+    "detail": {
+      "model": "model",
+      "project": "project",
+      "chat": "chat"
+    }
+  },
+  "undo": {
+    "button": "undo these changes",
+    "title": "undo the file changes of this answer?",
+    "body": "each file goes back to how it was before this answer; files it created go to the recycle bin. edits you made to those files since then are lost.",
+    "confirm": "undo changes",
+    "done": "{count, plural, one {# file put back} other {# files put back}}"
   }
 }

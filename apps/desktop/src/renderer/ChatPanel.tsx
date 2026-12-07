@@ -5,11 +5,14 @@ import type {
   ProviderErrorInfo,
   StoredTurn,
   ToolStep,
+  UndoResult,
 } from '@orquel/ipc-contract';
 import { titleFrom } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ApprovalCard } from './ApprovalCard';
 import { ChatField } from './ChatField';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Obi } from './Obi';
 import { OBI_STATES, obiState, obiStateKey } from './obi-state';
 import { useJustFinished } from './use-just-finished';
@@ -31,6 +34,9 @@ type AssistantTurn = {
   streamId?: string | undefined;
   /** File tool calls in a project, in order, each in its latest state. */
   steps?: ToolStep[] | undefined;
+  /** Once saved: its id, and whether its file changes can still be put back. */
+  id?: string | undefined;
+  undoable?: boolean | undefined;
 };
 /** `id` once saved; `branches` lists every version of an edited message (this one included). */
 type UserTurn = { role: 'user'; content: string; id?: string; branches?: string[] };
@@ -69,6 +75,8 @@ const fromStored = (s: StoredTurn): Turn =>
         state: s.state,
         error: s.error ?? undefined,
         steps: s.steps,
+        id: s.id,
+        undoable: s.undoable,
       };
 
 /** An answer being written, kept while its conversation is not on screen. */
@@ -667,6 +675,7 @@ export function ChatPanel({
                 {turn.steps && turn.steps.length > 0 && (
                   <ToolSteps steps={turn.steps} projectName={project?.name ?? null} />
                 )}
+                {turn.undoable && turn.id && !turn.streamId && <UndoChanges answerId={turn.id} />}
                 {turn.content && <p className="turn-text">{turn.content}</p>}
                 {turn.state === 'cancelled' && <p className="mute small">{t('chat.stopped')}</p>}
                 {turn.state === 'max_tokens' && (
@@ -969,6 +978,40 @@ function ErrorBox({
 }
 
 /** What the model did in the project, one line per call; a call waiting for a yes shows its card. */
+/** Puts back every file one answer changed, after a confirmation (later edits would be lost). */
+function UndoChanges({ answerId }: { answerId: string }) {
+  const { t } = useTranslation();
+  const [asking, setAsking] = useState(false);
+  const [done, setDone] = useState<UndoResult | null>(null);
+  return (
+    <div className="undo-changes">
+      {done ? (
+        <p role="status" className="mute small">
+          {t('undo.done', { count: done.restored + done.removed })}
+        </p>
+      ) : (
+        <button type="button" className="button button-small" onClick={() => setAsking(true)}>
+          {t('undo.button')}
+        </button>
+      )}
+      <ConfirmDialog
+        open={asking}
+        title={t('undo.title')}
+        confirmLabel={t('undo.confirm')}
+        onConfirm={() =>
+          window.orquel.runs.undo(answerId).then((result) => {
+            setDone(result);
+            setAsking(false);
+          })
+        }
+        onClose={() => setAsking(false)}
+      >
+        <p className="mute">{t('undo.body')}</p>
+      </ConfirmDialog>
+    </div>
+  );
+}
+
 function ToolSteps({ steps, projectName }: { steps: ToolStep[]; projectName: string | null }) {
   const { t } = useTranslation();
   const GLYPH = { asking: '?', running: '▸', done: '✓', refused: '×', failed: '!' } as const;
@@ -988,95 +1031,18 @@ function ToolSteps({ steps, projectName }: { steps: ToolStep[]; projectName: str
             {step.state === 'failed' && step.error ? ` · ${step.error}` : ''}
           </span>
           {step.state === 'asking' && step.approvalId && (
-            <ApprovalCard step={step} approvalId={step.approvalId} projectName={projectName} />
+            <ApprovalCard
+              approvalId={step.approvalId}
+              action={step.tool}
+              path={step.path}
+              category={step.category}
+              rule={step.rule}
+              preview={step.preview}
+              projectName={projectName}
+            />
           )}
         </li>
       ))}
     </ol>
-  );
-}
-
-/**
- * The yes the model waits for. Focus lands on the card, never on "allow", so Enter cannot approve by
- * accident; "always" is offered only where a rule may let it run free (read, write).
- */
-function ApprovalCard({
-  step,
-  approvalId,
-  projectName,
-}: {
-  step: ToolStep;
-  approvalId: string;
-  projectName: string | null;
-}) {
-  const { t } = useTranslation();
-  const id = useId();
-  const card = useRef<HTMLElement>(null);
-  const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  // Never taken from a box the person is typing in (another panel's composer, a search).
-  useEffect(() => {
-    if (!document.activeElement?.matches('input, textarea, select, [contenteditable="true"]'))
-      card.current?.focus();
-  }, []);
-  const answer = (a: 'once' | 'always' | 'deny') => {
-    setSending(true);
-    setFailed(false);
-    window.orquel.approvals.answer(approvalId, a).then(
-      () => undefined,
-      () => {
-        setSending(false);
-        setFailed(true);
-      },
-    );
-  };
-  return (
-    <section ref={card} className="approval-card" tabIndex={-1} aria-labelledby={`${id}-title`}>
-      <p id={`${id}-title`} className="attention">
-        {t('approval.title', { action: t(`tool.name.${step.tool}`), path: step.path || '.' })}
-      </p>
-      <p className="mute small">
-        {t(`approval.rule.${step.rule}`, { defaultValue: t('approval.rule.mode') })}
-      </p>
-      {step.preview !== null && (
-        <details className="approval-preview">
-          <summary className="mute small">{t('approval.preview')}</summary>
-          <pre tabIndex={0} aria-label={t('approval.preview')}>
-            {step.preview}
-          </pre>
-        </details>
-      )}
-      <div className="approval-actions">
-        <button
-          type="button"
-          className="button button-small"
-          disabled={sending}
-          onClick={() => answer('deny')}
-        >
-          {t('approval.deny')}
-        </button>
-        {step.category !== 'delete' && (
-          <button
-            type="button"
-            className="button button-small"
-            disabled={sending}
-            onClick={() => answer('always')}
-          >
-            {t('approval.always', { project: projectName ?? t('approval.thisProject') })}
-          </button>
-        )}
-        <button
-          type="button"
-          className="button button-small button-primary"
-          disabled={sending}
-          onClick={() => answer('once')}
-        >
-          {t('approval.once')}
-        </button>
-      </div>
-      <p role="status" className="danger small">
-        {failed ? t('approval.failed') : ''}
-      </p>
-    </section>
   );
 }

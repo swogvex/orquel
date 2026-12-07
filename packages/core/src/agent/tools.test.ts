@@ -31,6 +31,7 @@ function setup(script: Omit<ToolCall, 'id'>[], tools: 'supported' | 'unknown' = 
   const events: ChatEvent[] = [];
   const requests: SendRequest[] = [];
   const trashed: string[] = [];
+  const changed: string[] = [];
   const adapters = createAdapters(async () => new Response(null, { status: 500 }));
   adapters.ollama = {
     listModels: async () => ({ models: [], limits: null }),
@@ -57,7 +58,7 @@ function setup(script: Omit<ToolCall, 'id'>[], tools: 'supported' | 'unknown' = 
     undefined,
     (e) => events.push(e),
     adapters,
-    undefined,
+    (what) => changed.push(what),
     async (abs) => {
       trashed.push(abs);
       rmSync(abs);
@@ -123,13 +124,15 @@ function setup(script: Omit<ToolCall, 'id'>[], tools: 'supported' | 'unknown' = 
       text: answer_?.content ?? '',
       state: answer_?.state,
       stored: answer_?.steps ?? [],
+      id: answer_?.id ?? '',
+      undoable: answer_?.undoable,
     };
   };
   /** The next message carries the project: a new chat's first one, or a later switch. */
   const inProject = () => {
     projectId = project.id;
   };
-  return { core, folder, project, requests, trashed, send, inProject };
+  return { core, folder, project, requests, trashed, changed, send, inProject };
 }
 
 describe('file tools in a chat', () => {
@@ -236,5 +239,43 @@ describe('file tools in a chat', () => {
     expect(out.state).toBe('cancelled');
     expect(existsSync(join(folder, 'a.txt'))).toBe(false);
     expect(core.approvals.list()[0]?.state).toBe('expired');
+  });
+
+  it('lists approvals and agent actions, and undoes what one answer changed', async () => {
+    const { core, send, folder, trashed, changed, inProject } = setup([
+      { name: 'write_file', args: { path: 'notes.txt', content: 'new' } },
+      { name: 'write_file', args: { path: 'made.txt', content: 'x' } },
+    ]);
+    writeFileSync(join(folder, 'notes.txt'), 'old');
+    inProject();
+    const out = await send('edit');
+    // The inbox hears when something waits and when it is answered.
+    expect(changed.filter((c) => c === 'approvals').length).toBeGreaterThanOrEqual(4);
+    expect(core.handle({ cmd: 'approvals.list' }).map((a) => a.state)).toEqual([
+      'allowed',
+      'allowed',
+    ]);
+    const all = { provider: null, action: null, decision: null, since: null };
+    expect(core.handle({ cmd: 'activity.list', query: all }).map((r) => r.resource)).toEqual([
+      'made.txt',
+      'notes.txt',
+    ]);
+    const writes = { ...all, action: 'write_file' as const, decision: 'allowed' as const };
+    expect(core.handle({ cmd: 'activity.list', query: writes })).toHaveLength(2);
+    expect(core.handle({ cmd: 'activity.list', query: { ...all, decision: 'denied' } })).toEqual(
+      [],
+    );
+    expect(
+      core.handle({ cmd: 'activity.list', query: { ...all, since: Date.now() + 1000 } }),
+    ).toEqual([]);
+
+    expect(out.undoable).toBe(true);
+    expect(await core.handle({ cmd: 'runs.undo', id: out.id })).toEqual({
+      restored: 1,
+      removed: 1,
+    });
+    expect(readFileSync(join(folder, 'notes.txt'), 'utf8')).toBe('old');
+    expect(trashed).toEqual([join(folder, 'made.txt')]);
+    expect(core.handle({ cmd: 'conversations.get', id: CONV }).turns.at(-1)?.undoable).toBe(false);
   });
 });

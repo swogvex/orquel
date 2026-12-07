@@ -2,7 +2,7 @@ import { Approvals } from './agent/approvals';
 import type { ChatEvent, CoreRequest, CoreResult, RecoveryStatus } from '@orquel/ipc-contract';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { logActivity, pruneActivity } from './log/activity';
+import { listAgentActivity, logActivity, pruneActivity } from './log/activity';
 import { openSignIn } from './providers/cli';
 import {
   createBackup,
@@ -54,12 +54,13 @@ import {
 import { ProviderService, type Adapters } from './providers/service';
 import { deleteRecipe, listRecipes, parsePlan, planPrompt, saveRecipe } from './tasks/coordinator';
 import { TaskEngine } from './tasks/engine';
-import { addProject, listProjects, removeProject } from './projects';
+import { addProject, getProject, listProjects, removeProject } from './projects';
+import { undoRun } from './agent/snapshots';
 import { getPermissions, setMode, setPermission } from './permissions';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Commands that talk to a provider and so answer with a promise. */
-type AsyncCommand = 'accounts.test' | 'models.list' | 'tasks.plan';
+type AsyncCommand = 'accounts.test' | 'models.list' | 'tasks.plan' | 'runs.undo';
 /** Manual backups are full copies that are never pruned, so a burst of clicks (or a script) is capped. */
 export const MANUAL_BACKUP_INTERVAL_MS = 10_000;
 /** Present while the core runs; still there at the next start means the last session crashed. */
@@ -86,17 +87,26 @@ export class Core {
     private readonly migrations: readonly Migration[] = MIGRATIONS,
     emit: (event: ChatEvent) => void = () => undefined,
     adapters?: Adapters,
-    onTasksChanged: () => void = () => undefined,
+    /** Tasks or approvals changed: the pages showing them ask again. */
+    onChanged: (what: 'tasks' | 'approvals') => void = () => undefined,
     /** Sends a file to the recycle bin; only main can, so the host asks it. */
-    trash: (abs: string) => Promise<void> = () => Promise.reject(new CoreError('failed')),
+    private readonly trash: (abs: string) => Promise<void> = () =>
+      Promise.reject(new CoreError('failed')),
   ) {
-    this.approvals = new Approvals(() => this.requireDb());
+    this.approvals = new Approvals(
+      () => this.requireDb(),
+      () => onChanged('approvals'),
+    );
     this.providers = new ProviderService(() => this.requireDb(), emit, adapters, {
       approvals: this.approvals,
       dataDir,
       trash,
     });
-    this.tasks = new TaskEngine(() => this.requireDb(), this.providers, onTasksChanged);
+    this.tasks = new TaskEngine(
+      () => this.requireDb(),
+      this.providers,
+      () => onChanged('tasks'),
+    );
   }
 
   start(now = new Date()): RecoveryStatus {
@@ -289,6 +299,12 @@ export class Core {
       case 'conversations.setProject':
         setConversationProject(this.requireDb(), request.id, request.projectId);
         return null;
+      case 'approvals.list':
+        return this.approvals.list();
+      case 'activity.list':
+        return listAgentActivity(this.requireDb(), request.query);
+      case 'runs.undo':
+        return this.undo(request.id);
       case 'approvals.answer':
         this.approvals.answer(request.id, request.answer);
         return null;
@@ -408,6 +424,17 @@ export class Core {
     }
     if (this.db)
       logActivity(this.db, { kind: 'backup.restored', actor: 'user', summary: `Restored ${id}` });
+  }
+
+  /** Puts back what one answer changed in its project. */
+  private async undo(runId: string) {
+    const db = this.requireDb();
+    const row = db
+      .prepare('SELECT project_id FROM snapshots WHERE run_id = ? LIMIT 1')
+      .get(runId) as { project_id: string } | undefined;
+    const project = row && getProject(db, row.project_id);
+    if (!project) throw new CoreError('not-found');
+    return undoRun(db, this.dataDir, runId, project, this.trash);
   }
 
   private requireDb(): Db {
