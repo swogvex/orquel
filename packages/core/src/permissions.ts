@@ -3,6 +3,7 @@ import {
   PermissionCategory,
   PermissionMode,
   PermissionValue,
+  type ProviderId,
   type PermissionRow,
   type PermissionScope,
   type PermissionSetInput,
@@ -103,4 +104,47 @@ export function setMode(db: Db, mode: PermissionMode, now = Date.now()): void {
      ON CONFLICT (scope, scope_id, category) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
   ).run(mode, now);
   logActivity(db, { kind: 'permission.mode', actor: 'user', summary: mode }, now);
+}
+
+/** "Sensitive" (owner, 2026-12-05): after untrusted content, these always ask. */
+const SENSITIVE: readonly PermissionCategory[] = ['delete', 'execute', 'network'];
+
+export interface DecideInput {
+  provider: ProviderId;
+  projectId: string;
+  category: PermissionCategory;
+  /** The agent has read untrusted content (files, tool output, web) in this run. */
+  untrusted: boolean;
+  /** Execute only: the command is on the allow list. */
+  allowlisted?: boolean;
+}
+export interface Decision {
+  verdict: 'allow' | 'ask' | 'deny';
+  /** What decided it: the rule's scope or the mode, or a safety rule that overrode a free rule. */
+  rule: PermissionRow['from'] | 'askAll' | 'untrusted';
+}
+
+/**
+ * Whether an agent action runs, asks or is refused: project > provider > global > mode. Safety rules
+ * win over any rule: "ask everything" lets nothing run free, deleting and the network never run free,
+ * and after untrusted content a sensitive action always asks.
+ */
+export function decide(db: Db, input: DecideInput): Decision {
+  const { value, from } = resolve(
+    db,
+    [
+      { kind: 'project', id: input.projectId },
+      { kind: 'provider', id: input.provider },
+      { kind: 'global' },
+    ],
+    input.category,
+  );
+  if (value === 'blocked') return { verdict: 'deny', rule: from };
+  const free = value === 'free' || (value === 'allowlist' && input.allowlisted === true);
+  if (!free || input.category === 'delete' || input.category === 'network')
+    return { verdict: 'ask', rule: from };
+  if (getMode(db) === 'askAll') return { verdict: 'ask', rule: 'askAll' };
+  if (input.untrusted && SENSITIVE.includes(input.category))
+    return { verdict: 'ask', rule: 'untrusted' };
+  return { verdict: 'allow', rule: from };
 }

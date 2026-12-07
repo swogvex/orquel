@@ -18,7 +18,13 @@ export class CoreError extends Error {
       // one inside or around a project already added; the cap on projects reached.
       | 'bad-folder'
       | 'overlap'
-      | 'too-many',
+      | 'too-many'
+      // Agent files: a path that leaves its project (or a project folder swapped for a link), a
+      // file over the size cap, a file that is not text, or a folder where a file was expected.
+      | 'outside'
+      | 'too-big-file'
+      | 'binary'
+      | 'not-a-file',
   ) {
     super(code);
   }

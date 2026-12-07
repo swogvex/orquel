@@ -1,3 +1,4 @@
+import { Approvals } from './agent/approvals';
 import type { ChatEvent, CoreRequest, CoreResult, RecoveryStatus } from '@orquel/ipc-contract';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -76,6 +77,7 @@ export class Core {
   private pendingImport: { id: string; conversations: ImportedConversation[] } | null = null;
   private readonly providers: ProviderService;
   private readonly tasks: TaskEngine;
+  readonly approvals: Approvals;
 
   constructor(
     private readonly dataDir: string,
@@ -87,6 +89,7 @@ export class Core {
   ) {
     this.providers = new ProviderService(() => this.requireDb(), emit, adapters);
     this.tasks = new TaskEngine(() => this.requireDb(), this.providers, onTasksChanged);
+    this.approvals = new Approvals(() => this.requireDb());
   }
 
   start(now = new Date()): RecoveryStatus {
@@ -117,6 +120,9 @@ export class Core {
       tidyConversations(db, now.getTime());
       this.db = db;
       this.tasks.recover();
+      // Older schemas (tests that stop before migration 12) have no approvals yet.
+      if (this.migrations.some((m) => m.version === 12))
+        this.approvals.expireLeftovers(now.getTime());
     } catch (error) {
       db?.close();
       this.db = undefined;

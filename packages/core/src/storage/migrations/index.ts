@@ -9,6 +9,7 @@ import importSource from './0008_import_source.sql?raw';
 import tasks from './0009_tasks.sql?raw';
 import taskPlans from './0010_task_plans.sql?raw';
 import permissions from './0011_permissions.sql?raw';
+import approvals from './0012_approvals.sql?raw';
 
 export interface Migration {
   version: number;
@@ -29,4 +30,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 9, name: 'tasks', sql: tasks },
   { version: 10, name: 'task_plans', sql: taskPlans },
   { version: 11, name: 'permissions', sql: permissions },
+  { version: 12, name: 'approvals', sql: approvals },
 ];
