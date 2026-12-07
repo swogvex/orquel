@@ -27,6 +27,8 @@ import {
   CompareInput,
   ConnectInput,
   ConversationId,
+  ConversationProjectInput,
+  ApprovalAnswerInput,
   ToMain,
   ConversationListInput,
   ConversationUpdate,
@@ -515,6 +517,14 @@ function registerProviderIpc(
   );
   onCore(CH.permissionsSetMode, async (input) => {
     await core.request({ cmd: 'permissions.setMode', mode: parse(PermissionMode, input) });
+  });
+  onCore(CH.conversationsSetProject, async (input) => {
+    const { id, projectId } = parse(ConversationProjectInput, input);
+    await core.request({ cmd: 'conversations.setProject', id, projectId });
+  });
+  onCore(CH.approvalsAnswer, async (input) => {
+    const { id, answer } = parse(ApprovalAnswerInput, input);
+    await core.request({ cmd: 'approvals.answer', id, answer });
   });
 }
 

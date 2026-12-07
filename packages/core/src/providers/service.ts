@@ -10,6 +10,7 @@ import {
   ModelInfo,
   type ChatEvent,
   type ChatMessage,
+  type ToolStep,
   type ProviderErrorInfo,
   type ProviderId,
   type TestResult,
@@ -20,6 +21,7 @@ import {
   appendTurn,
   compareHistory,
   finishTurn,
+  setConversationProject,
   startTurn,
   type Answer,
   type ComparedTurn,
@@ -38,7 +40,14 @@ import { ollamaAdapter } from './ollama';
 import { compatAdapter, mistralModels, openRouterModels } from './compat';
 import { googleAdapter } from './google';
 import { openaiAdapter, responsesAdapter } from './openai';
-import { ProviderError, type ProviderAdapter } from './types';
+import { ProviderError, type LoopMessage, type ProviderAdapter, type StreamPart } from './types';
+import { FILE_TOOLS, runTool, type ToolRun } from '../agent/tools';
+import { getProject } from '../projects';
+
+/** What file tools need from the core: approvals, where originals are kept, the recycle bin. */
+export type AgentHost = Pick<ToolRun, 'approvals' | 'dataDir' | 'trash'>;
+/** Tool rounds in one answer; a model that keeps calling tools past this is stopped. */
+const MAX_TOOL_STEPS = 25;
 
 /** Model lists change rarely; refresh at most hourly unless the user asks. */
 const MODELS_TTL_MS = 60 * 60 * 1000;
@@ -248,6 +257,8 @@ export class ProviderService {
     private readonly db: () => Db,
     private readonly emit: (event: ChatEvent) => void,
     private readonly adapters: Adapters = createAdapters(),
+    /** What file tools need; without it chats never get tools. */
+    private readonly agent?: AgentHost,
   ) {}
 
   listAccounts(): AccountInfo[] {
@@ -428,18 +439,49 @@ export class ProviderService {
     effort: string | null;
     text: string | null;
     editOf?: string | null | undefined;
+    projectId?: string | null | undefined;
   }): void {
     const { provider, baseUrl } = this.account(input.accountId);
     if (this.streams.has(input.streamId) || this.streams.size >= MAX_STREAMS)
       throw new CoreError('busy');
+    if (input.projectId && !getProject(this.db(), input.projectId))
+      throw new CoreError('not-found');
     const { answerId, history } = startTurn(this.db(), { ...input, provider });
+    if (input.projectId !== undefined)
+      setConversationProject(this.db(), input.conversationId, input.projectId);
     const controller = new AbortController();
     this.streams.set(input.streamId, controller);
     const info = this.cachedModels(input.accountId)?.models.find((m) => m.id === input.model);
-    const finish = (answer: Answer) => finishTurn(this.db(), answerId, answer);
+    const steps = new Map<string, ToolStep>();
+    const finish = (answer: Answer) =>
+      finishTurn(this.db(), answerId, { ...answer, steps: [...steps.values()] });
+    // File tools only in a chat that works in a project, with a model that reports tool use.
+    const { project_id: projectId } = (this.db()
+      .prepare('SELECT project_id FROM conversations WHERE id = ?')
+      .get(input.conversationId) ?? { project_id: null }) as { project_id: string | null };
+    const project = projectId ? getProject(this.db(), projectId) : null;
+    const tools: ToolRun | undefined =
+      project && this.agent && info?.tools === 'supported'
+        ? {
+            ...this.agent,
+            db: this.db(),
+            provider,
+            model: input.model,
+            project,
+            conversationId: input.conversationId,
+            runId: input.streamId,
+            signal: controller.signal,
+            untrusted: false,
+            onStep: (step) => {
+              // The last state of each call is kept with the answer.
+              steps.set(step.id, step);
+              this.emit({ streamId: input.streamId, type: 'tool', step });
+            },
+          }
+        : undefined;
     void this.run(
       provider,
-      { ...input, baseUrl, history, finish },
+      { ...input, baseUrl, history, finish, tools },
       info,
       controller.signal,
     ).finally(() => this.streams.delete(input.streamId));
@@ -539,6 +581,7 @@ export class ProviderService {
       baseUrl: string | null;
       history: ChatMessage[];
       finish: (answer: Answer) => void;
+      tools?: ToolRun | undefined;
     },
     info: ModelInfo | undefined,
     signal: AbortSignal,
@@ -548,30 +591,53 @@ export class ProviderService {
     let content = '';
     let reasoning = '';
     let failure: ProviderErrorInfo | null = null;
+    let history: LoopMessage[] = input.history;
     try {
-      const parts = this.adapters[provider].send({
-        key: input.key,
-        baseUrl: input.baseUrl,
-        model: input.model,
-        info,
-        messages: input.history,
-        effort: input.effort,
-        signal,
-      });
-      for await (const part of parts) {
-        if (signal.aborted) break;
-        if (part.type === 'text' || part.type === 'reasoning') {
-          if (content.length + reasoning.length + part.delta.length > MAX_ANSWER_CHARS) {
-            stopReason = 'max_tokens';
-            break;
+      // One request per step: when the model stops to call tools, they run and it is asked again.
+      for (let step = 0; ; step++) {
+        let asked: Extract<StreamPart, { type: 'calls' }> | null = null;
+        const parts = this.adapters[provider].send({
+          key: input.key,
+          baseUrl: input.baseUrl,
+          model: input.model,
+          info,
+          messages: history,
+          effort: input.effort,
+          signal,
+          ...(input.tools ? { tools: FILE_TOOLS } : {}),
+        });
+        for await (const part of parts) {
+          if (signal.aborted) break;
+          if (part.type === 'text' || part.type === 'reasoning') {
+            if (content.length + reasoning.length + part.delta.length > MAX_ANSWER_CHARS) {
+              stopReason = 'max_tokens';
+              break;
+            }
+            if (part.type === 'text') content += part.delta;
+            else reasoning += part.delta;
           }
-          if (part.type === 'text') content += part.delta;
-          else reasoning += part.delta;
+          if (part.type === 'limits') this.saveLimits(input.accountId, part.limits);
+          else if (part.type === 'done') stopReason = part.stopReason;
+          else if (part.type === 'calls') asked = part;
+          else this.emit({ streamId, ...part });
         }
-        if (part.type === 'limits') this.saveLimits(input.accountId, part.limits);
-        else if (part.type === 'done') stopReason = part.stopReason;
-        else this.emit({ streamId, ...part });
+        if (signal.aborted || !asked || !input.tools || stopReason === 'max_tokens') break;
+        if (step >= MAX_TOOL_STEPS) {
+          stopReason = 'max_tokens';
+          break;
+        }
+        history = [...history, { role: 'calls', raw: asked.raw, calls: asked.calls }];
+        for (const call of asked.calls) {
+          if (signal.aborted) break;
+          history.push({ role: 'result', call, content: await runTool(input.tools, call) });
+        }
+        // Words after the tools start a new paragraph.
+        if (content && !content.endsWith('\n')) {
+          content += '\n\n';
+          this.emit({ streamId, type: 'text', delta: '\n\n' });
+        }
       }
+      if (stopReason === 'tool_use') stopReason = 'end';
       if (signal.aborted) stopReason = 'cancelled';
       else if (stopReason !== 'max_tokens') this.keyStates.set(input.accountId, 'ok');
     } catch (error) {

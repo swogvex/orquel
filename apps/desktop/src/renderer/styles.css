@@ -3013,3 +3013,97 @@ abbr.palette-cap {
 .composer:has(.composer-input:focus:not(:placeholder-shown)) .composer-obi .obi-idle .obi-eyes {
   transform: translate(2px, -3px);
 }
+
+/* ── file tools in a chat ──────────────────────────────── */
+
+/* The project picker sits beside the model chip, the same height, and lights up like a button. */
+.chat-project select {
+  inline-size: auto;
+  max-inline-size: 24ch;
+  min-block-size: 32px;
+  padding-block: 0;
+  color: var(--mute);
+}
+.chat-project select:hover {
+  color: var(--ink);
+}
+/* One line per call; columns shared by every line (subgrid) so paths line up and never overlap. */
+.tool-steps {
+  display: grid;
+  grid-template-columns: 1ch max-content minmax(0, 1fr) max-content;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-11);
+}
+.tool-step {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  color: var(--mute);
+}
+.tool-step[data-state='done'] .tool-glyph {
+  color: var(--live);
+}
+.tool-step[data-state='asking'] .tool-glyph,
+.tool-step[data-state='asking'] .tool-state {
+  color: var(--attention);
+}
+.tool-step[data-state='refused'] .tool-glyph,
+.tool-step[data-state='failed'] .tool-glyph,
+.tool-step[data-state='failed'] .tool-state {
+  color: var(--danger);
+}
+.tool-what {
+  color: var(--ink);
+}
+.approval-card {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--attention);
+  background: var(--bg);
+  font-size: var(--text-13);
+  /* A wide preview scrolls inside its pane; it never widens the card or the chat. */
+  grid-template-columns: minmax(0, 1fr);
+}
+.approval-card [role='status']:empty {
+  margin-block-start: calc(-1 * var(--space-2));
+}
+.approval-card:focus-visible {
+  outline: 2px solid var(--attention);
+  outline-offset: 2px;
+}
+.approval-card .attention {
+  overflow-wrap: anywhere;
+}
+/* The full content, in its own pane: long lines scroll sideways, long files scroll down. */
+.approval-preview pre {
+  max-block-size: 16lh;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--line);
+  font-size: var(--text-11);
+  white-space: pre;
+}
+.approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.approval-actions > .button {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.approval-preview pre:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: -2px;
+}

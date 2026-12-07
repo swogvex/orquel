@@ -1,5 +1,12 @@
 import { Core, CoreError, listBackups, storageBytes } from '@orquel/core';
-import { CoreEnvelope, CoreInit, type ChatEvent, type CoreRequest } from '@orquel/ipc-contract';
+import {
+  CoreEnvelope,
+  CoreInit,
+  TrashDone,
+  type ChatEvent,
+  type CoreRequest,
+} from '@orquel/ipc-contract';
+import { randomUUID } from 'node:crypto';
 
 // Entry of the core utility process: owns the database and answers main over one MessagePort.
 // No Electron APIs here beyond the parent port; all requests are validated against the contract.
@@ -26,8 +33,16 @@ process.parentPort?.once('message', (event) => {
   // Streamed chat output goes to main on the same port, as unrequested events.
   const emit = (data: ChatEvent) => port?.postMessage({ event: 'chat', data });
   const tasksChanged = () => port?.postMessage({ event: 'tasks', data: { type: 'tasks-changed' } });
+  // Only main can use the recycle bin: ask it over the port and wait for its answer.
+  const trashing = new Map<string, (ok: boolean) => void>();
+  const trash = (path: string) =>
+    new Promise<void>((resolve, reject) => {
+      const id = randomUUID();
+      trashing.set(id, (ok) => (ok ? resolve() : reject(new CoreError('failed'))));
+      port?.postMessage({ event: 'trash', data: { id, path } });
+    });
   const core = dbKey
-    ? new Core(dataDir, dbKey, undefined, emit, undefined, tasksChanged)
+    ? new Core(dataDir, dbKey, undefined, emit, undefined, tasksChanged, trash)
     : undefined;
   let fatal: string | undefined;
   try {
@@ -46,6 +61,12 @@ process.parentPort?.once('message', (event) => {
   }, HOUR);
 
   port.on('message', async ({ data }) => {
+    const done = TrashDone.safeParse(data);
+    if (done.success) {
+      trashing.get(done.data.trashed)?.(done.data.ok);
+      trashing.delete(done.data.trashed);
+      return;
+    }
     const envelope = CoreEnvelope.safeParse(data);
     if (!envelope.success) return;
     const { id, request } = envelope.data;

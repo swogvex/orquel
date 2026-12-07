@@ -4,10 +4,13 @@ import { withRegistry } from './registry';
 import {
   errorFromStatus,
   limitsFrom,
+  parseArgs,
   ProviderError,
   unknownModel,
+  type LoopMessage,
   type ProviderAdapter,
   type StreamPart,
+  type ToolCall,
 } from './types';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -64,6 +67,28 @@ function mapError(error: unknown): unknown {
   return error;
 }
 
+/** Tool calls go back as the model's own blocks; all results of one turn share one user message. */
+function toMessages(messages: LoopMessage[]): Anthropic.MessageParam[] {
+  const out: Anthropic.MessageParam[] = [];
+  for (const m of messages) {
+    if (m.role === 'calls')
+      out.push({ role: 'assistant', content: m.raw as Anthropic.ContentBlockParam[] });
+    else if (m.role === 'result') {
+      const block: Anthropic.ToolResultBlockParam = {
+        type: 'tool_result',
+        tool_use_id: m.call.id,
+        content: m.content,
+      };
+      const last = out.at(-1);
+      if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(block);
+      else out.push({ role: 'user', content: [block] });
+    } else out.push(m);
+  }
+  return out;
+}
+
+type Block = Record<string, unknown> & { type: string };
+
 export function anthropicAdapter(fetchImpl: typeof fetch): ProviderAdapter {
   const client = (key: string | null, maxRetries: number) => {
     if (!key) throw ProviderError.of('auth');
@@ -84,7 +109,7 @@ export function anthropicAdapter(fetchImpl: typeof fetch): ProviderAdapter {
       }
     },
 
-    async *send({ key, model, info, messages, effort, signal }) {
+    async *send({ key, model, info, messages, effort, signal, tools }) {
       const useEffort = effort !== null && (info?.efforts.includes(effort) ?? false);
       let stream;
       try {
@@ -93,8 +118,17 @@ export function anthropicAdapter(fetchImpl: typeof fetch): ProviderAdapter {
             {
               model,
               max_tokens: info?.maxOutputTokens ?? DEFAULT_MAX_TOKENS,
-              messages,
+              messages: toMessages(messages),
               stream: true,
+              ...(tools?.length
+                ? {
+                    tools: tools.map((t) => ({
+                      name: t.name,
+                      description: t.description,
+                      input_schema: t.parameters as Anthropic.Tool.InputSchema,
+                    })),
+                  }
+                : {}),
               // The model decides how much to think; effort sets how hard it tries.
               ...(useEffort
                 ? {
@@ -116,13 +150,27 @@ export function anthropicAdapter(fetchImpl: typeof fetch): ProviderAdapter {
       let input = 0;
       let output = 0;
       let stopReason = 'end';
+      // The answer's blocks, rebuilt from the stream: replayed as is when the model calls tools.
+      const blocks: Block[] = [];
+      const json: string[] = [];
       try {
         for await (const event of stream) {
           if (event.type === 'message_start') input = event.message.usage.input_tokens;
-          else if (event.type === 'content_block_delta') {
-            if (event.delta.type === 'text_delta') yield { type: 'text', delta: event.delta.text };
-            else if (event.delta.type === 'thinking_delta')
-              yield { type: 'reasoning', delta: event.delta.thinking };
+          else if (event.type === 'content_block_start') {
+            blocks[event.index] = { ...(event.content_block as unknown as Block) };
+            json[event.index] = '';
+          } else if (event.type === 'content_block_delta') {
+            const block = blocks[event.index];
+            const d = event.delta;
+            if (d.type === 'text_delta') {
+              if (block) block['text'] = `${String(block['text'] ?? '')}${d.text}`;
+              yield { type: 'text', delta: d.text };
+            } else if (d.type === 'thinking_delta') {
+              if (block) block['thinking'] = `${String(block['thinking'] ?? '')}${d.thinking}`;
+              yield { type: 'reasoning', delta: d.thinking };
+            } else if (d.type === 'signature_delta' && block)
+              block['signature'] = `${String(block['signature'] ?? '')}${d.signature}`;
+            else if (d.type === 'input_json_delta') json[event.index] += d.partial_json;
           } else if (event.type === 'message_delta') {
             output = event.usage.output_tokens;
             if (event.delta.stop_reason)
@@ -133,6 +181,19 @@ export function anthropicAdapter(fetchImpl: typeof fetch): ProviderAdapter {
         throw mapError(error);
       }
       yield { type: 'usage', input, output };
+      if (stopReason === 'tool_use') {
+        const raw = blocks.flatMap((b, i): Block[] => {
+          if (!b) return [];
+          if (b.type !== 'tool_use') return [b];
+          // Text and citations stay; the parsed input replaces the empty one the start carried.
+          const input = parseArgs(json[i] ?? '') ?? {};
+          return [{ type: 'tool_use', id: b['id'], name: b['name'], input }];
+        });
+        const calls: ToolCall[] = raw
+          .filter((b) => b.type === 'tool_use')
+          .map((b) => ({ id: String(b['id']), name: String(b['name']), args: b['input'] }));
+        yield { type: 'calls', raw, calls };
+      }
       yield { type: 'done', stopReason };
     },
   };

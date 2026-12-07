@@ -1,7 +1,44 @@
-import { ApiError, GoogleGenAI, type Model, type ThinkingLevel } from '@google/genai';
+import {
+  ApiError,
+  GoogleGenAI,
+  type Content,
+  type Model,
+  type Part,
+  type ThinkingLevel,
+} from '@google/genai';
 import type { ModelInfo } from '@orquel/ipc-contract';
+import { randomUUID } from 'node:crypto';
 import { withRegistry } from './registry';
-import { errorFromStatus, ProviderError, unknownModel, type ProviderAdapter } from './types';
+import {
+  errorFromStatus,
+  ProviderError,
+  unknownModel,
+  type LoopMessage,
+  type ProviderAdapter,
+  type ToolCall,
+} from './types';
+
+/**
+ * Tool calls go back as the model's own content (with its thought signatures, which Gemini needs to
+ * continue); all results of one turn share one user content.
+ */
+function toContents(messages: LoopMessage[]): Content[] {
+  const out: Content[] = [];
+  for (const m of messages) {
+    if (m.role === 'calls') out.push(m.raw as Content);
+    else if (m.role === 'result') {
+      const part: Part = {
+        functionResponse: { id: m.call.id, name: m.call.name, response: { output: m.content } },
+      };
+      const last = out.at(-1);
+      if (last?.role === 'user' && last.parts?.every((p) => p.functionResponse))
+        last.parts.push(part);
+      else out.push({ role: 'user', parts: [part] });
+    } else
+      out.push({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] });
+  }
+  return out;
+}
 
 /** Names of Gemini models that do not chat in text (speech, live audio, images, embeddings…). */
 const NOT_CHAT = /(embedding|tts|transcribe|live|native-audio|image|imagen|veo|aqa|robotics|lyria)/;
@@ -55,18 +92,28 @@ export function googleAdapter(fetchImpl: typeof fetch): ProviderAdapter {
       }
     },
 
-    async *send({ key, model, info, messages, effort, signal }) {
+    async *send({ key, model, info, messages, effort, signal, tools }) {
       const level = effort !== null && info?.efforts.includes(effort) ? effort : null;
       let stream;
       try {
         stream = await client(key).models.generateContentStream({
           model,
-          contents: messages.map((m) => ({
-            role: m.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: m.content }],
-          })),
+          contents: toContents(messages),
           config: {
             abortSignal: signal,
+            ...(tools?.length
+              ? {
+                  tools: [
+                    {
+                      functionDeclarations: tools.map((t) => ({
+                        name: t.name,
+                        description: t.description,
+                        parametersJsonSchema: t.parameters,
+                      })),
+                    },
+                  ],
+                }
+              : {}),
             // Thought summaries are shown as reasoning; the level only when the docs list it.
             ...(info?.reasoning === 'supported'
               ? {
@@ -85,10 +132,22 @@ export function googleAdapter(fetchImpl: typeof fetch): ProviderAdapter {
       let input = 0;
       let output = 0;
       let stopReason = 'end';
+      // Every part of the answer, kept to replay it when the model calls tools.
+      const parts: Part[] = [];
+      const calls: ToolCall[] = [];
       try {
         for await (const chunk of stream) {
           const candidate = chunk.candidates?.[0];
           for (const part of candidate?.content?.parts ?? []) {
+            parts.push(part);
+            const fn = part.functionCall;
+            if (fn?.name)
+              calls.push({
+                // No id from Gemini: a unique one, so later rounds never reuse an earlier step's.
+                id: fn.id ?? `call-${randomUUID()}`,
+                name: fn.name,
+                args: fn.args ?? {},
+              });
             if (!part.text) continue;
             yield part.thought
               ? { type: 'reasoning', delta: part.text }
@@ -105,6 +164,10 @@ export function googleAdapter(fetchImpl: typeof fetch): ProviderAdapter {
         throw mapError(error);
       }
       yield { type: 'usage', input, output };
+      if (calls.length && stopReason !== 'max_tokens') {
+        yield { type: 'calls', raw: { role: 'model', parts } satisfies Content, calls };
+        stopReason = 'tool_use';
+      }
       yield { type: 'done', stopReason };
     },
   };

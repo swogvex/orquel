@@ -47,6 +47,7 @@ import {
   listConversations,
   restoreConversation,
   tidyConversations,
+  setConversationProject,
   trashConversation,
   updateConversation,
 } from './conversations';
@@ -86,10 +87,16 @@ export class Core {
     emit: (event: ChatEvent) => void = () => undefined,
     adapters?: Adapters,
     onTasksChanged: () => void = () => undefined,
+    /** Sends a file to the recycle bin; only main can, so the host asks it. */
+    trash: (abs: string) => Promise<void> = () => Promise.reject(new CoreError('failed')),
   ) {
-    this.providers = new ProviderService(() => this.requireDb(), emit, adapters);
-    this.tasks = new TaskEngine(() => this.requireDb(), this.providers, onTasksChanged);
     this.approvals = new Approvals(() => this.requireDb());
+    this.providers = new ProviderService(() => this.requireDb(), emit, adapters, {
+      approvals: this.approvals,
+      dataDir,
+      trash,
+    });
+    this.tasks = new TaskEngine(() => this.requireDb(), this.providers, onTasksChanged);
   }
 
   start(now = new Date()): RecoveryStatus {
@@ -278,6 +285,12 @@ export class Core {
         return setPermission(this.requireDb(), request.input);
       case 'permissions.setMode':
         setMode(this.requireDb(), request.mode);
+        return null;
+      case 'conversations.setProject':
+        setConversationProject(this.requireDb(), request.id, request.projectId);
+        return null;
+      case 'approvals.answer':
+        this.approvals.answer(request.id, request.answer);
         return null;
       case 'cli.signIn':
         openSignIn(request.provider);

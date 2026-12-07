@@ -4,11 +4,55 @@ import { staticModels, withRegistry } from './registry';
 import {
   errorFromStatus,
   limitsFrom,
+  parseArgs,
   ProviderError,
   unknownModel,
+  type LoopMessage,
   type ProviderAdapter,
   type StreamPart,
+  type ToolCall,
 } from './types';
+
+type Item = OpenAI.Responses.ResponseInputItem;
+
+/** Tool calls go back as the model's own output items, each result as a function_call_output. */
+function toInput(messages: LoopMessage[]): Item[] {
+  return messages.flatMap((m): Item[] =>
+    m.role === 'calls'
+      ? (m.raw as Item[])
+      : m.role === 'result'
+        ? [{ type: 'function_call_output', call_id: m.call.id, output: m.content }]
+        : [m],
+  );
+}
+
+/**
+ * The output items to replay after tool calls. Ids are dropped (with store off nothing is kept on
+ * the provider's side to point at).
+ * shortcut: reasoning items are dropped too, so the model does not see its earlier reasoning in the
+ * same answer; replay them with include: ['reasoning.encrypted_content'] if tool loops get worse.
+ */
+function replayable(output: readonly OpenAI.Responses.ResponseOutputItem[]): Item[] {
+  return output.flatMap((item): Item[] => {
+    if (item.type === 'function_call')
+      return [
+        {
+          type: 'function_call',
+          call_id: item.call_id,
+          name: item.name,
+          arguments: item.arguments,
+        },
+      ];
+    if (item.type === 'message')
+      return [
+        {
+          role: 'assistant',
+          content: item.content.flatMap((c) => (c.type === 'output_text' ? [c.text] : [])).join(''),
+        },
+      ];
+    return [];
+  });
+}
 
 // shortcut: the Models API does not say which models can chat, so ids of known non-chat families
 // are hidden; anything else is listed with unknown capabilities. Revisit if OpenAI adds a type field.
@@ -110,7 +154,7 @@ export function responsesAdapter(fetchImpl: typeof fetch, cfg: ResponsesConfig):
       }
     },
 
-    async *send({ key, model, info, messages, effort, signal }) {
+    async *send({ key, model, info, messages, effort, signal, tools }) {
       const useEffort = effort !== null && (info?.efforts.includes(effort) ?? false);
       let stream;
       try {
@@ -118,8 +162,19 @@ export function responsesAdapter(fetchImpl: typeof fetch, cfg: ResponsesConfig):
           .responses.create(
             {
               model,
-              input: messages,
+              input: toInput(messages),
               stream: true,
+              ...(tools?.length
+                ? {
+                    tools: tools.map((t) => ({
+                      type: 'function' as const,
+                      name: t.name,
+                      description: t.description,
+                      parameters: t.parameters,
+                      strict: false,
+                    })),
+                  }
+                : {}),
               // Nothing is kept on OpenAI's side; the conversation lives on this PC.
               ...(cfg.storeFalse ? { store: false } : {}),
               ...(useEffort
@@ -147,6 +202,18 @@ export function responsesAdapter(fetchImpl: typeof fetch, cfg: ResponsesConfig):
             if (usage)
               yield { type: 'usage', input: usage.input_tokens, output: usage.output_tokens };
             const reason = event.response.incomplete_details?.reason;
+            // A malformed event without output means no calls, never a crash.
+            const output = event.response.output ?? [];
+            const calls: ToolCall[] = output.flatMap((item) =>
+              item.type === 'function_call'
+                ? [{ id: item.call_id, name: item.name, args: parseArgs(item.arguments) }]
+                : [],
+            );
+            if (calls.length && !reason) {
+              yield { type: 'calls', raw: replayable(output), calls };
+              yield { type: 'done', stopReason: 'tool_use' };
+              return;
+            }
             yield {
               type: 'done',
               stopReason: reason === 'max_output_tokens' ? 'max_tokens' : (reason ?? 'end'),

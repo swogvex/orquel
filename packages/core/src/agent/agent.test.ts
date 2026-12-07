@@ -241,7 +241,7 @@ describe('approvals', () => {
       () => changes.push(1),
     );
     const signal = new AbortController().signal;
-    const once = approvals.ask(request(project.id), signal);
+    const once = approvals.ask(request(project.id), signal).answer;
     expect(approvals.pendingCount()).toBe(1);
     const [pending] = approvals.list();
     approvals.answer(pending?.id ?? '', 'once');
@@ -250,13 +250,13 @@ describe('approvals', () => {
     expect(changes.length).toBe(2);
     expect(await code(() => approvals.answer(pending?.id ?? '', 'deny'))).toBe('not-found');
 
-    const del = approvals.ask(request(project.id, 'delete'), signal);
+    const del = approvals.ask(request(project.id, 'delete'), signal).answer;
     const delId = approvals.list()[0]?.id ?? '';
     expect(await code(() => approvals.answer(delId, 'always'))).toBe('failed');
     approvals.answer(delId, 'deny');
     expect(await del).toBe('denied');
 
-    const always = approvals.ask(request(project.id), signal);
+    const always = approvals.ask(request(project.id), signal).answer;
     approvals.answer(approvals.list()[0]?.id ?? '', 'always');
     expect(await always).toBe('allowed');
     expect(
@@ -272,11 +272,11 @@ describe('approvals', () => {
   it('expires when the call is cancelled or the app restarts', async () => {
     const { core, project, data } = setup();
     const stop = new AbortController();
-    const cancelled = core.approvals.ask(request(project.id), stop.signal);
+    const cancelled = core.approvals.ask(request(project.id), stop.signal).answer;
     stop.abort();
     expect(await cancelled).toBe('expired');
 
-    void core.approvals.ask(request(project.id), new AbortController().signal);
+    void core.approvals.ask(request(project.id), new AbortController().signal).answer;
     expect(core.approvals.pendingCount()).toBe(1);
     core.close();
     cores.splice(cores.indexOf(core), 1);

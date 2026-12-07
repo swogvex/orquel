@@ -1,8 +1,10 @@
 import type {
   AccountInfo,
   ConversationDetail,
+  Project,
   ProviderErrorInfo,
   StoredTurn,
+  ToolStep,
 } from '@orquel/ipc-contract';
 import { titleFrom } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -27,6 +29,8 @@ type AssistantTurn = {
   error?: ProviderErrorInfo | undefined;
   /** Set while this answer is being written. */
   streamId?: string | undefined;
+  /** File tool calls in a project, in order, each in its latest state. */
+  steps?: ToolStep[] | undefined;
 };
 /** `id` once saved; `branches` lists every version of an edited message (this one included). */
 type UserTurn = { role: 'user'; content: string; id?: string; branches?: string[] };
@@ -64,6 +68,7 @@ const fromStored = (s: StoredTurn): Turn =>
         provider: s.provider ?? 'custom',
         state: s.state,
         error: s.error ?? undefined,
+        steps: s.steps,
       };
 
 /** An answer being written, kept while its conversation is not on screen. */
@@ -135,6 +140,24 @@ export function ChatPanel({
   const [writing, setWriting] = useState<ReadonlyMap<string, string>>(new Map());
   const key = conversationId ?? draftKey;
   const keyRef = useRef(key);
+  // Project folders, and the one each conversation (or new chat) works in.
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectOf, setProjectOf] = useState<Record<string, string | null>>({});
+  const projectId = projectOf[key] ?? null;
+  const project = projects.find((p) => p.id === projectId);
+  // Read again whenever the panel shows: folders may have been added in projects meanwhile.
+  useEffect(() => {
+    if (!hidden) window.orquel.projects.list().then(setProjects, () => undefined);
+  }, [hidden]);
+  const chooseProject = (next: string | null) => {
+    const before = projectOf[key] ?? null;
+    setProjectOf((all) => ({ ...all, [key]: next }));
+    // A new chat keeps it until its first message; a saved one changes now.
+    if (conversationId)
+      window.orquel.conversations
+        .setProject(conversationId, next)
+        .catch(() => setProjectOf((all) => ({ ...all, [key]: before })));
+  };
   // Answers being written, by stream id; the event listener reads and updates them.
   const live = useRef(new Map<string, Live>());
   // The id this panel just created: its turns are already on screen, so it is not loaded again.
@@ -188,8 +211,7 @@ export function ChatPanel({
       : answer?.state === 'error'
         ? ['error']
         : [],
-    // shortcut: approvals is 0 until the approvals inbox exists (M6 PR 2).
-    approvals: 0,
+    approvals: answer?.steps?.filter((st) => st.state === 'asking').length ?? 0,
     justFinished,
     composing: false,
   });
@@ -227,6 +249,7 @@ export function ChatPanel({
         restoreTo.current = saved;
         stick.current = saved === null;
         setScreen({ key: conversationId, turns: loaded, failure: '' });
+        setProjectOf((all) => ({ ...all, [conversationId]: detail.projectId }));
         callbacks.current.onTitle(detail.title);
         callbacks.current.onChoice(detail.choice);
       },
@@ -282,7 +305,11 @@ export function ChatPanel({
         if (event.type === 'text') next.content += event.delta;
         else if (event.type === 'reasoning') next.reasoning += event.delta;
         else if (event.type === 'error') next.error = event.error;
-        else if (event.type === 'done')
+        else if (event.type === 'tool') {
+          const others = (next.steps ?? []).filter((st) => st.id !== event.step.id);
+          const at = (next.steps ?? []).findIndex((st) => st.id === event.step.id);
+          next.steps = at < 0 ? [...others, event.step] : others.toSpliced(at, 0, event.step);
+        } else if (event.type === 'done')
           next.state =
             event.stopReason === 'error'
               ? 'error'
@@ -392,6 +419,8 @@ export function ChatPanel({
         effort: usable.effort,
         text,
         editOf,
+        // A new chat's project goes with its first message (it does not exist before).
+        ...(isNew && projectOf[conversation] ? { projectId: projectOf[conversation] } : {}),
       })
       .then(
         () => {
@@ -498,6 +527,23 @@ export function ChatPanel({
           {title ?? t('chat.newConversation')}
         </h1>
         <div className="chat-tools">
+          {projects.length > 0 && (
+            <label className="chat-project" title={project?.path}>
+              <span className="visually-hidden">{t('chat.project.label')}</span>
+              <select
+                className="field"
+                value={project ? project.id : ''}
+                onChange={(e) => chooseProject(e.target.value || null)}
+              >
+                <option value="">{t('chat.project.none')}</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button
             type="button"
             className="button button-small chip"
@@ -617,6 +663,9 @@ export function ChatPanel({
                     <summary className="mute">{t('chat.reasoning')}</summary>
                     <p className="turn-text mute">{turn.reasoning}</p>
                   </details>
+                )}
+                {turn.steps && turn.steps.length > 0 && (
+                  <ToolSteps steps={turn.steps} projectName={project?.name ?? null} />
                 )}
                 {turn.content && <p className="turn-text">{turn.content}</p>}
                 {turn.state === 'cancelled' && <p className="mute small">{t('chat.stopped')}</p>}
@@ -916,5 +965,118 @@ function ErrorBox({
           button(t('chat.pickModel'), () => onAction('pickModel'))}
       </div>
     </div>
+  );
+}
+
+/** What the model did in the project, one line per call; a call waiting for a yes shows its card. */
+function ToolSteps({ steps, projectName }: { steps: ToolStep[]; projectName: string | null }) {
+  const { t } = useTranslation();
+  const GLYPH = { asking: '?', running: '▸', done: '✓', refused: '×', failed: '!' } as const;
+  return (
+    <ol className="tool-steps" aria-label={t('tool.title')}>
+      {steps.map((step) => (
+        <li key={step.id} className="tool-step" data-state={step.state}>
+          <span aria-hidden="true" className="tool-glyph">
+            {GLYPH[step.state]}
+          </span>
+          <span className="tool-what">{t(`tool.name.${step.tool}`)}</span>
+          <span className="tool-path truncate" title={step.path || '.'}>
+            {step.path || '.'}
+          </span>
+          <span className="tool-state">
+            {t(`tool.state.${step.state}`)}
+            {step.state === 'failed' && step.error ? ` · ${step.error}` : ''}
+          </span>
+          {step.state === 'asking' && step.approvalId && (
+            <ApprovalCard step={step} approvalId={step.approvalId} projectName={projectName} />
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * The yes the model waits for. Focus lands on the card, never on "allow", so Enter cannot approve by
+ * accident; "always" is offered only where a rule may let it run free (read, write).
+ */
+function ApprovalCard({
+  step,
+  approvalId,
+  projectName,
+}: {
+  step: ToolStep;
+  approvalId: string;
+  projectName: string | null;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const card = useRef<HTMLElement>(null);
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // Never taken from a box the person is typing in (another panel's composer, a search).
+  useEffect(() => {
+    if (!document.activeElement?.matches('input, textarea, select, [contenteditable="true"]'))
+      card.current?.focus();
+  }, []);
+  const answer = (a: 'once' | 'always' | 'deny') => {
+    setSending(true);
+    setFailed(false);
+    window.orquel.approvals.answer(approvalId, a).then(
+      () => undefined,
+      () => {
+        setSending(false);
+        setFailed(true);
+      },
+    );
+  };
+  return (
+    <section ref={card} className="approval-card" tabIndex={-1} aria-labelledby={`${id}-title`}>
+      <p id={`${id}-title`} className="attention">
+        {t('approval.title', { action: t(`tool.name.${step.tool}`), path: step.path || '.' })}
+      </p>
+      <p className="mute small">
+        {t(`approval.rule.${step.rule}`, { defaultValue: t('approval.rule.mode') })}
+      </p>
+      {step.preview !== null && (
+        <details className="approval-preview">
+          <summary className="mute small">{t('approval.preview')}</summary>
+          <pre tabIndex={0} aria-label={t('approval.preview')}>
+            {step.preview}
+          </pre>
+        </details>
+      )}
+      <div className="approval-actions">
+        <button
+          type="button"
+          className="button button-small"
+          disabled={sending}
+          onClick={() => answer('deny')}
+        >
+          {t('approval.deny')}
+        </button>
+        {step.category !== 'delete' && (
+          <button
+            type="button"
+            className="button button-small"
+            disabled={sending}
+            onClick={() => answer('always')}
+          >
+            {t('approval.always', { project: projectName ?? t('approval.thisProject') })}
+          </button>
+        )}
+        <button
+          type="button"
+          className="button button-small button-primary"
+          disabled={sending}
+          onClick={() => answer('once')}
+        >
+          {t('approval.once')}
+        </button>
+      </div>
+      <p role="status" className="danger small">
+        {failed ? t('approval.failed') : ''}
+      </p>
+    </section>
   );
 }

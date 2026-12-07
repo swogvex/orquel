@@ -256,6 +256,8 @@ export const ChatSendInput = z.strictObject({
   text: ChatMessage.shape.content.nullable(),
   /** Editing a past message: `text` becomes a new branch beside this user message. */
   editOf: z.uuid().nullable().optional(),
+  /** A new chat's project, picked before its first message (later changes: conversations.setProject). */
+  projectId: z.uuid().nullable().optional(),
 });
 export type ChatSendInput = z.infer<typeof ChatSendInput>;
 
@@ -388,6 +390,27 @@ export const ConversationList = z.strictObject({
 });
 export type ConversationList = z.infer<typeof ConversationList>;
 
+/** File tools an API model may call in a chat that works in a project. */
+export const ToolName = z.enum(['list_files', 'read_file', 'write_file', 'delete_file']);
+export type ToolName = z.infer<typeof ToolName>;
+/** One tool call as the chat shows it, from asking to its end. */
+export const ToolStep = z.strictObject({
+  id: z.string().min(1).max(200),
+  tool: ToolName,
+  /** Inside the project, as the model gave it (already checked when it is not 'refused'). */
+  path: z.string().max(1000),
+  category: z.enum(['read', 'write', 'delete']),
+  state: z.enum(['asking', 'running', 'done', 'refused', 'failed']),
+  /** While asking: the approval to answer. */
+  approvalId: z.uuid().nullable(),
+  /** What a write would put in the file (capped), shown as text only. */
+  preview: z.string().max(20_000).nullable(),
+  /** What decided: a rule's scope, the mode, askAll, untrusted, or the user. */
+  rule: z.string().max(32),
+  error: z.string().max(64).nullable(),
+});
+export type ToolStep = z.infer<typeof ToolStep>;
+
 export const StoredTurn = z.strictObject({
   id: z.uuid(),
   role: z.enum(['user', 'assistant']),
@@ -401,6 +424,8 @@ export const StoredTurn = z.strictObject({
   error: ProviderErrorInfo.nullable(),
   /** A user message with other versions (edits): all of them in order, this one included. */
   branches: z.array(z.uuid()),
+  /** An answer in a project: what its model did with the file tools, as each call ended. */
+  steps: z.array(ToolStep).max(500),
 });
 export type StoredTurn = z.infer<typeof StoredTurn>;
 
@@ -416,6 +441,8 @@ export const ConversationDetail = z.strictObject({
     })
     .nullable(),
   turns: z.array(StoredTurn),
+  /** The project folder its model may work in (with file tools); null = chat only. */
+  projectId: z.uuid().nullable(),
 });
 export type ConversationDetail = z.infer<typeof ConversationDetail>;
 
@@ -437,6 +464,7 @@ export const ChatEvent = z.discriminatedUnion('type', [
     output: z.number().int().nonnegative(),
   }),
   z.strictObject({ streamId: StreamId, type: z.literal('error'), error: ProviderErrorInfo }),
+  z.strictObject({ streamId: StreamId, type: z.literal('tool'), step: ToolStep }),
   z.strictObject({
     streamId: StreamId,
     type: z.literal('done'),
@@ -741,6 +769,15 @@ export const ExternalLink = z.enum(
 export type ExternalLink = z.infer<typeof ExternalLink>;
 
 /** Requests main sends to the core process, with the result type each one answers with. */
+export const ConversationProjectInput = z.strictObject({
+  id: ConversationId,
+  projectId: ProjectId.nullable(),
+});
+export const ApprovalAnswerInput = z.strictObject({
+  id: z.uuid(),
+  answer: z.enum(['once', 'always', 'deny']),
+});
+
 export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('accounts.list') }),
   z.strictObject({
@@ -846,6 +883,8 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('permissions.get'), scope: PermissionScope }),
   z.strictObject({ cmd: z.literal('permissions.set'), input: PermissionSetInput }),
   z.strictObject({ cmd: z.literal('permissions.setMode'), mode: PermissionMode }),
+  z.strictObject({ cmd: z.literal('conversations.setProject'), ...ConversationProjectInput.shape }),
+  z.strictObject({ cmd: z.literal('approvals.answer'), ...ApprovalAnswerInput.shape }),
   z.strictObject({ cmd: z.literal('shutdown') }),
 ]);
 export type CoreRequest = z.infer<typeof CoreRequest>;
@@ -878,6 +917,8 @@ export const CoreResult = {
   'permissions.get': PermissionView,
   'permissions.set': PermissionView,
   'permissions.setMode': z.null(),
+  'conversations.setProject': z.null(),
+  'approvals.answer': z.null(),
   'cli.signIn': z.null(),
   'chat.compare': z.null(),
   'conversations.keep': z.null(),
@@ -920,7 +961,13 @@ export type TasksChanged = z.infer<typeof TasksChanged>;
 export const CoreEvent = z.discriminatedUnion('event', [
   z.strictObject({ event: z.literal('chat'), data: ChatEvent }),
   z.strictObject({ event: z.literal('tasks'), data: TasksChanged }),
+  // The core asks main to send a file to the recycle bin (only main can); main answers TrashDone.
+  z.strictObject({
+    event: z.literal('trash'),
+    data: z.strictObject({ id: z.uuid(), path: z.string().min(3).max(4096) }),
+  }),
 ]);
+export const TrashDone = z.strictObject({ trashed: z.uuid(), ok: z.boolean() });
 
 /** First message main sends to the core: where its data lives. */
 /** `dbKey` is null when main could not read the database key; the core then stays locked. */
