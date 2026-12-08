@@ -134,10 +134,20 @@ export function toPrompt(loop: LoopMessage[]): string {
   return `Conversation so far:\n\n${turns.join('\n\n')}\n\nAnswer the last user message.`;
 }
 
-export type Spawner = (bin: string, args: string[], cwd: string) => ChildProcess;
+export type Spawner = (
+  bin: string,
+  args: string[],
+  cwd: string,
+  env?: Readonly<Record<string, string>>,
+) => ChildProcess;
 
-export const defaultSpawn: Spawner = (bin, args, cwd) =>
-  spawn(bin, args, { cwd, env: cliEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+export const defaultSpawn: Spawner = (bin, args, cwd, env = {}) =>
+  spawn(bin, args, {
+    cwd,
+    env: { ...cliEnv(), ...env },
+    windowsHide: true,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
 
 /** Stops the CLI and anything it started (Windows has no process groups, so taskkill /T). */
 export function killTree(child: ChildProcess): void {
