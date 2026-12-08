@@ -1,3 +1,4 @@
+import { visibleText } from '@orquel/ipc-contract';
 import type {
   ActivityQuery,
   ActivityRow,
@@ -143,7 +144,10 @@ export function ApprovalsView({
           >
             {stopped.map((a) => (
               <p key={a.id} className="approval-stopped mute small" role="status">
-                {t('approvals.stopped', { action: t(`tool.name.${a.action}`), path: a.resource })}
+                {t('approvals.stopped', {
+                  action: t(`tool.name.${a.action}`),
+                  path: visibleText(a.resource),
+                })}
               </p>
             ))}
             {waiting.map((a, i) => (
@@ -265,8 +269,8 @@ export function ApprovalsView({
                             {agent}
                           </span>
                           <span>{t(`tool.name.${row.action}`, { defaultValue: row.action })}</span>
-                          <span className="truncate" title={row.resource || '.'}>
-                            {row.resource || '.'}
+                          <span className="truncate" title={visibleText(row.resource ?? '') || '.'}>
+                            {visibleText(row.resource ?? '') || '.'}
                           </span>
                           <span className="mute truncate">
                             {row.rule
@@ -276,7 +280,7 @@ export function ApprovalsView({
                         </summary>
                         <dl className="activity-detail small">
                           <dt>{t('activity.col.resource')}</dt>
-                          <dd>{row.resource || '.'}</dd>
+                          <dd>{visibleText(row.resource ?? '') || '.'}</dd>
                           <dt>{t('activity.detail.model')}</dt>
                           <dd>{row.model ?? '—'}</dd>
                           <dt>{t('activity.detail.project')}</dt>

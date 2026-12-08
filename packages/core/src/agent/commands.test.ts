@@ -73,6 +73,46 @@ describe('commands', () => {
     expect(isAllowed(d, 'git', ['log', '--output=C:/x.txt'])).toBe(false);
   });
 
+  it('asks when a listed command would run, load or write something, or leave the project', () => {
+    const d = db();
+    for (const [c, a] of [
+      ['fd', ['.', '-x', 'powershell', '-c', 'calc']],
+      ['fd', ['.', '--exec-batch', 'calc']],
+      ['rg', ['--pre', 'calc', 'x']],
+      ['rg', ['--pre=calc', 'x']],
+      ['git', ['grep', '-Ocalc', 'x']],
+      ['git', ['grep', '--open-files-in-pager=calc', 'x']],
+      ['go', ['test', '-exec', 'calc', './...']],
+      ['go', ['vet', '-vettool=calc']],
+      ['go', ['build', '-o', 'out.exe']],
+      ['cargo', ['build', '--config', 'build.rustc-wrapper="calc"']],
+      ['npm', ['test', '--script-shell', 'calc']],
+      ['eslint', ['-c', 'evil.js', '.']],
+      ['mocha', ['-r', 'evil']],
+      ['tsc', ['-p', '.', '--outDir', 'x']],
+      ['pytest', ['--rootdir=C:/elsewhere']],
+      ['rg', ['secret', 'C:\\Users']],
+      ['rg', ['secret', '..\\other']],
+      ['findstr', ['x', '\\\\server\\share\\a.txt']],
+      ['findstr', ['/g:C:\\Users\\x\\secrets.json', 'a.txt']],
+      ['findstr', ['/v', '/c:@@N@@', 'C:\\Windows\\win.ini']],
+      ['tree', ['/f', 'C:\\Windows\\System32']],
+      ['pip', ['list', '--outdated']],
+      ['python', ['-m', 'pip', 'list', '-i', 'http://127.0.0.1:1/simple/']],
+      ['git', ['grep', '-Oecho x > /c/out.txt; true', 'r']],
+    ] as const)
+      expect(isAllowed(d, c, a), `${c} ${a.join(' ')}`).toBe(false);
+    // Everyday reads stay free.
+    for (const [c, a] of [
+      ['git', ['log', '--oneline', '-5', 'origin/main..HEAD']],
+      ['rg', ['-n', 'TODO', 'src']],
+      ['findstr', ['/s', '/i', 'todo', '*.ts']],
+      ['tsc', ['-p', '.']],
+      ['pnpm', ['test', '--', 'agent']],
+    ] as const)
+      expect(isAllowed(d, c, a), `${c} ${a.join(' ')}`).toBe(true);
+  });
+
   it('refuses list entries that could run anything or reach the network', () => {
     for (const bad of [
       'npm install',

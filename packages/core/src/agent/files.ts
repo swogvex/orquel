@@ -1,7 +1,7 @@
 import type { Project } from '@orquel/ipc-contract';
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { CoreError } from '../errors';
 import { isInside } from '../projects';
 import { writeFileAtomic } from '../storage/backup';
@@ -55,6 +55,10 @@ export function resolveIn(project: Project, rel: string): InProject {
         p === '..' ||
         // git's own folder: hooks and config there run programs; agents never touch it.
         p.toLowerCase() === '.git' ||
+        // 8.3 short names (GIT~1) reach a folder by another name: never accepted.
+        /~\d/.test(p) ||
+        // Bidi and other invisible format characters make a name read as another one.
+        /\p{Cf}/u.test(p) ||
         p.includes(':') ||
         /[<>"|?*\x00-\x1f]/.test(p) ||
         /[ .]$/.test(p) ||
@@ -75,6 +79,13 @@ export function resolveIn(project: Project, rel: string): InProject {
       continue;
     }
     if (!isInside(real, root)) throw outside();
+    // By its real (long) name, nothing on the way may be git's folder either.
+    if (
+      relative(root, real)
+        .split(sep)
+        .some((s) => s.toLowerCase() === '.git')
+    )
+      throw outside();
     break;
   }
   return { abs, rel: parts.join('/') };

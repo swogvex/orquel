@@ -1,3 +1,4 @@
+import { visibleText } from '@orquel/ipc-contract';
 import type { ReviewDiff, ReviewFile, ReviewStatus } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -220,7 +221,7 @@ export function ReviewDialog({
                     type="button"
                     className="review-file"
                     aria-current={f.path === selected || undefined}
-                    title={f.path}
+                    title={visibleText(f.path)}
                     onClick={() => setPicked(f.path)}
                   >
                     <span
@@ -233,10 +234,12 @@ export function ReviewDialog({
                     </span>
                     {/* The name first; its folder under it, muted (long paths stay readable). */}
                     <span className="review-path">
-                      <span className="truncate">{f.path.split('/').at(-1)}</span>
+                      <span className="truncate">
+                        {visibleText(f.path.split('/').at(-1) ?? '')}
+                      </span>
                       {f.path.includes('/') && (
                         <span className="review-dir mute small truncate">
-                          {f.path.split('/').slice(0, -1).join('/')}
+                          {visibleText(f.path.split('/').slice(0, -1).join('/'))}
                         </span>
                       )}
                     </span>
