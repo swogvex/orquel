@@ -3,6 +3,7 @@ import type {
   ConversationDetail,
   Project,
   ProviderErrorInfo,
+  ReviewStatus,
   StoredTurn,
   ToolStep,
   UndoResult,
@@ -13,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { ApprovalCard } from './ApprovalCard';
 import { ChatField } from './ChatField';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ReviewDialog } from './ReviewDialog';
 import { Obi } from './Obi';
 import { OBI_STATES, obiState, obiStateKey } from './obi-state';
 import { useJustFinished } from './use-just-finished';
@@ -151,8 +153,34 @@ export function ChatPanel({
   // Project folders, and the one each conversation (or new chat) works in.
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectOf, setProjectOf] = useState<Record<string, string | null>>({});
+  // The chat's changes waiting in its own worktree (git projects), and the review dialog.
+  const [review, setReview] = useState<{
+    key: string;
+    status: ReviewStatus | null;
+    notice: string;
+  }>({ key: '', status: null, notice: '' });
+  const [reviewing, setReviewing] = useState(false);
+  const refreshReview = useRef<(id: string) => void>(() => {});
+  useEffect(() => {
+    refreshReview.current = (id) => {
+      if (id !== conversationId) return;
+      window.orquel.review.status(id).then(
+        (status) => setReview((r) => ({ key: id, status, notice: status ? '' : r.notice })),
+        () => {},
+      );
+    };
+  }, [conversationId]);
   const projectId = projectOf[key] ?? null;
   const project = projects.find((p) => p.id === projectId);
+  // Read when the chat or its project changes; the notice of the last apply stays with its chat.
+  useEffect(() => {
+    if (conversationId && projectId) refreshReview.current(conversationId);
+  }, [conversationId, projectId]);
+  const shownReview = review.key === conversationId && projectId ? review : null;
+  const reviewFiles = shownReview?.status?.files.length ?? 0;
+  const reviewAdded = shownReview?.status?.files.reduce((n, f) => n + (f.added ?? 0), 0) ?? 0;
+  const reviewRemoved = shownReview?.status?.files.reduce((n, f) => n + (f.removed ?? 0), 0) ?? 0;
+  const reviewNotice = shownReview?.notice ?? '';
   // Read again whenever the panel shows: folders may have been added in projects meanwhile.
   useEffect(() => {
     if (!hidden) window.orquel.projects.list().then(setProjects, () => undefined);
@@ -310,6 +338,14 @@ export function ChatPanel({
         if (!entry) return;
         const { onActivity: report } = callbacks.current;
         const next = { ...entry.turn };
+        // A change by the agent (or its end) may add files to review.
+        if (
+          (event.type === 'tool' &&
+            event.step.state === 'done' &&
+            event.step.category !== 'read') ||
+          event.type === 'done'
+        )
+          refreshReview.current(entry.conversationId);
         if (event.type === 'text') next.content += event.delta;
         else if (event.type === 'reasoning') next.reasoning += event.delta;
         else if (event.type === 'error') next.error = event.error;
@@ -789,13 +825,63 @@ export function ChatPanel({
               ))}
             </span>
           </span>
-          {!compact && (
-            <p className="composer-hint mute small">
-              {t(streamId ? 'chat.keysStreaming' : 'chat.keys')}
-            </p>
+          {reviewFiles > 0 && conversationId ? (
+            <span className="review-bar small">
+              <span className="nowrap">{t('review.bar', { count: reviewFiles })}</span>
+              <span className="num nowrap" aria-hidden="true">
+                <span className="live">+{reviewAdded}</span>{' '}
+                <span className="danger">−{reviewRemoved}</span>
+              </span>
+              <button
+                type="button"
+                className="button button-small"
+                aria-label={t('review.openLabel')}
+                onClick={() => setReviewing(true)}
+              >
+                {t('review.open')}
+              </button>
+            </span>
+          ) : reviewNotice ? (
+            <p className="composer-hint live small">{reviewNotice}</p>
+          ) : (
+            !compact && (
+              <p className="composer-hint mute small">
+                {t(streamId ? 'chat.keysStreaming' : 'chat.keys')}
+              </p>
+            )
           )}
         </div>
       </form>
+      {conversationId && reviewing && (
+        <ReviewDialog
+          conversationId={conversationId}
+          onClose={() => setReviewing(false)}
+          onDone={(outcome) => {
+            // Undo of the answers that changed the copy is gone with it: read which still can.
+            window.orquel.conversations.get(conversationId).then(
+              (detail) => {
+                const can = new Set(detail.turns.filter((d) => d.undoable).map((d) => d.id));
+                updateTurns(conversationId, (ts) =>
+                  ts.map((x) =>
+                    x.role === 'assistant' && x.undoable && x.id && !can.has(x.id)
+                      ? { ...x, undoable: false }
+                      : x,
+                  ),
+                );
+              },
+              () => {},
+            );
+            setReview({
+              key: conversationId,
+              status: null,
+              notice:
+                'applied' in outcome
+                  ? t('review.applied', { count: outcome.applied })
+                  : t('review.discarded'),
+            });
+          }}
+        />
+      )}
     </section>
   );
 }

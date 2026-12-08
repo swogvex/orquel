@@ -128,6 +128,7 @@ const api: OrquelApi = {
     list: () => ipcRenderer.invoke(CH.projectsList),
     choose: () => ipcRenderer.invoke(CH.projectsChoose),
     remove: (id) => ipcRenderer.invoke(CH.projectsRemove, id),
+    setIsolate: (id, isolate) => ipcRenderer.invoke(CH.projectsSetIsolate, { id, isolate }),
   },
   permissions: {
     get: (scope) => ipcRenderer.invoke(CH.permissionsGet, scope),
@@ -156,6 +157,13 @@ const api: OrquelApi = {
   },
   runs: {
     undo: (id) => ipcRenderer.invoke(CH.runsUndo, { id }),
+  },
+  review: {
+    status: (conversationId) => ipcRenderer.invoke(CH.reviewStatus, { conversationId }),
+    diff: (conversationId, path) => ipcRenderer.invoke(CH.reviewDiff, { conversationId, path }),
+    apply: (conversationId, exclude) =>
+      ipcRenderer.invoke(CH.reviewApply, { conversationId, exclude }),
+    discard: (conversationId) => ipcRenderer.invoke(CH.reviewDiscard, { conversationId }),
   },
   cli: {
     signIn: (provider) => ipcRenderer.invoke(CH.cliSignIn, provider),

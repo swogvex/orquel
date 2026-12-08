@@ -861,7 +861,13 @@
       "title": "remove {name}?",
       "confirm": "remove",
       "body": "orquel forgets this folder and its permission rules. the folder and its files stay on your disk."
-    }
+    },
+    "isolate": "own copy",
+    "isolateLabel": "each chat works in its own git copy of {name}",
+    "isolateOn": "{name}: each chat changes its own copy first, for review.",
+    "isolateOff": "{name}: chats change the folder directly, with undo.",
+    "isolateFailed": "the setting could not be saved. try again.",
+    "noteIsolate": "own copy: in a git repository each chat first changes its own copy of the folder (a worktree); you review and apply the changes. without git, or with it off, changes go straight to the folder, with undo."
   },
   "mascot": {
     "state": {
@@ -1001,5 +1007,41 @@
     "removeLabel": "remove {entry}",
     "noMatch": "no command on the list matches. press add to put it there.",
     "count": "{count, plural, one {# command} other {# commands}}"
+  },
+  "review": {
+    "bar": "{count, plural, one {# file changed} other {# files changed}}",
+    "open": "review",
+    "openLabel": "review the changes of this chat",
+    "applied": "{count, plural, one {# file applied} other {# files applied}}, not committed",
+    "discarded": "changes discarded",
+    "title": "review changes",
+    "branch": "branch {branch}",
+    "files": "changed files",
+    "loading": "reading the changes…",
+    "error": "the changes could not be read.",
+    "empty": "this chat has no changes left to review.",
+    "more": "more files changed than are listed here.",
+    "status": {
+      "added": "added",
+      "modified": "modified",
+      "deleted": "deleted"
+    },
+    "include": "include {path}",
+    "conflict": "changed in the project",
+    "diffLoading": "reading the diff…",
+    "diffError": "this diff could not be read.",
+    "binary": "binary file: no preview.",
+    "cut": "long diff: only the start is shown.",
+    "diffLabel": "changes in {path}",
+    "selected": "{count} of {total, plural, one {# file} other {# files}} will be applied",
+    "leftOut": "files left out are discarded with the copy.",
+    "apply": "apply to project",
+    "applying": "applying…",
+    "conflicts": "{count, plural, one {# file changed} other {# files changed}} in the project since: nothing was applied. leave them out, or discard.",
+    "failed": "that did not work. try again.",
+    "discard": "discard",
+    "discardTitle": "discard the changes of this chat?",
+    "discardBody": "the chat's copy and its branch are deleted. your project folder is not touched.",
+    "discardConfirm": "discard"
   }
 }

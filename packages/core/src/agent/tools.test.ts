@@ -1,4 +1,5 @@
 import type { ChatEvent, ToolStep } from '@orquel/ipc-contract';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +13,14 @@ const KEY = 'e'.repeat(64);
 const ACCOUNT = '00000000-0000-4000-8000-0000000000a1';
 const CONV = '00000000-0000-4000-8000-0000000000c1';
 const dirs: string[] = [];
+const git = (cwd: string, ...args: string[]) => {
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+    cwd,
+    encoding: 'utf8',
+  });
+  if (r.status !== 0) throw new Error(r.stderr);
+  return r.stdout;
+};
 const cores: Core[] = [];
 afterEach(() => {
   for (const c of cores.splice(0)) c.close();
@@ -22,12 +31,24 @@ afterEach(() => {
  * A core with a local model that calls `script` tools in order (one call per round), then answers
  * with the results it read. `tools` reports whether the model reports tool use.
  */
-function setup(script: Omit<ToolCall, 'id'>[], tools: 'supported' | 'unknown' = 'supported') {
+function setup(
+  script: Omit<ToolCall, 'id'>[],
+  tools: 'supported' | 'unknown' = 'supported',
+  opts: { git?: boolean } = {},
+) {
   const data = mkdtempSync(join(tmpdir(), 'orquel-tools-'));
   const work = mkdtempSync(join(process.cwd(), '.orquel-projects-'));
   dirs.push(data, work);
   const folder = join(work, 'site');
   mkdirSync(folder);
+  if (opts.git) {
+    git(folder, 'init', '-q', '-b', 'main');
+    git(folder, 'config', 'core.autocrlf', 'false'); // line endings as written, on every machine
+    writeFileSync(join(folder, 'a.txt'), 'one\n');
+    writeFileSync(join(folder, '.gitignore'), 'node_modules/\n');
+    git(folder, 'add', '-A');
+    git(folder, 'commit', '-q', '-m', 'first');
+  }
   const events: ChatEvent[] = [];
   const requests: SendRequest[] = [];
   const trashed: string[] = [];
@@ -78,7 +99,12 @@ function setup(script: Omit<ToolCall, 'id'>[], tools: 'supported' | 'unknown' = 
   core['requireDb']()
     .prepare('INSERT INTO models_cache (account_id, fetched_at, models) VALUES (?, ?, ?)')
     .run(ACCOUNT, Date.now(), JSON.stringify([{ ...unknownModel('qwen3:14b'), tools }]));
-  const project = core.handle({ cmd: 'projects.add', path: folder });
+  // These folders sit inside this repository: only the git tests use a worktree (of their own repo).
+  const project = core.handle({
+    cmd: 'projects.setIsolate',
+    id: core.handle({ cmd: 'projects.add', path: folder }).id,
+    isolate: opts.git === true,
+  });
   let n = 0;
   let projectId: string | undefined;
   const steps = (streamId: string) =>
@@ -329,5 +355,119 @@ describe('file tools in a chat', () => {
       'node --help',
     );
     expect(() => core.handle({ cmd: 'allowlist.add', entry: 'npm install' })).toThrow();
+  });
+});
+
+describe('worktrees', () => {
+  const work = (core: Core) =>
+    (core['requireDb']().prepare('SELECT path FROM worktrees').get() as { path: string }).path;
+
+  it('a chat in a git project changes its own copy; the review shows it and applies it', async () => {
+    const { core, folder, send, inProject } = setup(
+      [
+        { name: 'read_file', args: { path: 'a.txt' } },
+        { name: 'write_file', args: { path: 'b.txt', content: 'hello' } },
+        { name: 'write_file', args: { path: 'a.txt', content: 'changed\n' } },
+      ],
+      'supported',
+      { git: true },
+    );
+    // The user's own work in progress: a change not committed, a new file and dependencies.
+    writeFileSync(join(folder, 'a.txt'), 'one\ntwo\n');
+    writeFileSync(join(folder, 'mine.txt'), 'draft');
+    mkdirSync(join(folder, 'node_modules', 'dep'), { recursive: true });
+    writeFileSync(join(folder, 'node_modules', 'dep', 'index.js'), 'module.exports = 1');
+    inProject();
+    const r = await send('edit');
+    expect(r.text).toContain('one\ntwo'); // it read the folder as it was, uncommitted change included
+    expect(r.undoable).toBe(true);
+    // Nothing reached the folder yet.
+    expect(existsSync(join(folder, 'b.txt'))).toBe(false);
+    expect(readFileSync(join(folder, 'a.txt'), 'utf8')).toBe('one\ntwo\n');
+    const copy = work(core);
+    expect(readFileSync(join(copy, 'mine.txt'), 'utf8')).toBe('draft');
+    expect(existsSync(join(copy, 'node_modules', 'dep', 'index.js'))).toBe(true);
+
+    const status = await core.handle({ cmd: 'review.status', conversationId: CONV });
+    expect(status?.branch).toMatch(/^orquel\//);
+    expect(status?.files).toEqual([
+      { path: 'a.txt', status: 'modified', added: 1, removed: 2 },
+      { path: 'b.txt', status: 'added', added: 1, removed: 0 },
+    ]);
+    const diff = await core.handle({ cmd: 'review.diff', conversationId: CONV, path: 'a.txt' });
+    expect(diff.text).toContain('-two');
+    expect(diff.text).toContain('+changed');
+    // Only files in the review can be shown.
+    await expect(
+      Promise.resolve().then(() =>
+        core.handle({ cmd: 'review.diff', conversationId: CONV, path: 'mine.txt' }),
+      ),
+    ).rejects.toThrow();
+
+    const applied = await core.handle({ cmd: 'review.apply', conversationId: CONV, exclude: [] });
+    expect(applied).toEqual({ applied: true, conflicts: [] });
+    expect(readFileSync(join(folder, 'b.txt'), 'utf8')).toBe('hello');
+    expect(readFileSync(join(folder, 'a.txt'), 'utf8')).toBe('changed\n');
+    // The copy and its branch are gone; the project's own dependencies are untouched.
+    expect(existsSync(copy)).toBe(false);
+    expect(git(folder, 'branch', '--list', 'orquel/*')).toBe('');
+    expect(existsSync(join(folder, 'node_modules', 'dep', 'index.js'))).toBe(true);
+    expect(await core.handle({ cmd: 'review.status', conversationId: CONV })).toBeNull();
+    expect(core.handle({ cmd: 'conversations.get', id: CONV }).turns.at(-1)?.undoable).toBe(false);
+  });
+
+  it('applies nothing when the folder changed since; discard throws the copy away', async () => {
+    const { core, folder, send, inProject } = setup(
+      [
+        { name: 'write_file', args: { path: 'a.txt', content: 'agent\n' } },
+        { name: 'write_file', args: { path: 'c.txt', content: 'new' } },
+      ],
+      'supported',
+      { git: true },
+    );
+    inProject();
+    await send('edit');
+    writeFileSync(join(folder, 'a.txt'), 'user edit\n');
+    const result = await core.handle({ cmd: 'review.apply', conversationId: CONV, exclude: [] });
+    expect(result).toEqual({ applied: false, conflicts: ['a.txt'] });
+    expect(existsSync(join(folder, 'c.txt'))).toBe(false); // all or nothing
+    // Leaving the conflicting file out lets the rest through.
+    const rest = await core.handle({
+      cmd: 'review.apply',
+      conversationId: CONV,
+      exclude: ['a.txt'],
+    });
+    expect(rest.applied).toBe(true);
+    expect(readFileSync(join(folder, 'c.txt'), 'utf8')).toBe('new');
+    expect(readFileSync(join(folder, 'a.txt'), 'utf8')).toBe('user edit\n');
+
+    await send('again');
+    const copy = work(core);
+    await core.handle({ cmd: 'review.discard', conversationId: CONV });
+    expect(existsSync(copy)).toBe(false);
+    expect(git(folder, 'branch', '--list', 'orquel/*')).toBe('');
+    expect(await core.handle({ cmd: 'review.status', conversationId: CONV })).toBeNull();
+  });
+
+  it('undo works inside the copy, and git folders are never reachable', async () => {
+    const { core, folder, send, inProject } = setup(
+      [
+        { name: 'write_file', args: { path: 'a.txt', content: 'agent\n' } },
+        { name: 'write_file', args: { path: '.git/hooks/pre-commit', content: 'calc' } },
+        { name: 'read_file', args: { path: '.GIT/config' } },
+      ],
+      'supported',
+      { git: true },
+    );
+    inProject();
+    const r = await send('edit');
+    expect(r.steps.filter((s) => s.state === 'refused').map((s) => s.error)).toEqual([
+      'outside',
+      'outside',
+    ]);
+    expect(existsSync(join(folder, '.git', 'hooks', 'pre-commit'))).toBe(false);
+    await core.handle({ cmd: 'runs.undo', id: r.id });
+    expect(readFileSync(join(work(core), 'a.txt'), 'utf8')).toBe('one\n');
+    expect(readFileSync(join(folder, 'a.txt'), 'utf8')).toBe('one\n');
   });
 });

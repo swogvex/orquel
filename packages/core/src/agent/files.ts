@@ -53,6 +53,8 @@ export function resolveIn(project: Project, rel: string): InProject {
     parts.some(
       (p) =>
         p === '..' ||
+        // git's own folder: hooks and config there run programs; agents never touch it.
+        p.toLowerCase() === '.git' ||
         p.includes(':') ||
         /[<>"|?*\x00-\x1f]/.test(p) ||
         /[ .]$/.test(p) ||

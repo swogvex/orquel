@@ -42,6 +42,7 @@ import { googleAdapter } from './google';
 import { openaiAdapter, responsesAdapter } from './openai';
 import { ProviderError, type LoopMessage, type ProviderAdapter, type StreamPart } from './types';
 import { FILE_TOOLS, runTool, type ToolRun } from '../agent/tools';
+import { activeWorkspace, ensureWorkspace } from '../agent/worktrees';
 import { getProject } from '../projects';
 
 /** What file tools need from the core: approvals, where originals are kept, the recycle bin. */
@@ -460,14 +461,17 @@ export class ProviderService {
       .prepare('SELECT project_id FROM conversations WHERE id = ?')
       .get(input.conversationId) ?? { project_id: null }) as { project_id: string | null };
     const project = projectId ? getProject(this.db(), projectId) : null;
+    const agent = this.agent;
     const tools: ToolRun | undefined =
-      project && this.agent && info?.tools === 'supported'
+      project && agent && info?.tools === 'supported'
         ? {
-            ...this.agent,
+            ...agent,
             db: this.db(),
             provider,
             model: input.model,
-            project,
+            // A chat that already has a worktree keeps working in it, reads included.
+            project: activeWorkspace(this.db(), input.conversationId, project) ?? project,
+            isolate: () => ensureWorkspace(this.db(), agent.dataDir, input.conversationId, project),
             conversationId: input.conversationId,
             // Undo puts back what one answer changed, so its changes are kept under its id.
             runId: answerId,

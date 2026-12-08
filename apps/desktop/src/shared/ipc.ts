@@ -3,6 +3,9 @@ import type {
   ActivityRow,
   Approval,
   UndoResult,
+  ReviewApplyResult,
+  ReviewDiff,
+  ReviewStatus,
   ArenaStats,
   AccountId,
   AccountInfo,
@@ -115,6 +118,11 @@ export const CH = {
   approvalsChanged: 'approvals:changed',
   activityList: 'activity:list',
   runsUndo: 'runs:undo',
+  projectsSetIsolate: 'projects:set-isolate',
+  reviewStatus: 'review:status',
+  reviewDiff: 'review:diff',
+  reviewApply: 'review:apply',
+  reviewDiscard: 'review:discard',
   allowlistList: 'allowlist:list',
   allowlistAdd: 'allowlist:add',
   allowlistRemove: 'allowlist:remove',
@@ -256,6 +264,8 @@ export interface OrquelApi {
     choose(): Promise<Project | null>;
     /** Orquel forgets the folder and its rules; the files are not touched. */
     remove(id: string): Promise<void>;
+    /** In a git repo, each chat changes its own worktree first (on by default). */
+    setIsolate(id: string, isolate: boolean): Promise<Project>;
   };
   permissions: {
     /** The rules of one scope, each with where it comes from. */
@@ -285,6 +295,14 @@ export interface OrquelApi {
   runs: {
     /** Puts back the files one answer changed (by the answer's id). */
     undo(id: string): Promise<UndoResult>;
+  };
+  review: {
+    /** The chat's changes waiting in its worktree; null when it has none. */
+    status(conversationId: string): Promise<ReviewStatus | null>;
+    diff(conversationId: string, path: string): Promise<ReviewDiff>;
+    /** All or nothing: conflicts list the files that changed in the project since. */
+    apply(conversationId: string, exclude: string[]): Promise<ReviewApplyResult>;
+    discard(conversationId: string): Promise<void>;
   };
   cli: {
     /** Opens the CLI's own sign-in (Claude Code, Copilot, Codex) in a console window. */

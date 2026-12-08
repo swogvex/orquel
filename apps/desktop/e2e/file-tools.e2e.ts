@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -115,13 +116,26 @@ const stepsOverlap = (page: Page) =>
 const NOTES = 'docs/notes-from-the-meeting.md';
 
 /** The app with local models on, one project folder added, and a new chat in it with qwen3. */
-async function inProject(existing?: string) {
+/**
+ * A chat working in a new project folder. The folder sits inside this repository, so without `git`
+ * the test switches "own copy" off (changes go straight to the folder); with it, the folder is its
+ * own repository and every chat changes its own worktree first.
+ */
+async function inProject(existing?: string, opts: { git?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
   rmSync(WORK, { recursive: true, force: true });
   const folder = join(WORK, 'meeting-site');
   mkdirSync(join(folder, 'docs'), { recursive: true });
   if (existing !== undefined) writeFileSync(join(folder, NOTES), existing);
   writeFileSync(join(folder, 'hi.js'), 'console.log("hi", process.argv[2]); process.exit(2)');
+  if (opts.git) {
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: folder });
+    git('init', '-q', '-b', 'main');
+    git('config', 'core.autocrlf', 'false');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'first');
+  }
   const app = await electron.launch({
     args: [MAIN, `--user-data-dir=${dir}`, '--lang=en-US'],
     env: { ...process.env, ORQUEL_OLLAMA_URL: `http://127.0.0.1:${PORT}` },
@@ -154,6 +168,14 @@ async function inProject(existing?: string) {
     await page.getByRole('button', { name: 'projects', exact: true }).click();
     await page.getByRole('button', { name: 'add folder' }).click();
     await expect(page.locator('.project-row')).toHaveCount(1, { timeout: 15_000 });
+    const own = page.getByRole('checkbox', {
+      name: 'each chat works in its own git copy of meeting-site',
+    });
+    await expect(own).toBeChecked(); // on by default
+    if (!opts.git) {
+      await own.uncheck();
+      await expect(page.getByText('meeting-site: chats change the folder directly')).toBeVisible();
+    }
     await page.getByRole('button', { name: 'conversations', exact: true }).click();
     await page.keyboard.press('Control+k');
     await page
@@ -348,6 +370,82 @@ test('commands: an unlisted one waits for a yes and shows its output; the list i
     }
     await list.getByRole('button', { name: 'remove node hi.js' }).click();
     await expect(list.getByRole('status')).toHaveText('"node hi.js" removed');
+  } finally {
+    await close();
+  }
+});
+
+test('review: a chat in a git project changes its own copy; the review applies it', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const { page, folder, box, size, close } = await inProject('old notes', { git: true });
+  const bar = page.locator('.review-bar');
+  try {
+    await box.fill('write the notes');
+    await box.press('Enter');
+    await page.locator('.approval-card').getByRole('button', { name: 'allow once' }).click();
+    await expect(page.locator('.turn').last()).toContainText('saved');
+    // The folder is untouched; the composer says what waits, without moving.
+    expect(readFileSync(join(folder, NOTES), 'utf8')).toBe('old notes');
+    const composer = page.locator('.composer');
+    const before = await composer.boundingBox();
+    await expect(bar).toContainText('1 file changed');
+    expect((await composer.boundingBox())?.height).toBe(before?.height);
+    await page.screenshot({ path: join(SHOTS, '1280-night-review-bar.png') });
+
+    await bar.getByRole('button', { name: 'review the changes of this chat' }).click();
+    const dialog = page.getByRole('dialog', { name: 'review changes' });
+    await expect(dialog).toBeVisible();
+    const file = dialog.getByRole('button', { name: /notes-from-the-meeting/ });
+    await expect(file).toBeFocused();
+    await expect(file).toHaveAttribute('aria-current', 'true');
+    await expect(dialog.locator('.diff-line[data-kind="del"]')).toContainText('old notes');
+    await expect(dialog.locator('.diff-line[data-kind="add"]').first()).toContainText('hola');
+    await expect(dialog.locator('.review-actions .dialog-status')).toHaveText(
+      '1 of 1 file will be applied',
+    );
+    await axe(page);
+    for (const [w, h] of [
+      [1280, 800],
+      [960, 640],
+    ] as const) {
+      await size(w, h);
+      for (const t of ['night', 'day'] as const) {
+        // The theme lives in settings, behind the modal: close, switch, open again.
+        await page.keyboard.press('Escape');
+        await theme(page, t);
+        await page.getByRole('button', { name: 'conversations', exact: true }).click();
+        await bar.getByRole('button', { name: 'review the changes of this chat' }).click();
+        await expect(dialog.locator('.diff-line').first()).toBeVisible();
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: join(SHOTS, `${w}-${t}-review.png`) });
+      }
+      // Each pane keeps inside the dialog; nothing spills sideways.
+      const box_ = await dialog.boundingBox();
+      for (const pane of ['.review-files', '.review-diff', '.review-actions']) {
+        const b = await dialog.locator(pane).boundingBox();
+        expect(b && box_ && b.x + b.width <= box_.x + box_.width + 1).toBe(true);
+      }
+    }
+    await page.keyboard.press('Escape');
+    await theme(page, 'night');
+    await page.getByRole('button', { name: 'conversations', exact: true }).click();
+    await bar.getByRole('button', { name: 'review the changes of this chat' }).click();
+
+    // Leaving the only file out disables apply; the box says why.
+    await dialog.getByRole('checkbox', { name: `include ${NOTES}` }).uncheck();
+    await expect(dialog.getByRole('button', { name: 'apply to project' })).toBeDisabled();
+    await dialog.getByRole('checkbox', { name: `include ${NOTES}` }).check();
+    // Three ways out: Esc here, the backdrop and × are shared with every dialog.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await bar.getByRole('button', { name: 'review the changes of this chat' }).click();
+    await dialog.getByRole('button', { name: 'apply to project' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('.composer-status')).toContainText('1 file applied, not committed');
+    expect(readFileSync(join(folder, NOTES), 'utf8')).toBe(CONTENT);
+    // Its undo went with the copy.
+    await expect(page.getByRole('button', { name: 'undo these changes' })).toHaveCount(0);
+    await page.screenshot({ path: join(SHOTS, '960-night-review-applied.png') });
   } finally {
     await close();
   }

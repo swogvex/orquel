@@ -32,6 +32,10 @@ import {
   AllowlistEntryInput,
   ApprovalAnswerInput,
   UndoInput,
+  ProjectIsolateInput,
+  ReviewApplyInput,
+  ReviewDiffInput,
+  ReviewInput,
   ToMain,
   ConversationListInput,
   ConversationUpdate,
@@ -543,6 +547,21 @@ function registerProviderIpc(
   onCore(CH.runsUndo, async (input) =>
     core.request({ cmd: 'runs.undo', id: parse(UndoInput, input).id }),
   );
+  onCore(CH.projectsSetIsolate, async (input) =>
+    core.request({ cmd: 'projects.setIsolate', ...parse(ProjectIsolateInput, input) }),
+  );
+  onCore(CH.reviewStatus, async (input) =>
+    core.request({ cmd: 'review.status', ...parse(ReviewInput, input) }),
+  );
+  onCore(CH.reviewDiff, async (input) =>
+    core.request({ cmd: 'review.diff', ...parse(ReviewDiffInput, input) }),
+  );
+  onCore(CH.reviewApply, async (input) =>
+    core.request({ cmd: 'review.apply', ...parse(ReviewApplyInput, input) }),
+  );
+  onCore(CH.reviewDiscard, async (input) => {
+    await core.request({ cmd: 'review.discard', ...parse(ReviewInput, input) });
+  });
 }
 
 /** A page that crashed (or reloaded) no longer reads its streams: stop them in the core. */

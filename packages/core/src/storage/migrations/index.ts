@@ -12,6 +12,7 @@ import permissions from './0011_permissions.sql?raw';
 import approvals from './0012_approvals.sql?raw';
 import conversationProject from './0013_conversation_project.sql?raw';
 import commandAllowlist from './0014_command_allowlist.sql?raw';
+import worktrees from './0015_worktrees.sql?raw';
 
 export interface Migration {
   version: number;
@@ -35,4 +36,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 12, name: 'approvals', sql: approvals },
   { version: 13, name: 'conversation_project', sql: conversationProject },
   { version: 14, name: 'command_allowlist', sql: commandAllowlist },
+  { version: 15, name: 'worktrees', sql: worktrees },
 ];

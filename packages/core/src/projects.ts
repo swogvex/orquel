@@ -44,21 +44,20 @@ export function protectedFolders(dataDir: string): { around: string[]; inside: s
   return { around: [home, ...system], inside: system };
 }
 
-const toProject = (r: { id: string; name: string; path: string; created_at: number }): Project => ({
+type ProjectRow = { id: string; name: string; path: string; created_at: number; isolate: number };
+const toProject = (r: ProjectRow): Project => ({
   id: r.id,
   name: r.name,
   path: r.path,
   createdAt: r.created_at,
+  isolate: r.isolate === 1,
 });
 
 export function listProjects(db: Db): Project[] {
   return (
-    db.prepare('SELECT * FROM projects ORDER BY name COLLATE NOCASE, created_at').all() as {
-      id: string;
-      name: string;
-      path: string;
-      created_at: number;
-    }[]
+    db
+      .prepare('SELECT * FROM projects ORDER BY name COLLATE NOCASE, created_at')
+      .all() as ProjectRow[]
   ).map(toProject);
 }
 
@@ -94,7 +93,13 @@ export function addProject(db: Db, picked: string, dataDir: string, now = Date.n
     throw new CoreError('overlap');
   if (projects.length >= MAX_PROJECTS) throw new CoreError('too-many');
 
-  const project: Project = { id: randomUUID(), name: basename(path) || path, path, createdAt: now };
+  const project: Project = {
+    id: randomUUID(),
+    name: basename(path) || path,
+    path,
+    createdAt: now,
+    isolate: true,
+  };
   db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, ?)').run(
     project.id,
     project.name,
@@ -103,6 +108,13 @@ export function addProject(db: Db, picked: string, dataDir: string, now = Date.n
   );
   logActivity(db, { kind: 'project.added', actor: 'user', summary: project.name }, now);
   return project;
+}
+
+/** The switch for worktrees; a worktree already made stays until it is applied or discarded. */
+export function setIsolate(db: Db, id: string, isolate: boolean): Project {
+  if (!db.prepare('UPDATE projects SET isolate = ? WHERE id = ?').run(isolate ? 1 : 0, id).changes)
+    throw new CoreError('not-found');
+  return getProject(db, id) as Project;
 }
 
 /** Forgets the folder and its rules; the files on disk are not touched. */
