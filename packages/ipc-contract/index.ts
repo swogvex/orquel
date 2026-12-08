@@ -1113,3 +1113,64 @@ export const CoreInit = z.strictObject({
     .regex(/^[0-9a-f]{64}$/)
     .nullable(),
 });
+
+// ── integrated browser (main process only; pages never reach the core) ──
+
+/** Cookie jars: the user's own, one per project for agents, and one for agents without a project. */
+export const BrowserProfile = z.union([
+  z.enum(['personal', 'agent']),
+  z.string().regex(/^project:[0-9a-f-]{36}$/),
+]);
+export type BrowserProfile = z.infer<typeof BrowserProfile>;
+export const BrowserTabId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const BrowserRect = z.strictObject({
+  x: z.number().finite().min(0).max(20_000),
+  y: z.number().finite().min(0).max(20_000),
+  width: z.number().finite().min(0).max(20_000),
+  height: z.number().finite().min(0).max(20_000),
+});
+/** Which tab the page area shows and where; null hides every page (other section, a dialog open). */
+export const BrowserShow = z.strictObject({ tab: BrowserTabId, rect: BrowserRect }).nullable();
+export type BrowserShow = z.infer<typeof BrowserShow>;
+export const BrowserCommand = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('open'), profile: BrowserProfile }),
+  z.strictObject({ type: z.literal('navigate'), tab: BrowserTabId, input: z.string().max(4096) }),
+  z.strictObject({
+    type: z.enum(['back', 'forward', 'reload', 'stop', 'close', 'focus']),
+    tab: BrowserTabId,
+  }),
+]);
+export type BrowserCommand = z.infer<typeof BrowserCommand>;
+export const DownloadAct = z.strictObject({
+  id: z.uuid(),
+  action: z.enum(['keep', 'discard', 'cancel', 'show']),
+});
+export type DownloadAct = z.infer<typeof DownloadAct>;
+
+export type BrowserLoadError = 'offline' | 'dns' | 'certificate' | 'refused' | 'timeout' | 'other';
+export type BrowserTab = {
+  id: number;
+  profile: BrowserProfile;
+  /** null until the tab opens a page (a new tab). */
+  url: string | null;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** Trackers blocked on the page on screen. */
+  blocked: number;
+  error: { kind: BrowserLoadError; code: number; url: string } | null;
+  crashed: boolean;
+};
+export type BrowserDownload = {
+  id: string;
+  profile: BrowserProfile;
+  name: string;
+  state: 'progress' | 'quarantined' | 'kept' | 'failed';
+  received: number;
+  /** 0 when the site did not say. */
+  total: number;
+};
+export type BrowserState = { tabs: BrowserTab[]; downloads: BrowserDownload[] };
+/** A shortcut pressed while a web page had the focus, handed to the app. */
+export type BrowserKey = { key: string; ctrl: boolean; shift: boolean; alt: boolean };

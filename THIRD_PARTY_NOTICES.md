@@ -7,4 +7,5 @@ owner's approval.
 | component | version | licence |
 |---|---|---|
 | JetBrains Mono (font) | [VERSION] | OFL-1.1 |
+| Tracker domain list (`apps/desktop/resources/trackers.txt`), derived from EasyPrivacy by The EasyList authors, https://easylist.to/ — only whole-domain rules kept (owner OK 2026-12-08) | rebuilt per release | CC BY-SA 3.0 |
 | *(generated list)* | | |

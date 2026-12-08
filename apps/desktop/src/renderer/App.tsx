@@ -12,6 +12,7 @@ import { PermissionsView } from './PermissionsView';
 import { ApprovalsView } from './ApprovalsView';
 import { ProjectsView } from './ProjectsView';
 import { UsageView } from './UsageView';
+import { BrowserPage, BrowserTabs, useBrowser } from './Browser';
 import { arrowFocus } from './keyboard';
 import type { ProviderId } from '@orquel/ipc-contract';
 import { ChatPanel, type Activity, type ChatAction } from './ChatPanel';
@@ -110,6 +111,23 @@ export function App({ initial }: { initial: Settings }) {
     return window.orquel.approvals.onChanged(() => void read());
   }, []);
   const [accounts, reloadAccounts] = useAccounts();
+  const browser = useBrowser();
+  // Shortcuts pressed while a web page had the focus arrive from main as if pressed here.
+  useEffect(
+    () =>
+      window.orquel.browser.onKey((k) =>
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: k.key,
+            ctrlKey: k.ctrl,
+            shiftKey: k.shift,
+            altKey: k.alt,
+            cancelable: true,
+          }),
+        ),
+      ),
+    [],
+  );
   const [connect, setConnect] = useState<{ open: boolean; provider?: ProviderId | undefined }>({
     open: false,
   });
@@ -222,7 +240,8 @@ export function App({ initial }: { initial: Settings }) {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const ctrl = e.ctrlKey && !e.altKey;
       const inWorkspace = section === 'conversations' && !damaged;
-      if (ctrl && !e.shiftKey && e.key.toLowerCase() === 't' && !damaged) {
+      // In the browser, Ctrl T opens a web page tab instead (Browser.tsx).
+      if (ctrl && !e.shiftKey && e.key.toLowerCase() === 't' && !damaged && section !== 'browser') {
         e.preventDefault();
         newTab();
       } else if (ctrl && !e.shiftKey && e.key.toLowerCase() === 'w' && inWorkspace) {
@@ -356,6 +375,7 @@ export function App({ initial }: { initial: Settings }) {
   const narrow = several && panelsWidth / arrangement(layout.panels.length, panelsWidth).cols < 360;
   const showList = hasConversations === true && !layout.focus && (!narrow || listOpen);
   const inWorkspace = section === 'conversations' && workspace;
+  const inBrowser = section === 'browser' && !damaged;
   const closePanel = (index: number) =>
     several && (
       <button
@@ -486,7 +506,7 @@ export function App({ initial }: { initial: Settings }) {
           )
         }
         trail={
-          inWorkspace
+          inWorkspace || inBrowser
             ? []
             : [
                 t(`section.${section}`),
@@ -497,6 +517,7 @@ export function App({ initial }: { initial: Settings }) {
         {inWorkspace && (
           <Tabs layout={layout} dispatch={dispatch} live={live} onNew={newTab} onClose={closeTab} />
         )}
+        {inBrowser && <BrowserTabs model={browser} />}
       </TitleBar>
       <Rail current={section} waiting={waiting} onSelect={(s) => update({ section: s })} />
       <main className="main" aria-label={t(`section.${section}`)}>
@@ -549,6 +570,8 @@ export function App({ initial }: { initial: Settings }) {
           <div className="settings-page">
             <TasksView accounts={accountList} />
           </div>
+        ) : inBrowser ? (
+          <BrowserPage model={browser} />
         ) : section === 'usage' ? (
           <div className="settings-page usage-page">
             <UsageView onCompare={openCompare} />

@@ -1043,5 +1043,95 @@
     "discardTitle": "¿descartar los cambios de este chat?",
     "discardBody": "se borran la copia del chat y su rama. tu carpeta del proyecto no se toca.",
     "discardConfirm": "descartar"
+  },
+  "browser": {
+    "tabs": "páginas abiertas",
+    "newTab": "nueva pestaña",
+    "newTabHint": "nueva pestaña · ctrl t",
+    "untitled": "nueva pestaña",
+    "loading": "cargando",
+    "back": "atrás · alt ←",
+    "forward": "adelante · alt →",
+    "reload": "recargar · f5",
+    "stop": "detener la carga",
+    "address": "dirección o búsqueda",
+    "addressHint": "dirección o búsqueda · ctrl l",
+    "notSecure": "no seguro",
+    "notSecureHint": "esta página no va cifrada: cualquiera en la red puede leer o cambiar lo que envíes",
+    "blocked": "{count, plural, =0 {sin rastreadores} one {# rastreador} other {# rastreadores}}",
+    "blockedHint": "rastreadores bloqueados en esta página (lista básica basada en EasyPrivacy)",
+    "profile": "perfil",
+    "profileHint": "cada perfil guarda sus propias cookies y sesiones; aquí se ven sus pestañas",
+    "profiles": {
+      "personal": "personal",
+      "agent": "agentes · general",
+      "project": "agentes · {name}",
+      "gone": "agentes · proyecto quitado"
+    },
+    "tooFull": "hay demasiadas pestañas abiertas. cierra una para abrir otra.",
+    "empty": {
+      "personal": "tu perfil personal: las sesiones que inicies aquí son solo tuyas. los agentes nunca lo usan.",
+      "agent": "el perfil que usan los agentes fuera de un proyecto. las sesiones que inicies aquí las podrán usar.",
+      "project": "el perfil de los agentes que trabajan en {name}. las sesiones que inicies aquí las podrán usar.",
+      "open": "nueva pestaña"
+    },
+    "start": {
+      "title": "nueva pestaña",
+      "body": "escribe una dirección o una búsqueda arriba. las búsquedas van a DuckDuckGo."
+    },
+    "error": {
+      "offline": {
+        "title": "sin conexión",
+        "body": "este equipo no está conectado a internet."
+      },
+      "dns": {
+        "title": "no se encuentra el sitio",
+        "body": "ningún servidor responde a ese nombre. revisa la dirección."
+      },
+      "certificate": {
+        "title": "certificado no válido",
+        "body": "el sitio no ha podido demostrar quién es, así que otros podrían leer la conexión. orquel nunca deja continuar a una página así."
+      },
+      "refused": {
+        "title": "no se pudo conectar",
+        "body": "el servidor rechazó o cortó la conexión."
+      },
+      "timeout": {
+        "title": "el sitio tardó demasiado",
+        "body": "el servidor no respondió a tiempo."
+      },
+      "other": {
+        "title": "no se pudo abrir la página",
+        "body": "error {code}."
+      },
+      "retry": "reintentar"
+    },
+    "crashed": {
+      "title": "la página se ha detenido",
+      "body": "se quedó sin memoria o falló. no ha afectado a nada más.",
+      "reload": "recargar"
+    },
+    "downloads": {
+      "title": "descargas",
+      "open": "descargas",
+      "openHint": "descargas de esta sesión",
+      "count": "{count, plural, one {# en espera} other {# en espera}}",
+      "note": "los archivos esperan aquí y nunca se abren. lo que guardes va a tu carpeta de descargas, marcado como venido de internet para que Windows lo revise.",
+      "none": "ninguna descarga en esta sesión.",
+      "progress": "descargando · {done}",
+      "progressOf": "descargando · {done} de {total}",
+      "quarantined": "en espera · {size}",
+      "kept": "guardado en descargas",
+      "failed": "falló o se canceló",
+      "keep": "guardar",
+      "keepLabel": "guardar {name} en descargas",
+      "discard": "descartar",
+      "discardLabel": "descartar {name}",
+      "cancel": "cancelar",
+      "show": "mostrar en la carpeta",
+      "close": "cerrar descargas",
+      "fromProfile": "de {profile}",
+      "leftBehind": "los archivos que no guardes se borran al cerrar orquel."
+    }
   }
 }

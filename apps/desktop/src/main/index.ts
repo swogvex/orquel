@@ -23,6 +23,9 @@ import { pickLanguage } from '@orquel/i18n';
 import {
   AccountId,
   BackupId,
+  BrowserCommand,
+  BrowserShow,
+  DownloadAct,
   ChatSendInput,
   CompareInput,
   ConnectInput,
@@ -74,6 +77,7 @@ import { randomUUID } from 'node:crypto';
 import { CH } from '../shared/ipc';
 import { loadSettings, parsePatch, type Settings } from '../shared/settings';
 import { resolveAppPath } from './app-path';
+import { createBrowser } from './browser';
 import { startCore } from './core';
 import { chromiumKeySaved, createSecretStore, databaseKey } from './secrets';
 import { readJson, writeJson } from './store';
@@ -108,6 +112,8 @@ const streamOwners = new Map<string, WebContents>();
 let mainWindow: BrowserWindow | null = null;
 /** Conversations open in a window of their own, by conversation id. */
 const detached = new Map<string, BrowserWindow>();
+/** The integrated browser's tabs live in the main window. */
+let browser: ReturnType<typeof createBrowser> | null = null;
 /** Largest renderer payload main accepts (a whole conversation sent with chat.send). */
 const MAX_INPUT_BYTES = 1024 * 1024;
 
@@ -562,6 +568,22 @@ function registerProviderIpc(
   onCore(CH.reviewDiscard, async (input) => {
     await core.request({ cmd: 'review.discard', ...parse(ReviewInput, input) });
   });
+  // The browser answers from main, and only to the main window (where its tabs are).
+  const onBrowser = (
+    channel: string,
+    act: (b: NonNullable<typeof browser>, input: unknown) => unknown,
+  ) =>
+    onCore(channel, async (input, sender) => {
+      if (!browser || sender !== mainWindow?.webContents) throw new Error('not-ready');
+      return act(browser, input);
+    });
+  onBrowser(CH.browserRun, (b, input) => b.run(parse(BrowserCommand, input)));
+  onBrowser(CH.browserShow, (b, input) => b.show(parse(BrowserShow, input)));
+  onBrowser(CH.browserDownload, (b, input) => b.act(parse(DownloadAct, input)));
+  onBrowser(CH.browserGetState, (b, input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    return b.state();
+  });
 }
 
 /** A page that crashed (or reloaded) no longer reads its streams: stop them in the core. */
@@ -647,6 +669,17 @@ async function createWindow(detach?: { conversationId: string; bounds?: Rect | u
     win.on('close', () => cancelStreamsOf(win.webContents));
   } else {
     mainWindow = win;
+    browser = createBrowser({
+      dataDir: app.getPath('userData'),
+      resources: join(__dirname, '../../resources'),
+      window: () => mainWindow,
+      send: (state) => !win.isDestroyed() && win.webContents.send(CH.browserState, state),
+      key: (key) => !win.isDestroyed() && win.webContents.send(CH.browserKey, key),
+    });
+    win.on('closed', () => {
+      browser?.destroy();
+      browser = null;
+    });
     // Save the window state (and the conversations open in their own windows, which come back at
     // the next start) before it is destroyed; the async write would not survive the quit otherwise.
     let saved = false;
@@ -680,10 +713,18 @@ async function createWindow(detach?: { conversationId: string; bounds?: Rect | u
 
 // Privileged windows never navigate away or open new windows; external links come later behind an allow list.
 app.on('web-contents-created', (_event, contents) => {
+  // Browser tabs navigate: their own guards (browser.ts) allow web pages only.
+  if (browser?.owns(contents.session)) return;
   contents.on('will-navigate', (event) => event.preventDefault());
   contents.on('will-frame-navigate', (event) => event.preventDefault());
   contents.on('will-redirect', (event) => event.preventDefault());
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+});
+
+// A site asking for a client certificate gets none (Electron would hand over the first one silently).
+app.on('select-client-certificate', (event, _contents, _url, _list, callback) => {
+  event.preventDefault();
+  callback();
 });
 
 // One instance per data folder: two cores on one database would race and fake a crash recovery.
