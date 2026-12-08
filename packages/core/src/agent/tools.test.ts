@@ -1,6 +1,15 @@
 import type { ChatEvent, ToolStep } from '@orquel/ipc-contract';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -449,12 +458,32 @@ describe('worktrees', () => {
     expect(await core.handle({ cmd: 'review.status', conversationId: CONV })).toBeNull();
   });
 
+  it('apply stops when a link in the project would carry a file outside it', async () => {
+    const { core, folder, send, inProject } = setup(
+      [{ name: 'write_file', args: { path: 'jn/pwn.txt', content: 'pwn' } }],
+      'supported',
+      { git: true },
+    );
+    inProject();
+    await send('edit');
+    const elsewhere = join(folder, '..', 'elsewhere');
+    mkdirSync(elsewhere);
+    symlinkSync(elsewhere, join(folder, 'jn'), 'junction');
+    const result = await core.handle({ cmd: 'review.apply', conversationId: CONV, exclude: [] });
+    expect(result).toEqual({ applied: false, conflicts: ['jn/pwn.txt'] });
+    expect(existsSync(join(elsewhere, 'pwn.txt'))).toBe(false);
+    unlinkSync(join(folder, 'jn'));
+  });
+
   it('undo works inside the copy, and git folders are never reachable', async () => {
     const { core, folder, send, inProject } = setup(
       [
         { name: 'write_file', args: { path: 'a.txt', content: 'agent\n' } },
         { name: 'write_file', args: { path: '.git/hooks/pre-commit', content: 'calc' } },
         { name: 'read_file', args: { path: '.GIT/config' } },
+        // The 8.3 short name of .git, and a name that reads backwards (bidi override).
+        { name: 'read_file', args: { path: 'GIT~1/config' } },
+        { name: 'write_file', args: { path: 'a‮txt.exe', content: 'x' } },
       ],
       'supported',
       { git: true },
@@ -462,6 +491,8 @@ describe('worktrees', () => {
     inProject();
     const r = await send('edit');
     expect(r.steps.filter((s) => s.state === 'refused').map((s) => s.error)).toEqual([
+      'outside',
+      'outside',
       'outside',
       'outside',
     ]);

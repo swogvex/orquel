@@ -8,7 +8,7 @@ import type {
   ToolStep,
   UndoResult,
 } from '@orquel/ipc-contract';
-import { titleFrom } from '@orquel/ipc-contract';
+import { visibleText, titleFrom } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApprovalCard } from './ApprovalCard';
@@ -1109,8 +1109,11 @@ function ToolSteps({ steps, projectName }: { steps: ToolStep[]; projectName: str
             {GLYPH[step.state]}
           </span>
           <span className="tool-what">{t(`tool.name.${step.tool}`)}</span>
-          <span className="tool-path truncate" title={step.command ?? (step.path || '.')}>
-            {step.command ?? (step.path || '.')}
+          <span
+            className="tool-path truncate"
+            title={visibleText(step.command ?? step.path) || '.'}
+          >
+            {visibleText(step.command ?? step.path) || '.'}
           </span>
           <span className="tool-state">
             {t(`tool.state.${step.state}`)}

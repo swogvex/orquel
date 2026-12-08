@@ -26,6 +26,7 @@ import { getProject, isInside } from '../projects';
 import { cliEnv, killTree } from '../providers/cli';
 import type { Db } from '../storage/db';
 import { findProgram } from './commands';
+import { resolveIn } from './files';
 
 /** A project as an agent sees it: in a worktree, `path` is the project's folder inside it. */
 export type Workspace = Project & { worktreeId?: string | null };
@@ -499,6 +500,20 @@ export async function reviewApply(
   ]);
   if (patch.code !== 0) throw new CoreError('failed');
   if (patch.truncated) throw new CoreError('too-big');
+  // A link in the project (made after the copy, or never copied) could carry a file outside it.
+  const status = await reviewStatus(db, dataDir, conversationId);
+  const outside = (status?.files ?? [])
+    .filter((f) => !exclude.includes(f.path))
+    .filter((f) => {
+      try {
+        resolveIn(project, f.path);
+        return false;
+      } catch {
+        return true;
+      }
+    })
+    .map((f) => f.path);
+  if (outside.length) return { applied: false, conflicts: outside };
   const args = ['apply', '--binary', ...exclude.map((p) => `--exclude=${pattern(row.prefix + p)}`)];
   if (patch.out.length) {
     const check = await git(bin, dataDir, row.repo, [...args, '--check'], patch.out);

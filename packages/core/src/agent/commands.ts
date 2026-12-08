@@ -119,6 +119,43 @@ const WRITES = new Set([
   '--unsafe-fixes',
   '--output',
 ]);
+/**
+ * Options that run another program, load code or config from a path, or write output somewhere
+ * (fd -x, rg --pre, git grep -O, go test -exec, cargo --config, npm --script-shell, eslint -c, tsc
+ * --outDir…): a listed command that carries one asks first. Over-broad on purpose: a false match only
+ * adds an approval card.
+ */
+const RISKY = new Set(
+  ['--pre', '--hostname-bin', '--exec', '--exec-batch', '--open-files-in-pager', '-exec',
+   '-toolexec', '-vettool', '-overlay', '-modfile', '--config', '--config-file', '--rcfile',
+   '--script-shell', '--userconfig', '--globalconfig', '--prefix', '--require', '--plugin',
+   '--plugins', '--load-plugins', '--rulesdir', '--resolve-plugins-relative-to', '--format',
+   '--formatter', '--reporter', '--setupFiles', '--setup-files', '--globalSetup', '--bootstrap',
+   '--outDir', '--outFile', '--declarationDir', '--tsBuildInfoFile', '--generateTrace',
+   '--target-dir', '--output-file', '--outputFile', '--output-dir', '--junitxml', '--basetemp',
+   '--directory', '--working-dir', '--manifest-path', '--rootdir', '--init-hook', '--cache-dir',
+   '--cache-location', '--node-options', '--index-url', '--extra-index-url', '--find-links',
+   '--proxy', '--trusted-host', '--outdated', '--registry'], // prettier-ignore
+);
+/** Short options (also with the value attached, `-Ocalc`) that do the same in one of the tools. */
+const RISKY_SHORT = new Set(['x', 'X', 'O', 'o', 'c', 'r', 'f', 'C', 'S', 'Z']);
+/** A path that leaves the project: drive or root paths, UNC, or a `..` step. */
+const LEAVES = (v: string): boolean =>
+  /^[a-z]:/i.test(v) ||
+  /^[\\/]{2}/.test(v) ||
+  // `/s` style Windows switches (findstr, where) are options; their value (`/g:file`) is checked too.
+  (/^[\\/]/.test(v) && !/^\/[a-z?]{1,3}(:.*)?$/i.test(v)) ||
+  (/^\/[a-z?]{1,3}:./i.test(v) && LEAVES(v.slice(v.indexOf(':') + 1))) ||
+  v.split(/[\\/]/).includes('..') ||
+  // A URL means the network (pip --index-url, a registry): that is never free.
+  v.includes('://');
+function risky(arg: string): boolean {
+  const [name = arg, value] = arg.split(/=(.*)/s);
+  if (WRITES.has(name) || RISKY.has(name)) return true;
+  if (/^-[^-]/.test(arg) && RISKY_SHORT.has(arg[1] ?? '')) return true;
+  return LEAVES(arg) || (value !== undefined && LEAVES(value));
+}
+
 /** `git branch` lists with these; any other argument creates, renames or deletes a branch. */
 const BRANCH_READ = new Set(
   ['-a', '--all', '-r', '--remotes', '-v', '-vv', '--verbose', '-l', '--list', '--show-current',
@@ -128,11 +165,11 @@ const BRANCH_READ = new Set(
 
 /**
  * On the list when the command starts with one entry, token by token (the name case-blind), and the
- * rest cannot make it change things: no fix/write flags, and `git branch` only lists.
+ * rest cannot make it change things: no fix/write flags, no option that runs or loads another program
+ * or writes output, no path outside the project, and `git branch` only lists.
  */
 export function isAllowed(db: Db, command: string, args: readonly string[]): boolean {
   const tokens = [baseName(command), ...args];
-  if (args.some((a) => WRITES.has(a.split('=')[0] ?? a))) return false;
   if (
     tokens[0] === 'git' &&
     args[0] === 'branch' &&
@@ -141,7 +178,11 @@ export function isAllowed(db: Db, command: string, args: readonly string[]): boo
     return false;
   return listAllowed(db).some((entry) => {
     const want = entry.split(' ');
-    return want.every((w, i) => (i === 0 ? w.toLowerCase() === tokens[0] : w === tokens[i]));
+    return (
+      want.every((w, i) => (i === 0 ? w.toLowerCase() === tokens[0] : w === tokens[i])) &&
+      // What follows the entry may not run, load or write anything, nor point outside the project.
+      !args.slice(want.length - 1).some(risky)
+    );
   });
 }
 

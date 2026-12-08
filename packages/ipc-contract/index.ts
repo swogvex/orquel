@@ -511,6 +511,9 @@ export const TaskId = z.uuid();
 /** A title shows as a name: control and bidi/format characters (‮gnp.exe) are dropped, not shown. */
 export const plainTitle = (text: string) =>
   text.replace(/[\p{Cc}\p{Cf}]/gu, (c) => (/\s/.test(c) ? ' ' : '')).trim();
+/** A path or command as it really is: control and format characters shown as \u{…}, never applied. */
+export const visibleText = (text: string) =>
+  text.replace(/[\p{Cc}\p{Cf}]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`);
 export const TaskTitle = z.string().overwrite(plainTitle).min(1).max(120);
 export const TaskPrompt = z.string().trim().min(1).max(200_000);
 

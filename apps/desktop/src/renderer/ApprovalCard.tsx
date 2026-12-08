@@ -1,3 +1,4 @@
+import { visibleText } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -59,7 +60,7 @@ export function ApprovalCard({
   return (
     <section ref={card} className="approval-card" tabIndex={-1} aria-labelledby={`${id}-title`}>
       <p id={`${id}-title`} className="attention">
-        {t('approval.title', { action: t(`tool.name.${action}`), path: path || '.' })}
+        {t('approval.title', { action: t(`tool.name.${action}`), path: visibleText(path) || '.' })}
       </p>
       {children}
       {category === 'execute' && <p className="attention small">{t('approval.commandNote')}</p>}
