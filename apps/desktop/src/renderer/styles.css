@@ -3420,7 +3420,8 @@ abbr.palette-cap {
 /* Files and diff side by side, each pane with its own scroll. */
 .review-panes {
   display: grid;
-  grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr);
+  /* The list never takes more than a third and a bit: with large text the diff keeps its room. */
+  grid-template-columns: min(22rem, 38%) minmax(0, 1fr);
   min-block-size: 0;
   margin-block-start: var(--space-4);
   border: 1px solid var(--line);
@@ -3536,7 +3537,7 @@ abbr.palette-cap {
 }
 .diff {
   display: grid;
-  padding-block: var(--space-1);
+  padding-block-end: var(--space-1);
 }
 /* Old and new line numbers, the sign, then the text, which wraps instead of running off. */
 .diff-line {
@@ -3576,6 +3577,17 @@ abbr.palette-cap {
   margin-block: var(--space-1);
   background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--mute);
+}
+.diff-line[data-kind='hunk']:first-child {
+  margin-block-start: 0;
+}
+/* A hunk header has no numbers: its text takes the whole row and never wraps early. */
+.diff-line[data-kind='hunk'] > :not(.diff-text) {
+  display: none;
+}
+.diff-line[data-kind='hunk'] .diff-text {
+  grid-column: 1 / -1;
+  padding-inline-start: var(--space-3);
 }
 .review-actions {
   margin-block-start: var(--space-4);

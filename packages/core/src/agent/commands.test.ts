@@ -100,6 +100,10 @@ describe('commands', () => {
       ['pip', ['list', '--outdated']],
       ['python', ['-m', 'pip', 'list', '-i', 'http://127.0.0.1:1/simple/']],
       ['git', ['grep', '-Oecho x > /c/out.txt; true', 'r']],
+      ['git', ['grep', '-nOcalc', 'x']],
+      ['git', ['grep', '--open=calc', 'x']],
+      ['git', ['log', '--outp=x.txt']],
+      ['fd', ['-Hx', 'calc']],
     ] as const)
       expect(isAllowed(d, c, a), `${c} ${a.join(' ')}`).toBe(false);
     // Everyday reads stay free.
