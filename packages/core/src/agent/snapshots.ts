@@ -7,6 +7,7 @@ import { logActivity } from '../log/activity';
 import { writeFileAtomic } from '../storage/backup';
 import type { Db } from '../storage/db';
 import { resolveIn, type InProject } from './files';
+import type { Workspace } from './worktrees';
 
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const runDir = (dataDir: string, runId: string) => {
@@ -23,7 +24,7 @@ export function keepOriginal(
   db: Db,
   dataDir: string,
   runId: string,
-  project: Project,
+  project: Workspace,
   target: InProject,
   now = Date.now(),
 ): void {
@@ -39,8 +40,8 @@ export function keepOriginal(
     copyFileSync(target.abs, join(dir, stored), constants.COPYFILE_EXCL);
   }
   db.prepare(
-    'INSERT INTO snapshots (run_id, project_id, path, existed, stored, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(runId, project.id, target.rel, stored ? 1 : 0, stored, now);
+    'INSERT INTO snapshots (run_id, project_id, path, existed, stored, created_at, worktree_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).run(runId, project.id, target.rel, stored ? 1 : 0, stored, now, project.worktreeId ?? null);
 }
 
 /** Files an agent changed in a run, for "undo agent changes". */

@@ -861,7 +861,13 @@
       "title": "¿quitar {name}?",
       "confirm": "quitar",
       "body": "orquel olvida esta carpeta y sus reglas de permisos. la carpeta y sus archivos se quedan en tu disco."
-    }
+    },
+    "isolate": "copia propia",
+    "isolateLabel": "cada chat trabaja en su propia copia git de {name}",
+    "isolateOn": "{name}: cada chat cambia primero su propia copia, para revisarla.",
+    "isolateOff": "{name}: los chats cambian la carpeta directamente, con deshacer.",
+    "isolateFailed": "no se pudo guardar el ajuste. inténtalo de nuevo.",
+    "noteIsolate": "copia propia: en un repositorio git cada chat cambia primero su propia copia de la carpeta (un worktree); tú revisas y aplicas los cambios. sin git, o con esto apagado, los cambios van directos a la carpeta, con deshacer."
   },
   "mascot": {
     "state": {
@@ -1001,5 +1007,41 @@
     "removeLabel": "quitar {entry}",
     "noMatch": "ningún comando de la lista coincide. pulsa añadir para ponerlo.",
     "count": "{count, plural, one {# comando} other {# comandos}}"
+  },
+  "review": {
+    "bar": "{count, plural, one {# archivo cambiado} other {# archivos cambiados}}",
+    "open": "revisar",
+    "openLabel": "revisar los cambios de este chat",
+    "applied": "{count, plural, one {# archivo aplicado} other {# archivos aplicados}}, sin commit",
+    "discarded": "cambios descartados",
+    "title": "revisar cambios",
+    "branch": "rama {branch}",
+    "files": "archivos cambiados",
+    "loading": "leyendo los cambios…",
+    "error": "no se pudieron leer los cambios.",
+    "empty": "este chat ya no tiene cambios que revisar.",
+    "more": "hay más archivos cambiados de los que se muestran.",
+    "status": {
+      "added": "añadido",
+      "modified": "modificado",
+      "deleted": "borrado"
+    },
+    "include": "incluir {path}",
+    "conflict": "cambiado en el proyecto",
+    "diffLoading": "leyendo el diff…",
+    "diffError": "no se pudo leer este diff.",
+    "binary": "archivo binario: sin vista previa.",
+    "cut": "diff largo: solo se muestra el principio.",
+    "diffLabel": "cambios en {path}",
+    "selected": "se aplicarán {count} de {total, plural, one {# archivo} other {# archivos}}",
+    "leftOut": "los archivos que dejes fuera se descartan con la copia.",
+    "apply": "aplicar al proyecto",
+    "applying": "aplicando…",
+    "conflicts": "{count, plural, one {# archivo ha cambiado} other {# archivos han cambiado}} en el proyecto desde entonces: no se aplicó nada. déjalos fuera, o descarta.",
+    "failed": "no funcionó. inténtalo de nuevo.",
+    "discard": "descartar",
+    "discardTitle": "¿descartar los cambios de este chat?",
+    "discardBody": "se borran la copia del chat y su rama. tu carpeta del proyecto no se toca.",
+    "discardConfirm": "descartar"
   }
 }

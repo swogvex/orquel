@@ -969,7 +969,7 @@ h1 {
    it wraps), the path takes the rest and wraps at its backslashes; date and buttons line up. */
 .project-list {
   display: grid;
-  grid-template-columns: fit-content(24ch) minmax(0, 1fr) max-content auto;
+  grid-template-columns: fit-content(24ch) minmax(0, 1fr) max-content max-content auto;
   align-content: start;
   column-gap: var(--space-4);
   max-block-size: min(32rem, 60vh);
@@ -1003,11 +1003,12 @@ h1 {
   }
   .project-name,
   .project-path,
-  .project-when {
+  .project-when,
+  .project-isolate {
     grid-column: 1;
   }
   .project-actions {
-    grid-row: 1 / span 3;
+    grid-row: 1 / span 4;
     grid-column: 2;
   }
 }
@@ -3355,4 +3356,237 @@ abbr.palette-cap {
 .allowlist-entry code {
   min-inline-size: 0;
   font-size: var(--text-13);
+}
+
+/* ── review of a chat's worktree ───────────────────────── */
+
+/* The switch per project: a label row as tall as the buttons beside it. */
+.project-isolate {
+  align-items: center;
+  min-block-size: 32px;
+  color: var(--mute);
+  cursor: pointer;
+}
+.project-isolate input {
+  margin: 0;
+}
+.project-isolate:hover,
+.project-isolate:has(:checked) {
+  color: var(--ink);
+}
+
+/* In the composer's status row, in place of the key hints: same line height, so nothing moves. */
+.review-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  color: var(--mute);
+}
+.review-bar .button {
+  position: relative;
+  min-block-size: 22px;
+  margin-block: -2px;
+  padding-inline: var(--space-2);
+}
+/* The visible button stays small; its hit area keeps the 32 px minimum. */
+.review-bar .button::after {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
+}
+
+.review-dialog {
+  inline-size: min(72rem, calc(100vw - 2 * var(--space-6)));
+  block-size: min(46rem, calc(100vh - 2 * var(--space-6)));
+  max-block-size: none;
+  /* Only the panes scroll; the dialog itself never shows a bar. */
+  overflow: hidden;
+}
+.review-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.review-top {
+  min-inline-size: 0;
+}
+.review-top .dialog-title {
+  flex: none;
+}
+.review-branch {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+/* Files and diff side by side, each pane with its own scroll. */
+.review-panes {
+  display: grid;
+  grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr);
+  min-block-size: 0;
+  margin-block-start: var(--space-4);
+  border: 1px solid var(--line);
+}
+.review-files-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-block-size: 32px;
+  margin: 0;
+  padding-inline: var(--space-3);
+  border-block-end: 1px solid var(--line);
+  background: var(--panel);
+  font-weight: 400;
+}
+.review-files {
+  display: grid;
+  align-content: start;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-inline-end: 1px solid var(--line);
+}
+.review-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border-block-end: 1px solid var(--line);
+}
+.review-row input {
+  margin: 0;
+}
+/* The file on screen carries the turquoise bar, like every selected row. */
+.review-row[data-selected]::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--live);
+}
+.review-file {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-block: var(--space-1);
+  padding: 0 var(--space-3) 0 0;
+  border: 0;
+  background: none;
+  color: var(--mute);
+  text-align: start;
+}
+.review-file:hover,
+.review-file[aria-current] {
+  color: var(--ink);
+}
+.review-path {
+  display: grid;
+  min-inline-size: 0;
+}
+.review-row[data-left] .review-path > :first-child {
+  text-decoration: line-through;
+}
+.review-row[data-left] .review-file {
+  color: var(--mute);
+}
+.review-mark {
+  font-weight: 700;
+  text-align: center;
+}
+.review-mark[data-status='added'] {
+  color: var(--live);
+}
+.review-mark[data-status='modified'] {
+  color: var(--attention);
+}
+.review-mark[data-status='deleted'] {
+  color: var(--danger);
+}
+.review-count,
+.review-conflict {
+  text-align: end;
+}
+.review-more {
+  padding: var(--space-2) var(--space-3);
+}
+.review-diff {
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  font-size: var(--text-11);
+  line-height: 1.6;
+}
+.review-cut {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--line);
+}
+.diff {
+  display: grid;
+  padding-block: var(--space-1);
+}
+/* Old and new line numbers, the sign, then the text, which wraps instead of running off. */
+.diff-line {
+  display: grid;
+  grid-template-columns: 3.25rem 3.25rem 1.25rem minmax(0, 1fr);
+}
+.diff-num {
+  padding-inline-end: var(--space-2);
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  user-select: none;
+}
+.diff-sign {
+  text-align: center;
+  user-select: none;
+}
+.diff-text {
+  padding-inline-end: var(--space-3);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff-line[data-kind='add'] {
+  background: color-mix(in srgb, var(--live) 12%, transparent);
+}
+.diff-line[data-kind='add'] .diff-sign {
+  color: var(--live);
+}
+.diff-line[data-kind='del'] {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.diff-line[data-kind='del'] .diff-sign {
+  color: var(--danger);
+}
+.diff-line[data-kind='hunk'] {
+  margin-block: var(--space-1);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--mute);
+}
+.review-actions {
+  margin-block-start: var(--space-4);
+}
+@media (inline-size < 760px) {
+  .review-panes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .review-files {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--line);
+  }
 }

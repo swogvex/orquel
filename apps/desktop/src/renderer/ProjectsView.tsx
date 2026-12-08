@@ -56,6 +56,28 @@ export function ProjectsView({ onPermissions }: { onPermissions: (project: Proje
       load();
     });
 
+  const put = (saved: Project) =>
+    setProjects((all) =>
+      all.state === 'ok'
+        ? { state: 'ok', data: all.data.map((p) => (p.id === saved.id ? saved : p)) }
+        : all,
+    );
+  // The box follows the click at once; a save that fails puts it back.
+  const setIsolate = (project: Project, isolate: boolean) => {
+    put({ ...project, isolate });
+    window.orquel.projects.setIsolate(project.id, isolate).then(
+      (saved) => {
+        put(saved);
+        const key = saved.isolate ? 'projects.isolateOn' : 'projects.isolateOff';
+        setMessage({ text: t(key, { name: saved.name }), error: false });
+      },
+      () => {
+        put(project);
+        setMessage({ text: t('projects.isolateFailed'), error: true });
+      },
+    );
+  };
+
   return (
     <div className="settings-column settings-column-wide">
       <header className="page-head">
@@ -111,6 +133,15 @@ export function ProjectsView({ onPermissions }: { onPermissions: (project: Proje
                 <span className="project-when mute nowrap">
                   {formatWhen(p.createdAt, i18n.language, t)}
                 </span>
+                <label className="check project-isolate nowrap">
+                  <input
+                    type="checkbox"
+                    checked={p.isolate}
+                    aria-label={t('projects.isolateLabel', { name: p.name })}
+                    onChange={(e) => setIsolate(p, e.target.checked)}
+                  />
+                  {t('projects.isolate')}
+                </label>
                 <span className="project-actions">
                   <button
                     type="button"
@@ -139,6 +170,7 @@ export function ProjectsView({ onPermissions }: { onPermissions: (project: Proje
             {t('projects.note.title')}
           </p>
           <p className="mute">{t('projects.note.body')}</p>
+          <p className="mute">{t('projects.noteIsolate')}</p>
         </div>
       </section>
 

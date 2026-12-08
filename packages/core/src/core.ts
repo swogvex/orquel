@@ -54,8 +54,16 @@ import {
 import { ProviderService, type Adapters } from './providers/service';
 import { deleteRecipe, listRecipes, parsePlan, planPrompt, saveRecipe } from './tasks/coordinator';
 import { TaskEngine } from './tasks/engine';
-import { addProject, getProject, listProjects, removeProject } from './projects';
+import { addProject, getProject, listProjects, removeProject, setIsolate } from './projects';
 import { undoRun } from './agent/snapshots';
+import {
+  activeWorkspace,
+  reviewApply,
+  reviewDiff,
+  reviewDiscard,
+  reviewStatus,
+  sweepWorktrees,
+} from './agent/worktrees';
 import { allow, disallow, listAllowed } from './agent/commands';
 import { getPermissions, setMode, setPermission } from './permissions';
 
@@ -137,6 +145,7 @@ export class Core {
       pruneActivity(db, undefined, now.getTime());
       tidyConversations(db, now.getTime());
       this.db = db;
+      this.sweep();
       this.tasks.recover();
       // Older schemas (tests that stop before migration 12) have no approvals yet.
       if (this.migrations.some((m) => m.version === 12))
@@ -289,7 +298,20 @@ export class Core {
         return addProject(this.requireDb(), request.path, this.dataDir);
       case 'projects.remove':
         removeProject(this.requireDb(), request.id);
+        this.sweep();
         return null;
+      case 'projects.setIsolate':
+        return setIsolate(this.requireDb(), request.id, request.isolate);
+      case 'review.status':
+        return reviewStatus(this.requireDb(), this.dataDir, request.conversationId);
+      case 'review.diff':
+        return reviewDiff(this.requireDb(), this.dataDir, request.conversationId, request.path);
+      case 'review.apply':
+        return reviewApply(this.requireDb(), this.dataDir, request.conversationId, request.exclude);
+      case 'review.discard':
+        return reviewDiscard(this.requireDb(), this.dataDir, request.conversationId).then(
+          () => null,
+        );
       case 'permissions.get':
         return getPermissions(this.requireDb(), request.scope);
       case 'permissions.set':
@@ -338,6 +360,7 @@ export class Core {
         return null;
       case 'conversations.delete':
         deleteConversation(this.requireDb(), request.id);
+        this.sweep();
         return null;
       case 'conversations.branch':
         switchBranch(this.requireDb(), request.id, request.messageId);
@@ -435,15 +458,27 @@ export class Core {
       logActivity(this.db, { kind: 'backup.restored', actor: 'user', summary: `Restored ${id}` });
   }
 
-  /** Puts back what one answer changed in its project. */
+  /** Puts back what one answer changed in its project, or in the chat's worktree of it. */
   private async undo(runId: string) {
     const db = this.requireDb();
     const row = db
-      .prepare('SELECT project_id FROM snapshots WHERE run_id = ? LIMIT 1')
-      .get(runId) as { project_id: string } | undefined;
+      .prepare(
+        `SELECT s.project_id, w.conversation_id, s.worktree_id FROM snapshots s
+           LEFT JOIN worktrees w ON w.id = s.worktree_id WHERE s.run_id = ? LIMIT 1`,
+      )
+      .get(runId) as
+      | { project_id: string; conversation_id: string | null; worktree_id: string | null }
+      | undefined;
     const project = row && getProject(db, row.project_id);
     if (!project) throw new CoreError('not-found');
-    return undoRun(db, this.dataDir, runId, project, this.trash);
+    const place = row.worktree_id ? activeWorkspace(db, row.conversation_id, project) : project;
+    if (!place) throw new CoreError('not-found');
+    return undoRun(db, this.dataDir, runId, place, this.trash);
+  }
+
+  /** Worktrees left by a removed chat or project go away (in the background, never fatal). */
+  private sweep(): void {
+    if (this.db) void sweepWorktrees(this.db, this.dataDir).catch(() => {});
   }
 
   private requireDb(): Db {

@@ -626,8 +626,11 @@ export const Project = z.strictObject({
   name: z.string(),
   path: z.string(),
   createdAt: z.number().int(),
+  /** In a git repo, each chat writes in its own worktree and the user reviews before applying. */
+  isolate: z.boolean(),
 });
 export type Project = z.infer<typeof Project>;
+export const ProjectIsolateInput = z.strictObject({ id: ProjectId, isolate: z.boolean() });
 
 /** askAll: everything asks; askSensitive: the defaults below; autonomous: writes in projects free. */
 export const PermissionMode = z.enum(['askAll', 'askSensitive', 'autonomous']);
@@ -843,6 +846,45 @@ export const UndoInput = z.strictObject({ id: z.uuid() });
 export const UndoResult = z.strictObject({ restored: z.number().int(), removed: z.number().int() });
 export type UndoResult = z.infer<typeof UndoResult>;
 
+/** A chat's changes waiting in its own worktree, for review. Paths are relative to the project. */
+export const ReviewFile = z.strictObject({
+  path: z.string(),
+  status: z.enum(['added', 'modified', 'deleted']),
+  /** Line counts; null for a binary file. */
+  added: z.number().int().nullable(),
+  removed: z.number().int().nullable(),
+});
+export type ReviewFile = z.infer<typeof ReviewFile>;
+export const ReviewStatus = z.strictObject({
+  branch: z.string(),
+  files: z.array(ReviewFile),
+  /** More files changed than are listed. */
+  truncated: z.boolean(),
+});
+export type ReviewStatus = z.infer<typeof ReviewStatus>;
+export const ReviewInput = z.strictObject({ conversationId: ConversationId });
+export const ReviewDiffInput = z.strictObject({
+  conversationId: ConversationId,
+  path: z.string().min(1).max(1000),
+});
+export const ReviewDiff = z.strictObject({
+  text: z.string(),
+  binary: z.boolean(),
+  truncated: z.boolean(),
+});
+export type ReviewDiff = z.infer<typeof ReviewDiff>;
+export const ReviewApplyInput = z.strictObject({
+  conversationId: ConversationId,
+  /** Files left out: they are discarded with the worktree. */
+  exclude: z.array(z.string().min(1).max(1000)).max(500),
+});
+export const ReviewApplyResult = z.strictObject({
+  applied: z.boolean(),
+  /** Files that changed in the project since, so nothing was applied. */
+  conflicts: z.array(z.string()),
+});
+export type ReviewApplyResult = z.infer<typeof ReviewApplyResult>;
+
 export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('accounts.list') }),
   z.strictObject({
@@ -945,6 +987,7 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   /** The path comes from the native folder dialog in main, never from the page. */
   z.strictObject({ cmd: z.literal('projects.add'), path: z.string().min(1).max(1024) }),
   z.strictObject({ cmd: z.literal('projects.remove'), id: ProjectId }),
+  z.strictObject({ cmd: z.literal('projects.setIsolate'), ...ProjectIsolateInput.shape }),
   z.strictObject({ cmd: z.literal('permissions.get'), scope: PermissionScope }),
   z.strictObject({ cmd: z.literal('permissions.set'), input: PermissionSetInput }),
   z.strictObject({ cmd: z.literal('permissions.setMode'), mode: PermissionMode }),
@@ -957,6 +1000,10 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('activity.list'), query: ActivityQuery }),
   /** Puts back the files an answer changed; `id` is the answer's message id. */
   z.strictObject({ cmd: z.literal('runs.undo'), ...UndoInput.shape }),
+  z.strictObject({ cmd: z.literal('review.status'), ...ReviewInput.shape }),
+  z.strictObject({ cmd: z.literal('review.diff'), ...ReviewDiffInput.shape }),
+  z.strictObject({ cmd: z.literal('review.apply'), ...ReviewApplyInput.shape }),
+  z.strictObject({ cmd: z.literal('review.discard'), ...ReviewInput.shape }),
   z.strictObject({ cmd: z.literal('shutdown') }),
 ]);
 export type CoreRequest = z.infer<typeof CoreRequest>;
@@ -986,6 +1033,7 @@ export const CoreResult = {
   'projects.list': z.array(Project),
   'projects.add': Project,
   'projects.remove': z.null(),
+  'projects.setIsolate': Project,
   'permissions.get': PermissionView,
   'permissions.set': PermissionView,
   'permissions.setMode': z.null(),
@@ -997,6 +1045,10 @@ export const CoreResult = {
   'allowlist.remove': z.array(z.string()),
   'activity.list': z.array(ActivityRow),
   'runs.undo': UndoResult,
+  'review.status': ReviewStatus.nullable(),
+  'review.diff': ReviewDiff,
+  'review.apply': ReviewApplyResult,
+  'review.discard': z.null(),
   'cli.signIn': z.null(),
   'chat.compare': z.null(),
   'conversations.keep': z.null(),

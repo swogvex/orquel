@@ -1,4 +1,4 @@
-import { ToolName, type Project, type ProviderId, type ToolStep } from '@orquel/ipc-contract';
+import { ToolName, type ProviderId, type ToolStep } from '@orquel/ipc-contract';
 import { statSync } from 'node:fs';
 import { z } from 'zod';
 import { CoreError } from '../errors';
@@ -19,6 +19,7 @@ import {
   runProgram,
 } from './commands';
 import { keepOriginal } from './snapshots';
+import type { Workspace } from './worktrees';
 
 const path = {
   type: 'string',
@@ -102,7 +103,10 @@ export interface ToolRun {
   trash: (abs: string) => Promise<void>;
   provider: ProviderId;
   model: string;
-  project: Project;
+  /** The project folder, or the chat's worktree of it once it has one. */
+  project: Workspace;
+  /** Makes (or finds) the chat's worktree before its first change; null: change the folder itself. */
+  isolate?: (() => Promise<Workspace | null>) | undefined;
   conversationId: string | null;
   runId: string;
   signal: AbortSignal;
@@ -249,6 +253,21 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
       );
     }
     decision = 'allowed';
+  }
+  // The first change of a chat in a git project moves it into its own worktree (reads before it saw
+  // the same files: the worktree starts from the folder as it is, uncommitted changes included).
+  if (run.isolate && step.category !== 'read') {
+    try {
+      const ws = await run.isolate();
+      if (ws) {
+        run.project = ws;
+        target = resolveIn(ws, step.path);
+      }
+      run.isolate = undefined;
+    } catch {
+      log(decision, 'failed');
+      return end('failed', 'error: the separate copy of the project could not be made', 'worktree');
+    }
   }
   run.onStep({ ...step, state: 'running' });
 
