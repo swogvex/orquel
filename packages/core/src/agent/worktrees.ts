@@ -54,6 +54,45 @@ interface Row {
 const folder = (dataDir: string) => join(dataDir, 'worktrees');
 
 /**
+ * The clean/smudge filters and diff drivers the repository's config names, switched off one by one
+ * (`-c filter.x.clean=` …): git would run them on checkout, add and diff. Reading config runs nothing.
+ */
+function quietDrivers(bin: string, cwd: string): Promise<string[]> {
+  return new Promise((resolve) => {
+    const child = spawn(
+      bin,
+      [
+        '-c',
+        'core.fsmonitor=false',
+        'config',
+        '--name-only',
+        '--get-regexp',
+        String.raw`^(filter|diff)\..+\.(clean|smudge|process|textconv|command)$`,
+      ],
+      { cwd, env: { ...cliEnv(), GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' }, windowsHide: true },
+    );
+    let out = '';
+    child.stdout.on('data', (c: Buffer) => (out += c.toString('utf8')));
+    child.on('error', () => resolve([]));
+    child.on('close', () =>
+      resolve(
+        out
+          .split('\n')
+          .map((k) => k.trim())
+          .filter(Boolean)
+          .flatMap((k) => {
+            const off = ['-c', `${k}=`];
+            // A "required" filter with no program would stop git: it is made optional too.
+            if (k.startsWith('filter.'))
+              off.push('-c', `${k.slice(0, k.lastIndexOf('.'))}.required=false`);
+            return off;
+          }),
+      ),
+    );
+  });
+}
+
+/**
  * Runs git without a shell. Hooks and the file-system monitor are off (both run programs the
  * repository names), prompts are off, and paths are never read as patterns unless marked.
  */
@@ -74,9 +113,20 @@ async function git(
     'core.longpaths=true',
     '-c',
     'core.quotepath=false',
+    // A signing program, and git's own background upkeep, are programs too.
+    '-c',
+    'commit.gpgsign=false',
+    '-c',
+    'gc.auto=0',
+    '-c',
+    'maintenance.auto=false',
+    ...(await quietDrivers(bin, cwd)),
   ];
+  // External diff tools and text converters come from the repository's config: never ours to run.
+  const run =
+    args[0] === 'diff' ? ['diff', '--no-ext-diff', '--no-textconv', ...args.slice(1)] : args;
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, [...safe, ...args], {
+    const child = spawn(bin, [...safe, ...run], {
       cwd,
       env: { ...cliEnv(), GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C' },
       windowsHide: true,
@@ -114,6 +164,15 @@ async function must(...a: Parameters<typeof git>): Promise<Buffer> {
     throw new CoreError('failed');
   }
   return r.out;
+}
+
+/** git walks into links and junctions; a file reached through one may live outside the project. */
+function staysIn(path: string, root: string): boolean {
+  try {
+    return isInside(realpathSync.native(path), root);
+  } catch {
+    return false;
+  }
 }
 
 const gitBin = (project: Project): string | null => {
@@ -222,7 +281,8 @@ async function create(
     for (const rel of untracked.slice(0, MAX_CARRIED_FILES)) {
       const from = join(repo, rel);
       const stat = lstatSync(from, { throwIfNoEntry: false });
-      if (!stat?.isFile() || (bytes += stat.size) > MAX_CARRIED_BYTES) continue;
+      if (!stat?.isFile() || !staysIn(from, repo) || (bytes += stat.size) > MAX_CARRIED_BYTES)
+        continue;
       mkdirSync(dirname(join(real, rel)), { recursive: true });
       copyFileSync(from, join(real, rel));
     }

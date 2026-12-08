@@ -152,7 +152,10 @@ const LEAVES = (v: string): boolean =>
 function risky(arg: string): boolean {
   const [name = arg, value] = arg.split(/=(.*)/s);
   if (WRITES.has(name) || RISKY.has(name)) return true;
-  if (/^-[^-]/.test(arg) && RISKY_SHORT.has(arg[1] ?? '')) return true;
+  // git takes a long option by any unique start (`--open` = --open-files-in-pager).
+  if (/^--\w/.test(name) && [...WRITES, ...RISKY].some((r) => r.startsWith(name))) return true;
+  // Short options bundle (`-nOcalc` = -n -O calc): any letter of the bundle counts.
+  if (/^-[^-]/.test(arg) && [...arg.slice(1)].some((c) => RISKY_SHORT.has(c))) return true;
   return LEAVES(arg) || (value !== undefined && LEAVES(value));
 }
 

@@ -1,5 +1,6 @@
 import type { Project } from '@orquel/ipc-contract';
 import { randomUUID } from 'node:crypto';
+import { readdir, realpath } from 'node:fs/promises';
 import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { CoreError } from '../errors';
@@ -44,6 +45,37 @@ export interface InProject {
  * shortcut: a folder swapped for a junction between this check and the file call is not caught;
  * close it with handle-based checks if agents ever share a folder with untrusted local processes.
  */
+/** Past this many folders the scan gives up and counts as "may leave": the command then asks. */
+const MAX_SCAN_DIRS = 20_000;
+
+/**
+ * Whether a link or junction under `root` leads outside all of `inside` (or cannot be followed).
+ * Programs like findstr /s, rg or tree walk into links; the file tools never do. Links that stay
+ * inside (pnpm's own in node_modules) are fine. shortcut: hard links are not looked for (pnpm makes
+ * every package file one); revisit if a tool can make them without asking.
+ */
+export async function linkLeaves(root: string, inside: string[]): Promise<boolean> {
+  const stack = [root];
+  for (let dirs = 0; stack.length; dirs++) {
+    if (dirs >= MAX_SCAN_DIRS) return true;
+    const dir = stack.pop() as string;
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      continue; // unreadable for us is unreadable for the command too
+    }
+    for (const e of entries) {
+      const path = join(dir, e.name);
+      if (e.isSymbolicLink()) {
+        const real = await realpath(path).catch(() => null);
+        if (!real || !inside.some((r) => isInside(real, r))) return true;
+      } else if (e.isDirectory() && e.name.toLowerCase() !== '.git') stack.push(path);
+    }
+  }
+  return false;
+}
+
 export function resolveIn(project: Project, rel: string): InProject {
   const root = projectRoot(project);
   if (rel.length > 1000 || rel.includes('\0') || isAbsolute(rel) || /^[a-z]:/i.test(rel))

@@ -405,6 +405,7 @@ test('review: a chat in a git project changes its own copy; the review applies i
     );
     await axe(page);
     for (const [w, h] of [
+      [1920, 1080],
       [1280, 800],
       [960, 640],
     ] as const) {
@@ -426,6 +427,16 @@ test('review: a chat in a git project changes its own copy; the review applies i
         expect(b && box_ && b.x + b.width <= box_.x + box_.width + 1).toBe(true);
       }
     }
+    // 150 % text: the panes still fit the dialog.
+    await page.evaluate(() => (document.documentElement.style.fontSize = '150%'));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(SHOTS, '960-day-review-150.png') });
+    const big = await dialog.boundingBox();
+    for (const pane of ['.review-files', '.review-diff', '.review-actions']) {
+      const b = await dialog.locator(pane).boundingBox();
+      expect(b && big && b.x + b.width <= big.x + big.width + 1).toBe(true);
+    }
+    await page.evaluate(() => (document.documentElement.style.fontSize = ''));
     await page.keyboard.press('Escape');
     await theme(page, 'night');
     await page.getByRole('button', { name: 'conversations', exact: true }).click();
@@ -438,8 +449,18 @@ test('review: a chat in a git project changes its own copy; the review applies i
     // Three ways out: Esc here, the backdrop and × are shared with every dialog.
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await bar.getByRole('button', { name: 'review the changes of this chat' }).click();
-    await dialog.getByRole('button', { name: 'apply to project' }).click();
+    // Keyboard only: open, leave the file out and back in with Space, apply with Enter.
+    await bar.getByRole('button', { name: 'review the changes of this chat' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(file).toBeFocused();
+    const include = dialog.getByRole('checkbox', { name: `include ${NOTES}` });
+    await include.focus();
+    await page.keyboard.press('Space');
+    await expect(include).not.toBeChecked();
+    await page.keyboard.press('Space');
+    await expect(include).toBeChecked();
+    await dialog.getByRole('button', { name: 'apply to project' }).focus();
+    await page.keyboard.press('Enter');
     await expect(dialog).toBeHidden();
     await expect(page.locator('.composer-status')).toContainText('1 file applied, not committed');
     expect(readFileSync(join(folder, NOTES), 'utf8')).toBe(CONTENT);
