@@ -121,6 +121,7 @@ export class TaskEngine {
     { provider: string; controller: AbortController; stop: Stop | null; locks: string[] }
   >();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private stopped = false;
 
   constructor(
     private readonly db: () => Db,
@@ -135,6 +136,7 @@ export class TaskEngine {
    * resumed; one with side effects (from M6) → interrupted, the user decides. Never re-run silently.
    */
   recover(): void {
+    this.stopped = false;
     const db = this.db();
     const t = this.now();
     db.transaction(() => {
@@ -360,6 +362,7 @@ export class TaskEngine {
 
   /** Quit: stops the calls but writes nothing, so the next start offers to resume them. */
   stop(): void {
+    this.stopped = true;
     clearTimeout(this.timer);
     for (const live of this.running.values()) {
       live.stop = 'shutdown';
@@ -388,7 +391,8 @@ export class TaskEngine {
 
   /** Starts whatever may start now; wakes itself up for the next back-off that ends. */
   private pump(): void {
-    if (this.paused) return;
+    // After quit, a call that ends late must not wake the queue against a closed database.
+    if (this.paused || this.stopped) return;
     clearTimeout(this.timer);
     const t = this.now();
     let wake = Infinity;

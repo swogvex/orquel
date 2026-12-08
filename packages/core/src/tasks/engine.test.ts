@@ -117,6 +117,23 @@ describe('task engine', () => {
     engine.stop();
   });
 
+  it('starts nothing once stopped, even when a stopped call ends late', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const [first, second] = [1, 2].map((n) => engine.create(task(LOCAL, n)));
+    expect(engine.get(second?.id ?? '').state).toBe('queued');
+    engine.stop();
+    await tick();
+    await tick();
+    expect(p.calls).toHaveLength(1);
+    expect(engine.get(first?.id ?? '').state).toBe('running'); // quit writes nothing: it resumes next start
+  });
+
   it('retries passing failures with back-off, then gives up', async () => {
     const db = database();
     const p = provider();
