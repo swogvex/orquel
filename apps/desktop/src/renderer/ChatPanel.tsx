@@ -11,6 +11,7 @@ import type {
 import { visibleText, titleFrom } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { ApprovalCard } from './ApprovalCard';
 import { ChatField } from './ChatField';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -153,6 +154,8 @@ export function ChatPanel({
   // Project folders, and the one each conversation (or new chat) works in.
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectOf, setProjectOf] = useState<Record<string, string | null>>({});
+  // Whether each conversation's model may use the browser (its own tab), off unless turned on.
+  const [browserOf, setBrowserOf] = useState<Record<string, boolean>>({});
   // The chat's changes waiting in its own worktree (git projects), and the review dialog.
   const [review, setReview] = useState<{
     key: string;
@@ -193,6 +196,15 @@ export function ChatPanel({
       window.orquel.conversations
         .setProject(conversationId, next)
         .catch(() => setProjectOf((all) => ({ ...all, [key]: before })));
+  };
+  const browserOn = browserOf[key] ?? false;
+  const toggleBrowser = () => {
+    const next = !browserOn;
+    setBrowserOf((all) => ({ ...all, [key]: next }));
+    if (conversationId)
+      window.orquel.conversations
+        .setBrowser(conversationId, next)
+        .catch(() => setBrowserOf((all) => ({ ...all, [key]: !next })));
   };
   // Answers being written, by stream id; the event listener reads and updates them.
   const live = useRef(new Map<string, Live>());
@@ -286,6 +298,7 @@ export function ChatPanel({
         stick.current = saved === null;
         setScreen({ key: conversationId, turns: loaded, failure: '' });
         setProjectOf((all) => ({ ...all, [conversationId]: detail.projectId }));
+        setBrowserOf((all) => ({ ...all, [conversationId]: detail.browser }));
         callbacks.current.onTitle(detail.title);
         callbacks.current.onChoice(detail.choice);
       },
@@ -465,6 +478,7 @@ export function ChatPanel({
         editOf,
         // A new chat's project goes with its first message (it does not exist before).
         ...(isNew && projectOf[conversation] ? { projectId: projectOf[conversation] } : {}),
+        ...(isNew && browserOf[conversation] ? { browser: true } : {}),
       })
       .then(
         () => {
@@ -588,6 +602,17 @@ export function ChatPanel({
               </select>
             </label>
           )}
+          <button
+            type="button"
+            className="button button-small chat-browser"
+            aria-pressed={browserOn}
+            aria-label={t('chat.browser.name')}
+            title={t(browserOn ? 'chat.browser.hintOn' : 'chat.browser.hintOff')}
+            onClick={toggleBrowser}
+          >
+            <span className="chat-browser-dot" aria-hidden="true" />
+            {t('chat.browser.label')}
+          </button>
           <button
             type="button"
             className="button button-small chip"
@@ -1098,6 +1123,18 @@ function UndoChanges({ answerId }: { answerId: string }) {
   );
 }
 
+/** Why a call failed or was refused: in words where known, else a failure's bare code. */
+const whyStep = (step: ToolStep, t: TFunction) => {
+  if (!step.error || (step.state !== 'failed' && step.state !== 'refused')) return '';
+  const why = t(`tool.error.${step.error}`, {
+    defaultValue: step.state === 'failed' ? step.error : '',
+  });
+  return why ? ` · ${why}` : '';
+};
+
+const shownPath = (step: ToolStep) =>
+  visibleText(step.command ?? step.path) || (step.tool === 'read_page' ? '' : '.');
+
 function ToolSteps({ steps, projectName }: { steps: ToolStep[]; projectName: string | null }) {
   const { t } = useTranslation();
   const GLYPH = { asking: '?', running: '▸', done: '✓', refused: '×', failed: '!' } as const;
@@ -1109,15 +1146,13 @@ function ToolSteps({ steps, projectName }: { steps: ToolStep[]; projectName: str
             {GLYPH[step.state]}
           </span>
           <span className="tool-what">{t(`tool.name.${step.tool}`)}</span>
-          <span
-            className="tool-path truncate"
-            title={visibleText(step.command ?? step.path) || '.'}
-          >
-            {visibleText(step.command ?? step.path) || '.'}
+          {/* "." is the project's root; read_page names nothing (it reads the chat's tab). */}
+          <span className="tool-path truncate" title={shownPath(step)}>
+            {shownPath(step)}
           </span>
           <span className="tool-state">
             {t(`tool.state.${step.state}`)}
-            {step.state === 'failed' && step.error ? ` · ${step.error}` : ''}
+            {whyStep(step, t)}
             {step.exitCode !== null && step.exitCode !== 0
               ? ` · ${t('tool.exitCode', { code: step.exitCode })}`
               : ''}

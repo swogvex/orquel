@@ -25,7 +25,15 @@ export class CoreError extends Error {
       | 'too-big-file'
       | 'binary'
       | 'not-a-file'
-      | 'not-a-folder',
+      | 'not-a-folder'
+      // Agent browser: an address on this PC or its network, no tab yet, the user holds the tab,
+      // the page did not answer in time.
+      | 'blocked-address'
+      | 'no-tab'
+      | 'user-control'
+      // Something on the page covers the element, or took the focus from it.
+      | 'covered'
+      | 'timeout',
   ) {
     super(code);
   }

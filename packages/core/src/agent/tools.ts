@@ -84,6 +84,16 @@ export const FILE_TOOLS: ToolSpec[] = [
   },
 ];
 
+/** The file tools this runner handles (browser tools: web-tools.ts). */
+export const FILE_TOOL_NAMES = [
+  'list_files',
+  'read_file',
+  'write_file',
+  'delete_file',
+  'run_command',
+] as const satisfies readonly ToolName[];
+type FileTool = (typeof FILE_TOOL_NAMES)[number];
+
 const Path = z.string().max(1000);
 const ARGS = {
   list_files: z.object({ path: Path }),
@@ -95,14 +105,14 @@ const ARGS = {
     args: z.array(z.string().max(4000)).max(MAX_ARGS).default([]),
     cwd: Path.default(''),
   }),
-} satisfies Record<ToolName, z.ZodType>;
+} satisfies Record<FileTool, z.ZodType>;
 const CATEGORY = {
   list_files: 'read',
   read_file: 'read',
   write_file: 'write',
   delete_file: 'delete',
   run_command: 'execute',
-} as const satisfies Record<ToolName, ToolStep['category']>;
+} as const satisfies Record<FileTool, ToolStep['category']>;
 
 /** Everything one answer's tool calls need; `untrusted` turns on after the first read. */
 export interface ToolRun {
@@ -132,8 +142,8 @@ export interface ToolRun {
  * next sensitive action asks (decide).
  */
 export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
-  const known = (ToolName.options as readonly string[]).includes(call.name);
-  const tool = (known ? call.name : 'read_file') as ToolName;
+  const known = (FILE_TOOL_NAMES as readonly string[]).includes(call.name);
+  const tool = (known ? call.name : 'read_file') as FileTool;
   const parsed = known ? ARGS[tool].safeParse(call.args) : null;
   const data = parsed?.success ? (parsed.data as Record<string, unknown>) : {};
   const rawPath = String(data['cwd'] ?? data['path'] ?? '');

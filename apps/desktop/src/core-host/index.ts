@@ -3,6 +3,8 @@ import {
   CoreEnvelope,
   CoreInit,
   TrashDone,
+  BrowseDone,
+  type BrowseRequest,
   type ChatEvent,
   type CoreRequest,
 } from '@orquel/ipc-contract';
@@ -42,8 +44,41 @@ process.parentPort?.once('message', (event) => {
       trashing.set(id, (ok) => (ok ? resolve() : reject(new CoreError('failed'))));
       port?.postMessage({ event: 'trash', data: { id, path } });
     });
+  // Browser actions run in main (it has the tabs). The user may hold a tab for a while ("take
+  // control"), so the wait is long; stopping the answer stops waiting.
+  const browsing = new Map<string, (done: BrowseDone | null) => void>();
+  const KNOWN = new Set([
+    'blocked-address',
+    'no-tab',
+    'user-control',
+    'timeout',
+    'not-found',
+    'covered',
+  ]);
+  const browse = (request: BrowseRequest, signal: AbortSignal) =>
+    new Promise<{ text: string; element: BrowseDone['element'] }>((resolve, reject) => {
+      const id = randomUUID();
+      const settle = (done: BrowseDone | null) => {
+        browsing.delete(id);
+        clearTimeout(timer);
+        signal.removeEventListener('abort', aborted);
+        if (!done) return reject(new CoreError('failed'));
+        if (done.ok) return resolve({ text: done.text, element: done.element });
+        const code = done.error && KNOWN.has(done.error) ? done.error : 'failed';
+        reject(new CoreError(code as CoreError['code']));
+      };
+      const aborted = () => settle(null);
+      const timer = setTimeout(
+        () => settle({ browsed: id, ok: false, text: '', element: null, error: 'timeout' }),
+        11 * 60_000,
+      );
+      if (signal.aborted) return settle(null);
+      signal.addEventListener('abort', aborted, { once: true });
+      browsing.set(id, settle);
+      port?.postMessage({ event: 'browse', data: { id, request } });
+    });
   const core = dbKey
-    ? new Core(dataDir, dbKey, undefined, emit, undefined, changed, trash)
+    ? new Core(dataDir, dbKey, undefined, emit, undefined, changed, trash, browse)
     : undefined;
   let fatal: string | undefined;
   try {
@@ -62,6 +97,8 @@ process.parentPort?.once('message', (event) => {
   }, HOUR);
 
   port.on('message', async ({ data }) => {
+    const browsed = BrowseDone.safeParse(data);
+    if (browsed.success) return browsing.get(browsed.data.browsed)?.(browsed.data);
     const done = TrashDone.safeParse(data);
     if (done.success) {
       trashing.get(done.data.trashed)?.(done.data.ok);

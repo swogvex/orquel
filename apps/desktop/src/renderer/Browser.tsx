@@ -150,7 +150,9 @@ export function BrowserTabs({ model }: { model: BrowserModel }) {
                 aria-selected={selected}
                 aria-controls="browser-page"
                 tabIndex={selected ? 0 : -1}
-                title={tab.url ? `${title}\n${tab.url}` : title}
+                title={[title, tab.url, tab.agent && t('browser.agent.tabHint')]
+                  .filter(Boolean)
+                  .join('\n')}
                 aria-description={t('tabs.keys')}
                 onClick={() => model.select(tab.id)}
                 onAuxClick={(e) => {
@@ -166,6 +168,11 @@ export function BrowserTabs({ model }: { model: BrowserModel }) {
                 >
                   {tab.loading || selected ? '●' : '○'}
                 </span>
+                {tab.agent && (
+                  <span className="tab-agent" aria-hidden="true">
+                    {t('browser.agent.open')}
+                  </span>
+                )}
                 <span className="truncate">{title}</span>
                 {tab.loading && <span className="visually-hidden">{t('browser.loading')}</span>}
               </button>
@@ -210,7 +217,13 @@ const overlayOpen = () => document.querySelector('dialog[open], :popover-open') 
  * The browser section: toolbar, the area where main places the tab's page (a native view over this
  * window), the states drawn by the app when there is no page to show, and the downloads column.
  */
-export function BrowserPage({ model }: { model: BrowserModel }) {
+export function BrowserPage({
+  model,
+  onOpenChat,
+}: {
+  model: BrowserModel;
+  onOpenChat: (conversationId: string) => void;
+}) {
   const { t, i18n } = useTranslation();
   const { active, profile, state } = model;
   const slot = useRef<HTMLDivElement>(null);
@@ -222,8 +235,10 @@ export function BrowserPage({ model }: { model: BrowserModel }) {
   const draft = typed && typed.tab === active?.id ? typed.text : null;
   const setDraft = (text: string | null) =>
     setTyped(text === null || !active ? null : { tab: active.id, text });
-  const [downloadsOpen, setDownloadsOpen] = useState(false);
+  // One side column at a time: the downloads, or what the agent of the tab on screen did.
+  const [side, setSide] = useState<'downloads' | 'agent' | null>(null);
   const seenDownloads = useRef(state.downloads.length);
+  const agent = active?.agent ?? null;
 
   useEffect(() => {
     window.orquel.projects.list().then(setProjects, () => undefined);
@@ -231,9 +246,19 @@ export function BrowserPage({ model }: { model: BrowserModel }) {
 
   // A new download opens the column, so the user sees it is waiting.
   useEffect(() => {
-    if (state.downloads.length > seenDownloads.current) setDownloadsOpen(true);
+    if (state.downloads.length > seenDownloads.current) setSide('downloads');
     seenDownloads.current = state.downloads.length;
   }, [state.downloads.length]);
+
+  // On a tab change: an agent's tab opens its column where there is room beside the page, and the
+  // column closes on a tab without an agent.
+  const tabKey = `${active?.id ?? ''}:${agent ? 1 : 0}`;
+  const [seenTab, setSeenTab] = useState(tabKey);
+  if (seenTab !== tabKey) {
+    setSeenTab(tabKey);
+    if (agent && window.innerWidth >= 1100) setSide('agent');
+    else if (!agent && side === 'agent') setSide(null);
+  }
 
   // Dialogs and popovers of the app hide the page while they are open.
   useEffect(() => {
@@ -404,13 +429,31 @@ export function BrowserPage({ model }: { model: BrowserModel }) {
             </span>
           )}
         </form>
+        {agent && (
+          <button
+            type="button"
+            className="button button-small browser-side-toggle"
+            aria-pressed={side === 'agent'}
+            aria-controls={side === 'agent' ? 'browser-agent' : undefined}
+            title={t('browser.agent.openHint')}
+            onClick={() => setSide((s) => (s === 'agent' ? null : 'agent'))}
+          >
+            <span
+              aria-hidden="true"
+              className={agent.controlled ? 'tab-dot' : 'tab-dot live dot-streaming'}
+            >
+              ●
+            </span>
+            {t('browser.agent.open')}
+          </button>
+        )}
         <button
           type="button"
-          className="button button-small browser-downloads-toggle"
-          aria-pressed={downloadsOpen}
-          aria-controls={downloadsOpen ? 'browser-downloads' : undefined}
+          className="button button-small browser-side-toggle"
+          aria-pressed={side === 'downloads'}
+          aria-controls={side === 'downloads' ? 'browser-downloads' : undefined}
           title={t('browser.downloads.openHint')}
-          onClick={() => setDownloadsOpen((o) => !o)}
+          onClick={() => setSide((s) => (s === 'downloads' ? null : 'downloads'))}
         >
           {t('browser.downloads.open')}
           {waiting > 0 && (
@@ -453,13 +496,21 @@ export function BrowserPage({ model }: { model: BrowserModel }) {
             />
           )}
         </div>
-        {downloadsOpen && (
+        {side === 'downloads' && (
           <Downloads
             downloads={state.downloads}
             current={profile}
             name={(p) => profileName(p, projects, t)}
             lang={i18n.language}
-            onClose={() => setDownloadsOpen(false)}
+            onClose={() => setSide(null)}
+          />
+        )}
+        {side === 'agent' && active && agent && (
+          <AgentPanel
+            tab={active.id}
+            agent={agent}
+            onOpenChat={() => onOpenChat(agent.conversationId)}
+            onClose={() => setSide(null)}
           />
         )}
       </div>
@@ -537,6 +588,91 @@ function SlotState({
       <h1 className="empty-title">{t('browser.start.title')}</h1>
       <p className="empty-body">{t('browser.start.body')}</p>
     </section>
+  );
+}
+
+/**
+ * What a chat's agent does in the tab on screen, newest first, and the hand-over: taking control
+ * pauses the agent (its next action waits) until the tab is given back.
+ */
+function AgentPanel({
+  tab,
+  agent,
+  onOpenChat,
+  onClose,
+}: {
+  tab: number;
+  agent: NonNullable<BrowserTab['agent']>;
+  onOpenChat: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const hand = (type: 'control' | 'release') => void window.orquel.browser.run({ type, tab });
+  return (
+    <aside id="browser-agent" className="browser-side" aria-labelledby="browser-agent-title">
+      <div className="browser-side-head">
+        <h2 id="browser-agent-title" className="section-title">
+          {t('browser.agent.title')}
+        </h2>
+        <button
+          type="button"
+          className="browser-icon"
+          aria-label={t('browser.agent.close')}
+          title={t('browser.agent.close')}
+          onClick={onClose}
+        >
+          ×
+        </button>
+      </div>
+      <p className="browser-side-note">{t('browser.agent.note')}</p>
+      <div className="browser-agent-hand">
+        {agent.controlled ? (
+          <>
+            <p className="browser-agent-held" role="status">
+              {t('browser.agent.controlled')}
+            </p>
+            <button type="button" className="button" onClick={() => hand('release')}>
+              {t('browser.agent.release')}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="button"
+            title={t('browser.agent.controlHint')}
+            onClick={() => hand('control')}
+          >
+            {t('browser.agent.control')}
+          </button>
+        )}
+        <button type="button" className="link" onClick={onOpenChat}>
+          {t('browser.agent.openChat')}
+        </button>
+      </div>
+      <h3 className="browser-agent-subtitle">{t('browser.agent.actions')}</h3>
+      {agent.actions.length === 0 ? (
+        <p className="browser-side-note">{t('browser.agent.none')}</p>
+      ) : (
+        <ol className="browser-agent-actions" reversed>
+          {agent.actions.toReversed().map((a, i) => (
+            <li key={agent.actions.length - i} className="browser-agent-action">
+              <span className="browser-agent-op">
+                {t(`browser.agent.op.${a.op}`)}
+                {a.state !== 'done' && (
+                  <span className={a.state === 'failed' ? 'danger' : 'live'}>
+                    {' · '}
+                    {t(`browser.agent.state.${a.state}`)}
+                  </span>
+                )}
+              </span>
+              <span className="browser-agent-detail truncate" title={a.detail}>
+                {a.detail}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </aside>
   );
 }
 

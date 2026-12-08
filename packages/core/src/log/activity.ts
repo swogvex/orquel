@@ -12,7 +12,7 @@ export interface ActivityEntry {
   data?: unknown;
   /** Agent actions: where, on what, by which rule, and how it ended. */
   model?: string;
-  projectId?: string;
+  projectId?: string | null;
   conversationId?: string | null;
   taskId?: string | null;
   resource?: string;

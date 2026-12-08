@@ -639,6 +639,12 @@
     "project": {
       "label": "proyecto",
       "none": "sin proyecto"
+    },
+    "browser": {
+      "label": "navegador",
+      "hintOff": "navegador apagado · enciéndelo para que el modelo de este chat abra y use páginas web en una pestaña propia",
+      "hintOn": "navegador encendido · el modelo abre páginas en una pestaña propia; enviar un formulario o descargar siempre pregunta",
+      "name": "navegador en este chat"
     }
   },
   "app": {
@@ -788,8 +794,8 @@
       "autonomous": "autónomo",
       "hint": {
         "askAll": "cada acción espera tu respuesta",
-        "askSensitive": "leer es libre; escribir, borrar y los comandos fuera de la lista preguntan",
-        "autonomous": "los agentes también escriben libremente en los proyectos; se guarda una copia para deshacer"
+        "askSensitive": "leer y navegar es libre; escribir, borrar, actuar en páginas y los comandos fuera de la lista preguntan",
+        "autonomous": "los agentes también escriben en los proyectos y actúan en páginas libremente; los cambios en archivos guardan una copia para deshacer"
       }
     },
     "category": {
@@ -812,6 +818,14 @@
       "network": {
         "label": "red",
         "hint": "peticiones que hacen los agentes por su cuenta"
+      },
+      "browse": {
+        "label": "navegar",
+        "hint": "abrir y leer páginas web, solo en perfiles de agentes · nunca este equipo ni su red"
+      },
+      "act": {
+        "label": "actuar en páginas",
+        "hint": "pulsar y escribir en páginas · enviar formularios y descargar siempre preguntan · nunca contraseñas ni tarjetas"
       }
     },
     "value": {
@@ -881,13 +895,17 @@
     }
   },
   "tool": {
-    "title": "lo que hizo el modelo en el proyecto",
+    "title": "lo que hizo el modelo",
     "name": {
       "list_files": "listar",
       "read_file": "leer",
       "write_file": "escribir",
       "delete_file": "borrar",
-      "run_command": "ejecutar"
+      "run_command": "ejecutar",
+      "open_page": "abrir",
+      "read_page": "leer la página",
+      "click": "pulsar",
+      "type_text": "escribir en"
     },
     "state": {
       "asking": "espera tu sí",
@@ -898,7 +916,19 @@
     },
     "exitCode": "código de salida {code}",
     "output": "salida",
-    "noOutput": "(sin salida)"
+    "noOutput": "(sin salida)",
+    "error": {
+      "secret": "campo de contraseña, tarjeta o código",
+      "scheme": "solo http y https",
+      "outside": "fuera del proyecto",
+      "blocked-address": "este equipo o su red",
+      "no-tab": "no hay página abierta",
+      "user-control": "tenías la pestaña",
+      "timeout": "la página no respondió",
+      "no-element": "ya no está en la página",
+      "not-editable": "no es un campo de texto",
+      "covered": "tapado por otra cosa de la página"
+    }
   },
   "approval": {
     "title": "¿{action} {path}?",
@@ -908,8 +938,10 @@
       "provider": "una regla de este proveedor lo pide.",
       "project": "una regla de este proyecto lo pide.",
       "askAll": "\"preguntar todo\" está activado: nada se hace sin tu sí.",
-      "untrusted": "el modelo acaba de leer un archivo: después, las acciones sensibles siempre preguntan.",
-      "install": "las instalaciones y el código escrito en la propia línea siempre preguntan."
+      "untrusted": "el modelo acaba de leer un archivo o una página web: después, las acciones sensibles siempre preguntan.",
+      "install": "las instalaciones y el código escrito en la propia línea siempre preguntan.",
+      "submit": "enviar un formulario o pulsar intro siempre pregunta, digan lo que digan las reglas.",
+      "download": "descargar un archivo siempre pregunta, digan lo que digan las reglas."
     },
     "preview": "ver el contenido nuevo",
     "deny": "denegar",
@@ -918,7 +950,8 @@
     "once": "permitir una vez",
     "failed": "tu respuesta no llegó. inténtalo de nuevo.",
     "commandNote": "un comando puede cambiar cualquier archivo de la carpeta, y \"deshacer\" no puede devolver esos cambios.",
-    "alwaysCommand": "permitir siempre este comando"
+    "alwaysCommand": "permitir siempre este comando",
+    "typed": "el texto que escribiría"
   },
   "approvals": {
     "title": "aprobaciones",
@@ -959,7 +992,7 @@
       "when": "cuándo",
       "agent": "agente",
       "action": "acción",
-      "resource": "archivo",
+      "resource": "sobre qué",
       "rule": "por qué"
     },
     "outcome": {
@@ -975,7 +1008,11 @@
       "askAll": "preguntar todo",
       "untrusted": "tras una lectura",
       "install": "instalación o código en línea",
-      "command": "nunca se ejecuta"
+      "command": "nunca se ejecuta",
+      "scheme": "no es http ni https",
+      "secret": "campo secreto",
+      "submit": "envía un formulario",
+      "download": "descarga"
     },
     "detail": {
       "model": "modelo",
@@ -1132,6 +1169,31 @@
       "close": "cerrar descargas",
       "fromProfile": "de {profile}",
       "leftBehind": "los archivos que no guardes se borran al cerrar orquel."
+    },
+    "agent": {
+      "open": "agente",
+      "openHint": "lo que hace el agente en esta pestaña",
+      "title": "un agente trabaja aquí",
+      "note": "el modelo de un chat usa esta pestaña. no ve tus otras pestañas ni perfiles; enviar formularios y descargar esperan tu sí.",
+      "actions": "lo que hizo",
+      "none": "nada todavía.",
+      "op": {
+        "open": "abrió",
+        "read": "leyó la página",
+        "click": "pulsó",
+        "type": "escribió en"
+      },
+      "state": {
+        "running": "trabajando",
+        "failed": "falló"
+      },
+      "control": "tomar el control",
+      "controlHint": "el agente se pausa: su siguiente acción espera hasta que le devuelvas la pestaña",
+      "release": "devolver",
+      "controlled": "tienes la pestaña. el agente espera hasta que se la devuelvas.",
+      "openChat": "abrir el chat",
+      "tabHint": "un agente trabaja en esta pestaña · puedes tomar el control",
+      "close": "cerrar"
     }
   }
 }

@@ -11,7 +11,8 @@ export const MAX_PREVIEW = 20_000;
 export interface ApprovalRequest {
   provider: ProviderId;
   model: string;
-  projectId: string;
+  /** null: a browser action in a chat without a project. */
+  projectId: string | null;
   conversationId: string | null;
   taskId: string | null;
   runId: string;
@@ -38,7 +39,7 @@ interface Row {
   created_at: number;
   provider: ProviderId;
   model: string;
-  project_id: string;
+  project_id: string | null;
   conversation_id: string | null;
   task_id: string | null;
   run_id: string;
@@ -143,12 +144,15 @@ export class Approvals {
     if (answer === 'always' && row.category !== 'read' && row.category !== 'write' && !command)
       throw new CoreError('failed');
     if (answer === 'always' && command && row.always_entry) allow(db, row.always_entry, now);
-    else if (answer === 'always')
+    else if (answer === 'always') {
+      // Browser actions never offer "always" (they have no project rule to save).
+      if (!row.project_id) throw new CoreError('failed');
       setPermission(
         db,
         { scope: { kind: 'project', id: row.project_id }, category: row.category, value: 'free' },
         now,
       );
+    }
     const state = answer === 'deny' ? 'denied' : 'allowed';
     logActivity(
       db,

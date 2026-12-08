@@ -65,6 +65,7 @@ const api: OrquelApi = {
     get: (id) => ipcRenderer.invoke(CH.getConversation, id),
     setProject: (id, projectId) =>
       ipcRenderer.invoke(CH.conversationsSetProject, { id, projectId }),
+    setBrowser: (id, browser) => ipcRenderer.invoke(CH.conversationsSetBrowser, { id, browser }),
     update: (input) => ipcRenderer.invoke(CH.updateConversation, input),
     trash: (id) => ipcRenderer.invoke(CH.trashConversation, id),
     restore: (id) => ipcRenderer.invoke(CH.restoreConversation, id),

@@ -1,4 +1,6 @@
 import {
+  type BrowseElement,
+  type BrowseRequest,
   CoreEvent,
   CoreReply,
   CoreResult,
@@ -56,6 +58,11 @@ export function startCore(
   dbKey: Promise<string | null>,
   onChat: (event: ChatEvent) => void,
   onChanged: (what: 'tasks-changed' | 'approvals-changed') => void = () => undefined,
+  /** An agent's browser action; resolves with what the model reads, rejects with a short code. */
+  onBrowse: (
+    request: BrowseRequest,
+  ) => Promise<{ text: string; element: BrowseElement | null }> = () =>
+    Promise.reject(new Error('no-tab')),
 ) {
   const child = utilityProcess.fork(join(__dirname, 'core-host.js'), [], {
     serviceName: 'orquel-core',
@@ -110,6 +117,21 @@ export function startCore(
         return void shell.trashItem(e.data.path).then(
           () => reply(true),
           () => reply(false),
+        );
+      }
+      if (e.event === 'browse') {
+        const id = e.data.id;
+        return void onBrowse(e.data.request).then(
+          ({ text, element }) =>
+            port1.postMessage({ browsed: id, ok: true, text, element, error: null }),
+          (error: unknown) =>
+            port1.postMessage({
+              browsed: id,
+              ok: false,
+              text: '',
+              element: null,
+              error: (error instanceof Error ? error.message : 'failed').slice(0, 64),
+            }),
         );
       }
       return e.event === 'chat' ? onChat(e.data) : onChanged(e.data.type);

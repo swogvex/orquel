@@ -639,6 +639,12 @@
     "project": {
       "label": "project",
       "none": "no project"
+    },
+    "browser": {
+      "label": "browser",
+      "hintOff": "browser off · turn it on to let this chat's model open and use web pages in a tab of its own",
+      "hintOn": "browser on · the model opens pages in a tab of its own; sending a form or downloading always asks",
+      "name": "browser in this chat"
     }
   },
   "app": {
@@ -788,8 +794,8 @@
       "autonomous": "autonomous",
       "hint": {
         "askAll": "every action waits for your answer",
-        "askSensitive": "reading is free; writing, deleting and commands outside the allow list ask",
-        "autonomous": "agents also write in projects freely; a copy is kept so you can undo"
+        "askSensitive": "reading and browsing are free; writing, deleting, acting on pages and commands outside the allow list ask",
+        "autonomous": "agents also write in projects and act on pages freely; file changes keep a copy so you can undo"
       }
     },
     "category": {
@@ -812,6 +818,14 @@
       "network": {
         "label": "network",
         "hint": "requests agents make on their own"
+      },
+      "browse": {
+        "label": "browse",
+        "hint": "open and read web pages, in agent profiles only · never this computer or its network"
+      },
+      "act": {
+        "label": "act on pages",
+        "hint": "click and type in pages · sending forms and downloads always ask · never passwords or cards"
       }
     },
     "value": {
@@ -881,13 +895,17 @@
     }
   },
   "tool": {
-    "title": "what the model did in the project",
+    "title": "what the model did",
     "name": {
       "list_files": "list",
       "read_file": "read",
       "write_file": "write",
       "delete_file": "delete",
-      "run_command": "run"
+      "run_command": "run",
+      "open_page": "open",
+      "read_page": "read page",
+      "click": "click",
+      "type_text": "type into"
     },
     "state": {
       "asking": "waiting for your yes",
@@ -898,7 +916,19 @@
     },
     "exitCode": "exit code {code}",
     "output": "output",
-    "noOutput": "(no output)"
+    "noOutput": "(no output)",
+    "error": {
+      "secret": "password, card or code field",
+      "scheme": "only http and https",
+      "outside": "outside the project",
+      "blocked-address": "this computer or its network",
+      "no-tab": "no page open",
+      "user-control": "you held the tab",
+      "timeout": "the page did not answer",
+      "no-element": "not on the page any more",
+      "not-editable": "not a text field",
+      "covered": "covered by something else on the page"
+    }
   },
   "approval": {
     "title": "{action} {path}?",
@@ -908,8 +938,10 @@
       "provider": "a rule for this provider asks for this.",
       "project": "a rule for this project asks for this.",
       "askAll": "\"ask everything\" is on: nothing runs without your yes.",
-      "untrusted": "the model just read a file: after that, sensitive actions always ask.",
-      "install": "installs and code written on the command line always ask."
+      "untrusted": "the model just read a file or a web page: after that, sensitive actions always ask.",
+      "install": "installs and code written on the command line always ask.",
+      "submit": "sending a form or pressing enter always asks, whatever the rules say.",
+      "download": "downloading a file always asks, whatever the rules say."
     },
     "preview": "see the new content",
     "deny": "deny",
@@ -918,7 +950,8 @@
     "once": "allow once",
     "failed": "your answer did not arrive. try again.",
     "commandNote": "a command can change any file in the folder, and \"undo\" cannot put those changes back.",
-    "alwaysCommand": "always allow this command"
+    "alwaysCommand": "always allow this command",
+    "typed": "the text it would type"
   },
   "approvals": {
     "title": "approvals",
@@ -959,7 +992,7 @@
       "when": "when",
       "agent": "agent",
       "action": "action",
-      "resource": "file",
+      "resource": "on what",
       "rule": "why"
     },
     "outcome": {
@@ -975,7 +1008,11 @@
       "askAll": "ask everything",
       "untrusted": "after a read",
       "install": "install or inline code",
-      "command": "never run"
+      "command": "never run",
+      "scheme": "not http or https",
+      "secret": "secret field",
+      "submit": "sends a form",
+      "download": "download"
     },
     "detail": {
       "model": "model",
@@ -1132,6 +1169,31 @@
       "close": "close downloads",
       "fromProfile": "from {profile}",
       "leftBehind": "files you do not save are deleted when orquel closes."
+    },
+    "agent": {
+      "open": "agent",
+      "openHint": "what the agent does in this tab",
+      "title": "agent at work",
+      "note": "a chat's model uses this tab. it cannot see your other tabs or profiles; sending forms and downloads wait for your yes.",
+      "actions": "what it did",
+      "none": "nothing yet.",
+      "op": {
+        "open": "opened",
+        "read": "read the page",
+        "click": "clicked",
+        "type": "typed into"
+      },
+      "state": {
+        "running": "working",
+        "failed": "failed"
+      },
+      "control": "take control",
+      "controlHint": "the agent pauses: its next action waits until you give the tab back",
+      "release": "give it back",
+      "controlled": "you have the tab. the agent waits until you give it back.",
+      "openChat": "open the chat",
+      "tabHint": "an agent works in this tab · you can take control",
+      "close": "close"
     }
   }
 }

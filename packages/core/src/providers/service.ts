@@ -21,6 +21,7 @@ import {
   appendTurn,
   compareHistory,
   finishTurn,
+  setConversationBrowser,
   setConversationProject,
   startTurn,
   type Answer,
@@ -41,12 +42,14 @@ import { compatAdapter, mistralModels, openRouterModels } from './compat';
 import { googleAdapter } from './google';
 import { openaiAdapter, responsesAdapter } from './openai';
 import { ProviderError, type LoopMessage, type ProviderAdapter, type StreamPart } from './types';
-import { FILE_TOOLS, runTool, type ToolRun } from '../agent/tools';
+import { FILE_TOOLS, FILE_TOOL_NAMES, runTool, type ToolRun } from '../agent/tools';
+import { runWebTool, WEB_TOOL_NAMES, WEB_TOOLS, type WebRun } from '../agent/web-tools';
 import { activeWorkspace, ensureWorkspace } from '../agent/worktrees';
 import { getProject } from '../projects';
 
-/** What file tools need from the core: approvals, where originals are kept, the recycle bin. */
-export type AgentHost = Pick<ToolRun, 'approvals' | 'dataDir' | 'trash'>;
+/** What agent tools need from the core: approvals, where originals are kept, the recycle bin, and
+ *  main's browser tabs. */
+export type AgentHost = Pick<ToolRun, 'approvals' | 'dataDir' | 'trash'> & Pick<WebRun, 'browse'>;
 /** Tool rounds in one answer; a model that keeps calling tools past this is stopped. */
 const MAX_TOOL_STEPS = 25;
 
@@ -441,6 +444,7 @@ export class ProviderService {
     text: string | null;
     editOf?: string | null | undefined;
     projectId?: string | null | undefined;
+    browser?: boolean | undefined;
   }): void {
     const { provider, baseUrl } = this.account(input.accountId);
     if (this.streams.has(input.streamId) || this.streams.size >= MAX_STREAMS)
@@ -450,16 +454,22 @@ export class ProviderService {
     const { answerId, history } = startTurn(this.db(), { ...input, provider });
     if (input.projectId !== undefined)
       setConversationProject(this.db(), input.conversationId, input.projectId);
+    if (input.browser !== undefined)
+      setConversationBrowser(this.db(), input.conversationId, input.browser);
     const controller = new AbortController();
     this.streams.set(input.streamId, controller);
     const info = this.cachedModels(input.accountId)?.models.find((m) => m.id === input.model);
     const steps = new Map<string, ToolStep>();
     const finish = (answer: Answer) =>
       finishTurn(this.db(), answerId, { ...answer, steps: [...steps.values()] });
-    // File tools only in a chat that works in a project, with a model that reports tool use.
-    const { project_id: projectId } = (this.db()
-      .prepare('SELECT project_id FROM conversations WHERE id = ?')
-      .get(input.conversationId) ?? { project_id: null }) as { project_id: string | null };
+    // File tools only in a chat that works in a project, browser tools only in one with the browser
+    // on, and both only with a model that reports tool use.
+    const { project_id: projectId, browser } = (this.db()
+      .prepare('SELECT project_id, browser FROM conversations WHERE id = ?')
+      .get(input.conversationId) ?? { project_id: null, browser: 0 }) as {
+      project_id: string | null;
+      browser: number;
+    };
     const project = projectId ? getProject(this.db(), projectId) : null;
     const agent = this.agent;
     const tools: ToolRun | undefined =
@@ -485,9 +495,29 @@ export class ProviderService {
             },
           }
         : undefined;
+    const web: WebRun | undefined =
+      browser === 1 && agent && info?.tools === 'supported'
+        ? {
+            db: this.db(),
+            approvals: agent.approvals,
+            browse: agent.browse,
+            provider,
+            model: input.model,
+            projectId: project?.id ?? null,
+            conversationId: input.conversationId,
+            runId: answerId,
+            signal: controller.signal,
+            // One answer: page text read by the browser makes file actions ask too, and back.
+            flags: tools ?? { untrusted: false },
+            onStep: (step) => {
+              steps.set(step.id, step);
+              this.emit({ streamId: input.streamId, type: 'tool', step });
+            },
+          }
+        : undefined;
     void this.run(
       provider,
-      { ...input, baseUrl, history, finish, tools },
+      { ...input, baseUrl, history, finish, tools, web },
       info,
       controller.signal,
     ).finally(() => this.streams.delete(input.streamId));
@@ -588,6 +618,7 @@ export class ProviderService {
       history: ChatMessage[];
       finish: (answer: Answer) => void;
       tools?: ToolRun | undefined;
+      web?: WebRun | undefined;
     },
     info: ModelInfo | undefined,
     signal: AbortSignal,
@@ -610,7 +641,9 @@ export class ProviderService {
           messages: history,
           effort: input.effort,
           signal,
-          ...(input.tools ? { tools: FILE_TOOLS } : {}),
+          ...(input.tools || input.web
+            ? { tools: [...(input.tools ? FILE_TOOLS : []), ...(input.web ? WEB_TOOLS : [])] }
+            : {}),
         });
         for await (const part of parts) {
           if (signal.aborted) break;
@@ -627,7 +660,8 @@ export class ProviderService {
           else if (part.type === 'calls') asked = part;
           else this.emit({ streamId, ...part });
         }
-        if (signal.aborted || !asked || !input.tools || stopReason === 'max_tokens') break;
+        if (signal.aborted || !asked || (!input.tools && !input.web) || stopReason === 'max_tokens')
+          break;
         if (step >= MAX_TOOL_STEPS) {
           stopReason = 'max_tokens';
           break;
@@ -635,7 +669,15 @@ export class ProviderService {
         history = [...history, { role: 'calls', raw: asked.raw, calls: asked.calls }];
         for (const call of asked.calls) {
           if (signal.aborted) break;
-          history.push({ role: 'result', call, content: await runTool(input.tools, call) });
+          const web = (WEB_TOOL_NAMES as readonly string[]).includes(call.name);
+          const file = (FILE_TOOL_NAMES as readonly string[]).includes(call.name);
+          const content =
+            web && input.web
+              ? await runWebTool(input.web, call)
+              : input.tools && (file || !web)
+                ? await runTool(input.tools, call)
+                : 'error: that tool is not available in this chat';
+          history.push({ role: 'result', call, content });
         }
         // Words after the tools start a new paragraph.
         if (content && !content.endsWith('\n')) {

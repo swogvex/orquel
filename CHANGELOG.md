@@ -8,6 +8,10 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 - Integrated browser ([w]): tabs, a personal profile agents never use and one per project for agents,
   basic tracker blocking with a real count, downloads that wait in quarantine and are saved to your
   downloads folder marked as from the internet, and no way past an invalid certificate.
+- A chat's model can use the browser when you switch it on for that chat: it opens and reads pages in
+  a tab of its own and clicks or types when you allow it. Sending a form or downloading always asks,
+  it never types into password or card fields, never reaches this computer or its network, and you
+  can take the tab over at any moment.
 - Use your own plan instead of API credit: Orquel runs the official app you installed and signed in to
   (Claude Code, GitHub Copilot, Codex for ChatGPT, Antigravity for Gemini, Mistral Vibe, Kimi Code),
   chat only, with their tools switched off. The start screen offers every plan signed in on this PC.
