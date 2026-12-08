@@ -365,6 +365,28 @@ describe('file tools in a chat', () => {
     );
     expect(() => core.handle({ cmd: 'allowlist.add', entry: 'npm install' })).toThrow();
   });
+
+  it('a listed command asks when a link in the project leads outside it', async () => {
+    // One command per answer: after any command, later listed ones ask anyway.
+    const { send, folder, inProject } = setup([
+      { name: 'run_command', args: { command: 'node', args: ['--version'] } },
+    ]);
+    // A link that stays inside (as pnpm makes them) keeps listed commands free.
+    mkdirSync(join(folder, 'pkg'));
+    symlinkSync(join(folder, 'pkg'), join(folder, 'inner'), 'junction');
+    inProject();
+    const asked: string[] = [];
+    await send('one', (s) => (asked.push(s.command ?? ''), 'once'));
+    expect(asked).toEqual([]);
+    const elsewhere = join(folder, '..', 'elsewhere');
+    mkdirSync(elsewhere);
+    mkdirSync(join(folder, 'deep'));
+    symlinkSync(elsewhere, join(folder, 'deep', 'jx'), 'junction');
+    await send('two', (s) => (asked.push(s.command ?? ''), 'once'));
+    expect(asked).toEqual(['node --version']);
+    unlinkSync(join(folder, 'deep', 'jx'));
+    unlinkSync(join(folder, 'inner'));
+  });
 });
 
 describe('worktrees', () => {

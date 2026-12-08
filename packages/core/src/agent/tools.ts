@@ -7,7 +7,16 @@ import { decide } from '../permissions';
 import type { ToolCall, ToolSpec } from '../providers/types';
 import type { Db } from '../storage/db';
 import { MAX_PREVIEW, type Approvals } from './approvals';
-import { listDir, MAX_FILE_BYTES, readText, removeFile, resolveIn, writeText } from './files';
+import { getProject } from '../projects';
+import {
+  linkLeaves,
+  listDir,
+  MAX_FILE_BYTES,
+  readText,
+  removeFile,
+  resolveIn,
+  writeText,
+} from './files';
 import {
   checkCommand,
   classify,
@@ -205,7 +214,15 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
     projectId: run.project.id,
     category: step.category,
     untrusted: run.untrusted,
-    allowlisted: tool === 'run_command' && !run.wrote && isAllowed(run.db, command, args),
+    allowlisted:
+      tool === 'run_command' &&
+      !run.wrote &&
+      isAllowed(run.db, command, args) &&
+      // A listed read walks into links; one that leads out of the project makes it ask.
+      !(await linkLeaves(run.project.path, [
+        run.project.path,
+        getProject(run.db, run.project.id)?.path ?? run.project.path,
+      ])),
   });
   step.rule = alwaysAsk && verdict.verdict === 'allow' ? 'install' : verdict.rule;
   if (verdict.verdict === 'deny') {
