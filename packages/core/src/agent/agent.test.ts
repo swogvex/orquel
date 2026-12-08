@@ -208,8 +208,12 @@ describe('decide', () => {
     set({ kind: 'project', id: project.id }, 'read', 'blocked');
     expect(d('read')).toEqual({ verdict: 'deny', rule: 'project' });
 
-    // After untrusted content, an allow-listed command still asks.
-    expect(d('execute', { allowlisted: true, untrusted: true })).toEqual(ask('untrusted'));
+    // Listed commands stay free after untrusted content; others ask ("sensitive" = outside the list).
+    expect(d('execute', { allowlisted: true, untrusted: true })).toEqual({
+      verdict: 'allow',
+      rule: 'mode',
+    });
+    expect(d('execute', { untrusted: true })).toEqual(ask('mode'));
     // "Ask everything" lets nothing run free, whatever the rules say.
     core.handle({ cmd: 'permissions.setMode', mode: 'askAll' });
     expect(d('write')).toEqual(ask('askAll'));
@@ -231,6 +235,7 @@ describe('approvals', () => {
     preview: '+ hola',
     rule: 'mode',
     untrusted: false,
+    alwaysEntry: null,
   });
 
   it('waits for the answer; "always" saves a project rule where one is allowed', async () => {

@@ -1023,19 +1023,31 @@ function ToolSteps({ steps, projectName }: { steps: ToolStep[]; projectName: str
             {GLYPH[step.state]}
           </span>
           <span className="tool-what">{t(`tool.name.${step.tool}`)}</span>
-          <span className="tool-path truncate" title={step.path || '.'}>
-            {step.path || '.'}
+          <span className="tool-path truncate" title={step.command ?? (step.path || '.')}>
+            {step.command ?? (step.path || '.')}
           </span>
           <span className="tool-state">
             {t(`tool.state.${step.state}`)}
             {step.state === 'failed' && step.error ? ` · ${step.error}` : ''}
+            {step.exitCode !== null && step.exitCode !== 0
+              ? ` · ${t('tool.exitCode', { code: step.exitCode })}`
+              : ''}
           </span>
+          {step.output !== null && (
+            <details className="tool-output">
+              <summary className="mute small">{t('tool.output')}</summary>
+              <pre tabIndex={0} aria-label={t('tool.output')}>
+                {step.output || t('tool.noOutput')}
+              </pre>
+            </details>
+          )}
           {step.state === 'asking' && step.approvalId && (
             <ApprovalCard
               approvalId={step.approvalId}
               action={step.tool}
-              path={step.path}
+              path={step.command ?? step.path}
               category={step.category}
+              canAlways={step.canAlways}
               rule={step.rule}
               preview={step.preview}
               projectName={projectName}

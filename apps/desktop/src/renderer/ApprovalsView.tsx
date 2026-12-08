@@ -13,7 +13,7 @@ import { formatWhen } from './format';
 import { PROVIDERS, providerOf } from './providers';
 
 type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: T };
-const ACTIONS: ToolName[] = ['list_files', 'read_file', 'write_file', 'delete_file'];
+const ACTIONS: ToolName[] = ['list_files', 'read_file', 'write_file', 'delete_file', 'run_command'];
 const DECISIONS = ['free', 'allowed', 'denied', 'blocked'] as const;
 const SINCE = { all: null, today: 0, week: 7, month: 30 } as const;
 type Since = keyof typeof SINCE;
@@ -153,6 +153,9 @@ export function ApprovalsView({
                 action={a.action}
                 path={a.resource}
                 category={a.category}
+                canAlways={
+                  a.alwaysEntry !== null || a.category === 'read' || a.category === 'write'
+                }
                 rule={a.rule}
                 preview={a.preview}
                 projectName={projectName(a.projectId)}

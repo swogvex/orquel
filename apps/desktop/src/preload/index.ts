@@ -149,6 +149,11 @@ const api: OrquelApi = {
   activity: {
     list: (query) => ipcRenderer.invoke(CH.activityList, query),
   },
+  allowlist: {
+    list: () => ipcRenderer.invoke(CH.allowlistList),
+    add: (entry) => ipcRenderer.invoke(CH.allowlistAdd, { entry }),
+    remove: (entry) => ipcRenderer.invoke(CH.allowlistRemove, { entry }),
+  },
   runs: {
     undo: (id) => ipcRenderer.invoke(CH.runsUndo, { id }),
   },

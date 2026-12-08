@@ -24,7 +24,8 @@ export class CoreError extends Error {
       | 'outside'
       | 'too-big-file'
       | 'binary'
-      | 'not-a-file',
+      | 'not-a-file'
+      | 'not-a-folder',
   ) {
     super(code);
   }

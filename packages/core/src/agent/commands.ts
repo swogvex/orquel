@@ -1,0 +1,261 @@
+import { spawn } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { delimiter, extname, isAbsolute, join, relative } from 'node:path';
+import { CoreError } from '../errors';
+import { cliEnv, killTree } from '../providers/cli';
+import type { Db } from '../storage/db';
+
+/** Consoles would run any text as commands; system tools that can break Windows. Never run. */
+const BLOCKED = new Set([
+  'cmd', 'powershell', 'pwsh', 'bash', 'sh', 'wsl', 'wscript', 'cscript', 'mshta', 'rundll32',
+  'regsvr32', 'format', 'diskpart', 'reg', 'regedit', 'shutdown', 'takeown', 'icacls', 'cacls',
+  'bcdedit', 'schtasks', 'net', 'net1', 'sc', 'vssadmin', 'wmic', 'cipher', 'sfc', 'dism',
+  'runas', 'setx', 'attrib', 'certutil', 'bitsadmin', 'netsh', 'del', 'erase', 'rd', 'rmdir',
+]); // prettier-ignore
+/** Tools whose job is the network: they follow the network rule (blocked unless allowed). */
+const NETWORK = new Set(['curl', 'wget', 'ssh', 'scp', 'sftp', 'ftp', 'telnet', 'nc', 'ncat']);
+const GIT_NETWORK = new Set(['push', 'pull', 'fetch', 'clone', 'remote', 'submodule', 'ls-remote']);
+/** Installs change the machine and fetch code: they always ask and never join the list. */
+const INSTALL: Record<string, readonly string[]> = {
+  npm: ['install', 'i', 'add', 'ci', 'update', 'exec', 'x', 'init', 'create', 'publish'],
+  pnpm: ['install', 'i', 'add', 'update', 'up', 'dlx', 'exec', 'x', 'create'],
+  yarn: ['install', 'add', 'dlx', 'up', 'create', 'publish'],
+  pip: ['install', 'download'],
+  pip3: ['install', 'download'],
+  cargo: ['install', 'add'],
+  go: ['install', 'get'],
+  dotnet: ['add', 'tool', 'new', 'restore', 'workload'],
+  bun: ['install', 'i', 'add', 'update', 'x', 'create'],
+  composer: ['install', 'require', 'update', 'create-project', 'global'],
+  bundle: ['install', 'add', 'update'],
+  gem: ['install', 'update'],
+};
+const ALWAYS_INSTALL = new Set([
+  'npx',
+  'pnpx',
+  'bunx',
+  'winget',
+  'choco',
+  'scoop',
+  'uv',
+  'uvx',
+  'pipx',
+]);
+/** Code written on the command line itself: nothing the list can vouch for. */
+const INLINE: Record<string, readonly string[]> = {
+  node: ['-e', '--eval', '-p', '--print'],
+  python: ['-c'],
+  python3: ['-c'],
+  py: ['-c'],
+  deno: ['eval'],
+  ruby: ['-e'],
+  perl: ['-e'],
+};
+
+export const MAX_ARGS = 64;
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** Characters cmd.exe would read as commands, when a .cmd/.bat shim has to run through it. */
+const CMD_UNSAFE = /["&|<>^%!\r\n`]/;
+const ARG = /^[^\0\r\n]{0,4000}$/;
+
+/** The program name as the rules know it: lower case, without .exe/.cmd/.bat. */
+export const baseName = (command: string) =>
+  command.toLowerCase().replace(/\.(exe|cmd|bat|com)$/, '');
+
+export type CommandClass =
+  { kind: 'blocked' } | { kind: 'run'; category: 'execute' | 'network'; alwaysAsk: boolean };
+
+/** What a command is, before any rule: blocked, network, an install, or a plain command. */
+export function classify(command: string, args: readonly string[]): CommandClass {
+  const name = baseName(command);
+  if (BLOCKED.has(name)) return { kind: 'blocked' };
+  const first = args[0]?.toLowerCase() ?? '';
+  if (NETWORK.has(name) || (name === 'git' && GIT_NETWORK.has(first)))
+    return { kind: 'run', category: 'network', alwaysAsk: true };
+  const install = ALWAYS_INSTALL.has(name) || (INSTALL[name]?.includes(first) ?? false);
+  const inline = args.some((a) => INLINE[name]?.includes(a.toLowerCase()) ?? false);
+  return { kind: 'run', category: 'execute', alwaysAsk: install || inline };
+}
+
+/** The line the user reads and the list stores: tokens joined by single spaces. */
+export const commandLine = (command: string, args: readonly string[]) =>
+  [command, ...args].map((a) => (/[\s"]/.test(a) || a === '' ? JSON.stringify(a) : a)).join(' ');
+
+/** A list entry: plain tokens (no quotes or console characters), a program name first. */
+export function parseEntry(text: string): string[] {
+  const tokens = text.trim().split(/\s+/);
+  const [name] = tokens;
+  if (!name || text.length > 200 || tokens.length > 12 || !NAME.test(name))
+    throw new CoreError('failed');
+  if (tokens.some((t) => CMD_UNSAFE.test(t) || /\s/.test(t))) throw new CoreError('failed');
+  const kind = classify(name, tokens.slice(1));
+  // Only plain commands may run free; installs, inline code, network and blocked ones never.
+  if (kind.kind !== 'run' || kind.category !== 'execute' || kind.alwaysAsk)
+    throw new CoreError('failed');
+  return [baseName(name), ...tokens.slice(1)];
+}
+
+export function listAllowed(db: Db): string[] {
+  return (
+    db.prepare('SELECT entry FROM command_allowlist ORDER BY entry').all() as { entry: string }[]
+  ).map((r) => r.entry);
+}
+export function allow(db: Db, text: string, now = Date.now()): string {
+  const entry = parseEntry(text).join(' ');
+  db.prepare(
+    'INSERT INTO command_allowlist (entry, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING',
+  ).run(entry, now);
+  return entry;
+}
+export function disallow(db: Db, entry: string): void {
+  db.prepare('DELETE FROM command_allowlist WHERE entry = ?').run(entry);
+}
+/** Flags that make a checking tool change files (linters, formatters): never free. */
+const WRITES = new Set([
+  '--fix',
+  '--write',
+  '--apply',
+  '--apply-unsafe',
+  '--unsafe-fixes',
+  '--output',
+]);
+/** `git branch` lists with these; any other argument creates, renames or deletes a branch. */
+const BRANCH_READ = new Set(
+  ['-a', '--all', '-r', '--remotes', '-v', '-vv', '--verbose', '-l', '--list', '--show-current',
+   '--merged', '--no-merged', '--sort', '--format', '--column', '--no-column', '--color',
+   '--no-color', '--abbrev', '--no-abbrev', '-i', '--ignore-case'], // prettier-ignore
+);
+
+/**
+ * On the list when the command starts with one entry, token by token (the name case-blind), and the
+ * rest cannot make it change things: no fix/write flags, and `git branch` only lists.
+ */
+export function isAllowed(db: Db, command: string, args: readonly string[]): boolean {
+  const tokens = [baseName(command), ...args];
+  if (args.some((a) => WRITES.has(a.split('=')[0] ?? a))) return false;
+  if (
+    tokens[0] === 'git' &&
+    args[0] === 'branch' &&
+    !args.slice(1).every((a) => BRANCH_READ.has(a.split('=')[0] ?? a))
+  )
+    return false;
+  return listAllowed(db).some((entry) => {
+    const want = entry.split(' ');
+    return want.every((w, i) => (i === 0 ? w.toLowerCase() === tokens[0] : w === tokens[i]));
+  });
+}
+
+/** Checks a call's program and arguments; returns the arguments unchanged. */
+export function checkCommand(command: string, args: readonly string[]): void {
+  if (!NAME.test(command) || args.length > MAX_ARGS || !args.every((a) => ARG.test(a)))
+    throw new CoreError('failed');
+}
+
+/**
+ * Finds a bare program name on PATH, as Windows would (PATHEXT), skipping folders inside the project:
+ * a program the model wrote there never runs as a trusted name.
+ */
+export function findProgram(command: string, projectRoot: string, env = process.env): string {
+  const dirs = (env['PATH'] ?? env['Path'] ?? '').split(delimiter).filter((d) => isAbsolute(d));
+  const exts =
+    process.platform === 'win32'
+      ? (env['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD')
+          .split(';')
+          // Only programs: never scripts Windows would hand to another host (.js, .vbs, .ps1).
+          .filter((e) => /^\.(com|exe|bat|cmd)$/i.test(e))
+      : [''];
+  if (
+    process.platform === 'win32' &&
+    extname(command) &&
+    !/^\.(com|exe|bat|cmd)$/i.test(extname(command))
+  )
+    throw new CoreError('not-found');
+  const named = extname(command) ? [''] : exts;
+  for (const dir of dirs) {
+    const rel = relative(projectRoot, dir);
+    if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) continue;
+    for (const ext of named) {
+      const file = join(dir, command + ext.toLowerCase());
+      try {
+        if (existsSync(file) && statSync(file).isFile()) return file;
+      } catch {
+        // An unreadable PATH folder is skipped.
+      }
+    }
+  }
+  throw new CoreError('not-found');
+}
+
+export const COMMAND_TIMEOUT_MS = 120_000;
+export const MAX_OUTPUT = 200_000;
+
+export interface CommandResult {
+  exitCode: number | null;
+  output: string;
+  timedOut: boolean;
+  truncated: boolean;
+}
+
+/**
+ * Runs one program without a shell, in `cwd`, with the core's own environment minus secrets. A .cmd
+ * or .bat shim (pnpm, npm) can only run through cmd.exe: its arguments must hold no character cmd
+ * reads as a command. Output keeps its start and end; the whole tree is killed on timeout or stop.
+ */
+export function runProgram(
+  program: string,
+  args: readonly string[],
+  cwd: string,
+  signal: AbortSignal,
+  timeoutMs = COMMAND_TIMEOUT_MS,
+): Promise<CommandResult> {
+  const shim = /\.(cmd|bat)$/i.test(program);
+  if (shim && [program, ...args].some((a) => CMD_UNSAFE.test(a)))
+    return Promise.reject(new CoreError('failed'));
+  const child = shim
+    ? spawn(
+        process.env['ComSpec'] ?? 'cmd.exe',
+        ['/d', '/s', '/c', `"${[program, ...args].map((a) => `"${a}"`).join(' ')}"`],
+        { cwd, env: cliEnv(), windowsHide: true, windowsVerbatimArguments: true },
+      )
+    : spawn(program, [...args], { cwd, env: cliEnv(), windowsHide: true });
+  child.stdin?.end();
+  return new Promise((resolve, reject) => {
+    let head = '';
+    let tail = '';
+    let truncated = false;
+    let timedOut = false;
+    const half = MAX_OUTPUT / 2;
+    const take = (chunk: Buffer) => {
+      const text = chunk.toString('utf8');
+      if (head.length < half) {
+        const room = half - head.length;
+        head += text.slice(0, room);
+        if (text.length <= room) return;
+        tail += text.slice(room);
+      } else tail += text;
+      if (tail.length > half) {
+        truncated = true;
+        tail = tail.slice(-half);
+      }
+    };
+    child.stdout?.on('data', take);
+    child.stderr?.on('data', take);
+    const stop = () => killTree(child);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stop();
+    }, timeoutMs);
+    signal.addEventListener('abort', stop, { once: true });
+    child.once('error', (error) => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', stop);
+      reject(error);
+    });
+    child.once('close', (code) => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', stop);
+      const output = truncated ? `${head}\n… output cut …\n${tail}` : head + tail;
+      resolve({ exitCode: code, output, timedOut, truncated });
+    });
+  });
+}

@@ -115,6 +115,9 @@ export const CH = {
   approvalsChanged: 'approvals:changed',
   activityList: 'activity:list',
   runsUndo: 'runs:undo',
+  allowlistList: 'allowlist:list',
+  allowlistAdd: 'allowlist:add',
+  allowlistRemove: 'allowlist:remove',
   detach: 'window:detach',
   toMain: 'window:to-main',
   fromWindow: 'window:from-window',
@@ -272,6 +275,12 @@ export interface OrquelApi {
   activity: {
     /** Agent actions, newest first. */
     list(query: ActivityQuery): Promise<ActivityRow[]>;
+  };
+  allowlist: {
+    /** Commands agents may run without asking. Add and remove return the new list. */
+    list(): Promise<string[]>;
+    add(entry: string): Promise<string[]>;
+    remove(entry: string): Promise<string[]>;
   };
   runs: {
     /** Puts back the files one answer changed (by the answer's id). */

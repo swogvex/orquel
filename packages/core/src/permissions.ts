@@ -144,7 +144,9 @@ export function decide(db: Db, input: DecideInput): Decision {
   if (!free || input.category === 'delete' || input.category === 'network')
     return { verdict: 'ask', rule: from };
   if (getMode(db) === 'askAll') return { verdict: 'ask', rule: 'askAll' };
-  if (input.untrusted && SENSITIVE.includes(input.category))
+  // Commands on the allow list stay free: "sensitive" means commands outside it (owner, 2026-12-05).
+  const listed = input.category === 'execute' && input.allowlisted === true;
+  if (input.untrusted && SENSITIVE.includes(input.category) && !listed)
     return { verdict: 'ask', rule: 'untrusted' };
   return { verdict: 'allow', rule: from };
 }

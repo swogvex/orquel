@@ -56,6 +56,7 @@ import { deleteRecipe, listRecipes, parsePlan, planPrompt, saveRecipe } from './
 import { TaskEngine } from './tasks/engine';
 import { addProject, getProject, listProjects, removeProject } from './projects';
 import { undoRun } from './agent/snapshots';
+import { allow, disallow, listAllowed } from './agent/commands';
 import { getPermissions, setMode, setPermission } from './permissions';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -299,6 +300,14 @@ export class Core {
       case 'conversations.setProject':
         setConversationProject(this.requireDb(), request.id, request.projectId);
         return null;
+      case 'allowlist.list':
+        return listAllowed(this.requireDb());
+      case 'allowlist.add':
+        allow(this.requireDb(), request.entry);
+        return listAllowed(this.requireDb());
+      case 'allowlist.remove':
+        disallow(this.requireDb(), request.entry);
+        return listAllowed(this.requireDb());
       case 'approvals.list':
         return this.approvals.list();
       case 'activity.list':

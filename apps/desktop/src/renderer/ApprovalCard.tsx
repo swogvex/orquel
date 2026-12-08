@@ -10,6 +10,7 @@ export function ApprovalCard({
   action,
   path,
   category,
+  canAlways,
   rule,
   preview,
   projectName,
@@ -20,6 +21,8 @@ export function ApprovalCard({
   action: string;
   path: string;
   category: string;
+  /** "Always": a project rule (read, write) or the command joining the allow list. */
+  canAlways: boolean;
   rule: string;
   preview: string | null;
   projectName: string | null;
@@ -59,6 +62,7 @@ export function ApprovalCard({
         {t('approval.title', { action: t(`tool.name.${action}`), path: path || '.' })}
       </p>
       {children}
+      {category === 'execute' && <p className="attention small">{t('approval.commandNote')}</p>}
       <p className="mute small">
         {t(`approval.rule.${rule}`, { defaultValue: t('approval.rule.mode') })}
       </p>
@@ -79,14 +83,16 @@ export function ApprovalCard({
         >
           {t('approval.deny')}
         </button>
-        {category !== 'delete' && (
+        {canAlways && (
           <button
             type="button"
             className="button button-small"
             disabled={sending}
             onClick={() => answer('always')}
           >
-            {t('approval.always', { project: projectName ?? t('approval.thisProject') })}
+            {category === 'execute'
+              ? t('approval.alwaysCommand')
+              : t('approval.always', { project: projectName ?? t('approval.thisProject') })}
           </button>
         )}
         <button

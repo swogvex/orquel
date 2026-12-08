@@ -30,23 +30,31 @@ const startOllama = () =>
             model_info: { 'qwen3.context_length': 40960 },
           });
         if (req.url === '/api/chat') {
-          const sent = JSON.parse(body) as { tools?: unknown[]; messages: { role: string }[] };
+          const sent = JSON.parse(body) as {
+            tools?: unknown[];
+            messages: { role: string; content: string }[];
+          };
           const answered = sent.messages.some((m) => m.role === 'tool');
+          const asked = sent.messages.filter((m) => m.role === 'user').at(-1)?.content;
+          // "run the script": a command off the list, so it waits for a yes.
+          const call =
+            asked === 'run the script'
+              ? {
+                  name: 'run_command',
+                  arguments: { command: 'node', args: ['hi.js', 'from orquel'] },
+                }
+              : {
+                  name: 'write_file',
+                  arguments: { path: 'docs/notes-from-the-meeting.md', content: CONTENT },
+                };
           res.writeHead(200, { 'content-type': 'application/x-ndjson' });
           const line = (v: unknown) => res.write(JSON.stringify(v) + '\n');
           if (sent.tools && !answered)
             line({
               message: {
                 role: 'assistant',
-                content: 'saving your notes',
-                tool_calls: [
-                  {
-                    function: {
-                      name: 'write_file',
-                      arguments: { path: 'docs/notes-from-the-meeting.md', content: CONTENT },
-                    },
-                  },
-                ],
+                content: 'on it',
+                tool_calls: [{ function: call }],
               },
               done: false,
             });
@@ -113,6 +121,7 @@ async function inProject(existing?: string) {
   const folder = join(WORK, 'meeting-site');
   mkdirSync(join(folder, 'docs'), { recursive: true });
   if (existing !== undefined) writeFileSync(join(folder, NOTES), existing);
+  writeFileSync(join(folder, 'hi.js'), 'console.log("hi", process.argv[2]); process.exit(2)');
   const app = await electron.launch({
     args: [MAIN, `--user-data-dir=${dir}`, '--lang=en-US'],
     env: { ...process.env, ORQUEL_OLLAMA_URL: `http://127.0.0.1:${PORT}` },
@@ -276,6 +285,69 @@ test('approvals: [!] counts what waits, answers it, logs it, and the answer can 
     await dialog.getByRole('button', { name: 'undo changes' }).click();
     await expect(page.getByText('1 file put back')).toBeVisible();
     expect(readFileSync(join(folder, NOTES), 'utf8')).toBe('old notes');
+  } finally {
+    await close();
+  }
+});
+
+test('commands: an unlisted one waits for a yes and shows its output; the list is edited in settings', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const { page, box, size, close } = await inProject();
+  try {
+    await box.fill('run the script');
+    await box.press('Enter');
+    const card = page.locator('.approval-card');
+    await expect(card).toContainText('run node hi.js "from orquel"?');
+    await expect(card).toContainText('cannot put those changes back');
+    await expect(card.getByRole('button', { name: 'always allow this command' })).toHaveCount(0);
+    await axe(page);
+    for (const t of ['night', 'day'] as const) {
+      await theme(page, t);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: join(SHOTS, `1280-${t}-command-asks.png`) });
+    }
+    await theme(page, 'night');
+    await card.getByRole('button', { name: 'allow once' }).click();
+    const step = page.locator('.tool-step').last();
+    await expect(step).toHaveAttribute('data-state', 'done');
+    await expect(step).toContainText('exit code 2');
+    await step.getByText('output').click();
+    await expect(step.locator('pre')).toHaveText('hi from orquel');
+    await size(960, 640);
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: join(SHOTS, '960-night-command-output.png') });
+    expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+
+    // Settings › permissions: the list, add one, refuse an install, remove it again.
+    await page.getByRole('button', { name: 'settings', exact: true }).click();
+    await page
+      .getByRole('navigation', { name: 'settings sections' })
+      .getByRole('button', { name: 'permissions' })
+      .click();
+    const list = page.locator('.allowlist');
+    await expect(list.locator('.allowlist-entry').first()).toBeVisible();
+    await expect(list).toContainText('git status');
+    const field = list.getByRole('textbox', { name: 'command to add' });
+    await field.fill('npm install');
+    await field.press('Enter');
+    await expect(list.getByRole('status')).toContainText('cannot run without asking');
+    await field.fill('node hi.js');
+    await field.press('Enter');
+    await expect(list.getByRole('status')).toHaveText('"node hi.js" added');
+    await list.getByText('node hi.js', { exact: true }).scrollIntoViewIfNeeded();
+    await axe(page);
+    for (const [w, h] of [
+      [960, 640],
+      [1280, 800],
+    ] as const) {
+      await size(w, h);
+      await list.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: join(SHOTS, `${w}-night-allowlist.png`) });
+      expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+    }
+    await list.getByRole('button', { name: 'remove node hi.js' }).click();
+    await expect(list.getByRole('status')).toHaveText('"node hi.js" removed');
   } finally {
     await close();
   }

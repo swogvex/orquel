@@ -147,6 +147,7 @@ describe('file tools in a chat', () => {
       'read_file',
       'write_file',
       'delete_file',
+      'run_command',
     ]);
 
     const other = setup([{ name: 'list_files', args: { path: '' } }], 'unknown');
@@ -277,5 +278,56 @@ describe('file tools in a chat', () => {
     expect(readFileSync(join(folder, 'notes.txt'), 'utf8')).toBe('old');
     expect(trashed).toEqual([join(folder, 'made.txt')]);
     expect(core.handle({ cmd: 'conversations.get', id: CONV }).turns.at(-1)?.undoable).toBe(false);
+  });
+
+  it('runs listed commands at once, asks for others, refuses blocked ones and the network', async () => {
+    const { core, send, folder, inProject } = setup([
+      { name: 'run_command', args: { command: 'node', args: ['--version'] } },
+      { name: 'run_command', args: { command: 'node', args: ['hi.js', 'a & b'] } },
+      { name: 'run_command', args: { command: 'cmd', args: ['/c', 'dir'] } },
+      { name: 'run_command', args: { command: 'curl', args: ['https://example.com'] } },
+      { name: 'run_command', args: { command: 'node', args: ['-e', '1'] } },
+      { name: 'run_command', args: { command: 'C:/x/evil.exe', args: [] } },
+    ]);
+    writeFileSync(join(folder, 'hi.js'), 'console.log("hi", process.argv[2])');
+    inProject();
+    const asked: ToolStep[] = [];
+    const out = await send('run', (s) => {
+      asked.push(s);
+      return s.command === 'node -e 1' ? 'deny' : s.canAlways ? 'always' : 'once';
+    });
+    expect(out.stored.map((s) => `${s.command}:${s.state}`)).toEqual([
+      'node --version:done',
+      'node hi.js "a & b":done',
+      'cmd /c dir:refused',
+      'curl https://example.com:refused',
+      'node -e 1:refused',
+      'C:/x/evil.exe:failed',
+    ]);
+    expect(out.stored[1]).toMatchObject({ exitCode: 0, output: 'hi a & b\n', category: 'execute' });
+    // Only the unlisted command and the inline code asked; inline code is never offered "always".
+    expect(asked.map((s) => [s.command, s.canAlways])).toEqual([
+      ['node hi.js "a & b"', false],
+      ['node -e 1', false],
+    ]);
+    expect(out.text).toContain('exit code: 0');
+    expect(core.handle({ cmd: 'allowlist.list' })).not.toContain('node hi.js');
+  });
+
+  it('"always" adds a command to the list; after a write, listed commands ask', async () => {
+    const { core, send, inProject } = setup([
+      { name: 'run_command', args: { command: 'node', args: ['--help'] } },
+      { name: 'write_file', args: { path: 'a.txt', content: 'x' } },
+      { name: 'run_command', args: { command: 'node', args: ['--version'] } },
+    ]);
+    inProject();
+    const asked: string[] = [];
+    await send('go', (s) => (asked.push(s.command ?? s.path), 'always'));
+    expect(asked).toEqual(['node --help', 'a.txt', 'node --version']);
+    expect(core.handle({ cmd: 'allowlist.list' })).toContain('node --help');
+    expect(core.handle({ cmd: 'allowlist.remove', entry: 'node --help' })).not.toContain(
+      'node --help',
+    );
+    expect(() => core.handle({ cmd: 'allowlist.add', entry: 'npm install' })).toThrow();
   });
 });
