@@ -4,11 +4,13 @@
 
 ## The desktop app
 - Conversations, files, skills, logs and settings are stored locally in `%APPDATA%\orquel`.
-- API keys are stored in the Windows Credential Manager, never in plain text, logs or backups.
+- API keys are encrypted with Windows' data protection (DPAPI) for your Windows user, never stored in
+  plain text, logs or backups.
 - The app connects only to: the AI providers you configure (with the content you send them, under their
   terms); local runtimes (Ollama/LM Studio); GitHub Releases to check for updates (can be disabled); our
   licence service once to activate (licence key + anonymous device id); MCP servers you add; websites
-  opened in the integrated browser.
+  opened in the integrated browser (text typed in its address bar that is not an address is searched on
+  DuckDuckGo; known trackers on those pages are blocked with a list that ships with the app).
 - No analytics, no crash upload. An error report is text you choose to copy and send.
 
 ## The website

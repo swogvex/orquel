@@ -1,4 +1,9 @@
 import type {
+  BrowserCommand,
+  BrowserKey,
+  BrowserShow,
+  BrowserState,
+  DownloadAct,
   ActivityQuery,
   ActivityRow,
   Approval,
@@ -130,6 +135,12 @@ export const CH = {
   toMain: 'window:to-main',
   fromWindow: 'window:from-window',
   settingsChanged: 'settings:changed',
+  browserRun: 'browser:run',
+  browserShow: 'browser:show',
+  browserDownload: 'browser:download',
+  browserState: 'browser:state',
+  browserGetState: 'browser:get-state',
+  browserKey: 'browser:key',
 } as const;
 
 /** The API the preload exposes as `window.orquel`. */
@@ -313,5 +324,16 @@ export interface OrquelApi {
     recoveryStatus(): Promise<RecoveryStatus>;
     /** Only when the database is damaged: keeps the damaged file aside, starts empty, then restarts. */
     startFresh(): Promise<void>;
+  };
+  browser: {
+    /** A tab command; returns the tab it acted on (the new one for 'open'), null when it could not. */
+    run(command: BrowserCommand): Promise<number | null>;
+    /** Puts one tab's page over the page area (CSS pixels of this window), or hides every page. */
+    show(request: BrowserShow): Promise<void>;
+    download(act: DownloadAct): Promise<void>;
+    state(): Promise<BrowserState>;
+    onState(cb: (state: BrowserState) => void): () => void;
+    /** App shortcuts pressed while a web page had the focus. */
+    onKey(cb: (key: BrowserKey) => void): () => void;
   };
 }

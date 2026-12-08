@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { ChatEvent, ToMain } from '@orquel/ipc-contract';
+import type { BrowserKey, BrowserState, ChatEvent, ToMain } from '@orquel/ipc-contract';
 import { CH, type OrquelApi } from '../shared/ipc';
 import type { Settings } from '../shared/settings';
 
@@ -171,6 +171,14 @@ const api: OrquelApi = {
   app: {
     recoveryStatus: () => ipcRenderer.invoke(CH.recoveryStatus),
     startFresh: () => ipcRenderer.invoke(CH.startFresh),
+  },
+  browser: {
+    run: (command) => ipcRenderer.invoke(CH.browserRun, command),
+    show: (request) => ipcRenderer.invoke(CH.browserShow, request),
+    download: (act) => ipcRenderer.invoke(CH.browserDownload, act),
+    state: () => ipcRenderer.invoke(CH.browserGetState),
+    onState: (cb) => listen<BrowserState>(CH.browserState, cb),
+    onKey: (cb) => listen<BrowserKey>(CH.browserKey, cb),
   },
 };
 

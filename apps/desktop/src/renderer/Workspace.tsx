@@ -4,11 +4,11 @@ import {
   useState,
   type CSSProperties,
   type DragEvent,
-  type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { tabStripKeys } from './keyboard';
 import {
   arrangement,
   cell,
@@ -60,21 +60,6 @@ export function Tabs({ layout, dispatch, live, onNew, onClose }: TabsProps) {
     return () => observer.disconnect();
   }, [focusedTab, layout.tabs.length]);
 
-  const onKey = (e: KeyboardEvent<HTMLElement>) => {
-    const tabs = [...(strip.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
-    const i = tabs.indexOf(document.activeElement as HTMLElement);
-    if (i < 0) return;
-    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
-    if (next !== undefined) {
-      e.preventDefault();
-      tabs.at(next % tabs.length)?.focus();
-    } else if (e.key === 'Delete') {
-      e.preventDefault();
-      const id = tabs[i]?.dataset.tab;
-      if (id) onClose(id);
-    }
-  };
-
   return (
     <div className="tabs">
       <div
@@ -82,7 +67,7 @@ export function Tabs({ layout, dispatch, live, onNew, onClose }: TabsProps) {
         className="tab-strip"
         role="tablist"
         aria-label={t('tabs.label')}
-        onKeyDown={onKey}
+        onKeyDown={(e) => tabStripKeys(e, onClose)}
       >
         {layout.tabs.map((tab) => {
           const selected = tab.id === focusedTab;

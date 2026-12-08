@@ -3602,3 +3602,196 @@ abbr.palette-cap {
     border-block-end: 1px solid var(--line);
   }
 }
+
+/* ── browser ───────────────────────────────────────────────
+   Toolbar over the page area; main places the tab's page (a native view) exactly over
+   .browser-slot, so nothing of the app may overlap the slot. The downloads column sits beside it. */
+.browser {
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-block-size: 0;
+  overflow: hidden;
+}
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 48px;
+  padding-inline: var(--space-3);
+  border-block-end: 1px solid var(--line);
+}
+.browser-nav {
+  display: flex;
+  gap: var(--space-1);
+}
+.browser-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  color: var(--mute);
+  font-size: var(--text-16);
+}
+.browser-icon:hover:not(:disabled) {
+  color: var(--ink);
+}
+.browser-icon:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.browser-address {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-inline-size: 0;
+  block-size: 32px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+}
+.browser-address:focus-within {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+.browser-address .field {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: 100%;
+  padding-block: 0;
+}
+.browser-insecure {
+  flex: none;
+  padding-inline: var(--space-3);
+  border-inline-end: 1px solid var(--line);
+  color: var(--attention);
+  font-size: var(--text-11);
+  line-height: 30px;
+  white-space: nowrap;
+}
+.browser-blocked {
+  flex: none;
+  padding-inline: var(--space-3);
+  color: var(--mute);
+  font-size: var(--text-11);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.browser-downloads-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.browser-downloads-toggle[aria-pressed='true'] {
+  color: var(--ink);
+}
+.browser-count {
+  color: var(--attention);
+}
+.browser-profile {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-11);
+}
+.browser-profile .field {
+  inline-size: auto;
+  max-inline-size: 22ch;
+  min-block-size: 32px;
+  padding-block: 0;
+  text-overflow: ellipsis;
+}
+/* Narrow: the address keeps the room. The profile's label goes first (still read aloud: the select
+   says which profile it is), then the tracker count. */
+@container (inline-size < 960px) {
+  .browser-profile .field-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@container (inline-size < 640px) {
+  .browser-blocked {
+    display: none;
+  }
+}
+.browser-body {
+  display: flex;
+  min-block-size: 0;
+}
+.browser-slot {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
+.browser-state {
+  align-self: center;
+}
+.browser-keys,
+.browser-error-url {
+  max-inline-size: 60ch;
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--text-11);
+}
+.browser-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+  inline-size: 320px;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-inline-start: 1px solid var(--line);
+  overflow-y: auto;
+}
+.browser-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+.browser-side-head .section-title {
+  margin: 0;
+}
+.browser-side-note {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--text-11);
+}
+.browser-side-foot {
+  margin-block-start: auto;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+.browser-downloads {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.browser-download {
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+.browser-download-name {
+  color: var(--ink);
+}
+.browser-download-meta {
+  color: var(--mute);
+  font-size: var(--text-11);
+}
+.browser-download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.browser-download-actions:empty {
+  display: none;
+}

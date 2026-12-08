@@ -1043,5 +1043,95 @@
     "discardTitle": "discard the changes of this chat?",
     "discardBody": "the chat's copy and its branch are deleted. your project folder is not touched.",
     "discardConfirm": "discard"
+  },
+  "browser": {
+    "tabs": "open pages",
+    "newTab": "new tab",
+    "newTabHint": "new tab · ctrl t",
+    "untitled": "new tab",
+    "loading": "loading",
+    "back": "back · alt ←",
+    "forward": "forward · alt →",
+    "reload": "reload · f5",
+    "stop": "stop loading",
+    "address": "address or search",
+    "addressHint": "address or search · ctrl l",
+    "notSecure": "not secure",
+    "notSecureHint": "this page is not encrypted: anyone on the network can read or change what you send",
+    "blocked": "{count, plural, =0 {no trackers} one {# tracker} other {# trackers}}",
+    "blockedHint": "trackers blocked on this page (basic list based on EasyPrivacy)",
+    "profile": "profile",
+    "profileHint": "each profile keeps its own cookies and sign-ins; its tabs show here",
+    "profiles": {
+      "personal": "personal",
+      "agent": "agents · general",
+      "project": "agents · {name}",
+      "gone": "agents · removed project"
+    },
+    "tooFull": "too many tabs are open. close one to open another.",
+    "empty": {
+      "personal": "your personal profile: what you sign in to here is yours alone. agents never use it.",
+      "agent": "the profile agents use outside a project. what you sign in to here, those agents can use.",
+      "project": "the profile of the agents working in {name}. what you sign in to here, they can use.",
+      "open": "new tab"
+    },
+    "start": {
+      "title": "new tab",
+      "body": "type an address or a search above. searches go to DuckDuckGo."
+    },
+    "error": {
+      "offline": {
+        "title": "no connection",
+        "body": "this computer is not connected to the internet."
+      },
+      "dns": {
+        "title": "site not found",
+        "body": "no server answers to this name. check the address."
+      },
+      "certificate": {
+        "title": "certificate not valid",
+        "body": "the site could not prove who it is, so the connection could be read by others. orquel never lets you continue to such a page."
+      },
+      "refused": {
+        "title": "could not connect",
+        "body": "the server refused or dropped the connection."
+      },
+      "timeout": {
+        "title": "the site took too long",
+        "body": "the server did not answer in time."
+      },
+      "other": {
+        "title": "the page could not open",
+        "body": "error {code}."
+      },
+      "retry": "try again"
+    },
+    "crashed": {
+      "title": "the page stopped",
+      "body": "it ran out of memory or crashed. nothing else was affected.",
+      "reload": "reload"
+    },
+    "downloads": {
+      "title": "downloads",
+      "open": "downloads",
+      "openHint": "downloads of this session",
+      "count": "{count, plural, one {# waiting} other {# waiting}}",
+      "note": "files wait here and are never opened. what you save goes to your downloads folder, marked as from the internet so Windows checks it.",
+      "none": "no downloads in this session.",
+      "progress": "downloading · {done}",
+      "progressOf": "downloading · {done} of {total}",
+      "quarantined": "waiting · {size}",
+      "kept": "saved in downloads",
+      "failed": "failed or cancelled",
+      "keep": "save",
+      "keepLabel": "save {name} in downloads",
+      "discard": "discard",
+      "discardLabel": "discard {name}",
+      "cancel": "cancel",
+      "show": "show in folder",
+      "close": "close downloads",
+      "fromProfile": "from {profile}",
+      "leftBehind": "files you do not save are deleted when orquel closes."
+    }
   }
 }
