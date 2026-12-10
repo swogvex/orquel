@@ -679,7 +679,12 @@ async function createWindow(detach?: { conversationId: string; bounds?: Rect | u
       resources: join(__dirname, '../../resources'),
       window: () => mainWindow,
       send: (state) => !win.isDestroyed() && win.webContents.send(CH.browserState, state),
-      key: (key) => !win.isDestroyed() && win.webContents.send(CH.browserKey, key),
+      key: (key) => {
+        if (win.isDestroyed()) return;
+        // Keys typed right after Ctrl T or Ctrl L must reach the app, not the page left behind.
+        win.webContents.focus();
+        win.webContents.send(CH.browserKey, key);
+      },
     });
     win.on('closed', () => {
       browser?.destroy();
