@@ -98,6 +98,7 @@ describe('loadError', () => {
     expect(loadError(-202)).toBe('certificate');
     expect(loadError(-102)).toBe('refused');
     expect(loadError(-118)).toBe('timeout');
+    expect(loadError(-20)).toBe('stopped');
     expect(loadError(-300)).toBe('other');
   });
 });

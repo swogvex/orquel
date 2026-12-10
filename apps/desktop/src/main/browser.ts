@@ -49,7 +49,21 @@ type AgentTab = {
   refs: Map<number, Ref>;
   waiters: Set<(ok: boolean) => void>;
   tools: ReturnType<typeof devtools>;
+  /** What the user said yes to for the action running now: sending a form, or a download. */
+  allow: 'submit' | 'download' | null;
+  /** What the page tried during the action and was stopped (sending data, a download, a window). */
+  stopped: Set<string>;
+  /** A response came from this computer or its network (a name that changed its address). */
+  offside: boolean;
+  /** Ends the wait for a page as soon as it turns out to be offside. */
+  wake: () => void;
+  /** Resolves once responses are watched: nothing loads before. */
+  watching: Promise<void>;
 };
+/** Requests that only read; anything else sends data. */
+const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
+/** Errors of an action the core can explain; anything else is "failed". */
+const PASSED = new Set(['timeout', 'changed', 'secret', 'not-editable', 'blocked-address']);
 type Tab = { state: BrowserTab; view: WebContentsView; agent?: AgentTab };
 /** How long an agent's action waits while the user holds its tab. */
 const CONTROL_WAIT_MS = 10 * 60_000;
@@ -88,6 +102,12 @@ export function createBrowser(host: Host) {
   let nextId = 1;
   let shown: Tab | null = null;
   let trackers: Set<string> | null = null;
+  /** The agent of a tab while it drives it (not while the user holds the tab). */
+  const held = (tab: Tab | undefined) =>
+    tab?.agent && !tab.state.agent?.controlled ? tab.agent : undefined;
+  /** An agent drives a tab of this profile. */
+  const agentIn = (profile: BrowserProfile) =>
+    [...agentTabs.values()].some((t) => t.state.profile === profile && held(t));
   /** Each chat's tab. */
   const agentTabs = new Map<string, Tab>();
   // Tests only: the prompt-injection pages are served on this PC. Ignored in packaged builds.
@@ -173,10 +193,23 @@ export function createBrowser(host: Host) {
           return callback({ cancel: true });
         }
         if (profile === 'personal' || !target) return callback({});
+        // While an agent drives a tab, its page sends nothing the user did not say yes to (a script
+        // submitting a form, a fetch on click); a service worker of that profile neither.
+        const a = held(tab);
+        if (!READS.has(d.method) && (a ? a.allow !== 'submit' : !tab && agentIn(profile))) {
+          a?.stopped.add('sending data');
+          return callback({ cancel: true });
+        }
         void blockedHost(target).then((blocked) => callback({ cancel: blocked }));
       },
     );
-    s.on('will-download', (event, item) => {
+    s.on('will-download', (event, item, contents) => {
+      // An agent downloads only what the user said yes to (not a pop-up, a redirect or a script).
+      const a = held(byContents.get(contents.id));
+      if (a && a.allow !== 'download') {
+        a.stopped.add('a download');
+        return event.preventDefault();
+      }
       const waiting = [...downloads.values()].filter(
         (d) => d.state === 'progress' || d.state === 'quarantined',
       );
@@ -272,9 +305,16 @@ export function createBrowser(host: Host) {
     };
 
     // Links that open a window open a tab of the same profile instead (only web pages).
+    // An agent's page opens none (they would be tabs the agent does not drive).
     wc.setWindowOpenHandler(({ url: target }) => {
-      if (isWeb(target)) open(profile, target);
+      const a = held(tab);
+      if (a) a.stopped.add('a new window');
+      else if (isWeb(target)) open(profile, target);
       return { action: 'deny' };
+    });
+    // "Leave this page?" never traps an agent on it.
+    wc.on('will-prevent-unload', (e) => {
+      if (held(tab)) e.preventDefault();
     });
     const guard = (e: { url: string; isMainFrame: boolean; preventDefault(): void }) => {
       if (e.isMainFrame && !isWeb(e.url)) e.preventDefault();
@@ -460,12 +500,38 @@ export function createBrowser(host: Host) {
     const id = open(req.profile, null);
     tab = id === null ? undefined : tabs.get(id);
     if (!tab) throw new Error('failed');
-    tab.agent = {
+    const a: AgentTab = {
       conversationId: req.conversationId,
       refs: new Map(),
       waiters: new Set(),
       tools: devtools(tab.view.webContents),
+      allow: null,
+      stopped: new Set(),
+      offside: false,
+      wake: () => undefined,
+      watching: Promise.resolve(),
     };
+    tab.agent = a;
+    const wc = tab.view.webContents;
+    // The address a response really came from: a page on this computer or its network is left at
+    // once, whatever its name said when it was checked.
+    // DevTools answers once the tab has a page: an empty one first.
+    a.watching = wc
+      .loadURL('about:blank')
+      .catch(() => undefined)
+      .then(() =>
+        a.tools.watch((ip) => {
+          if (allowLocal || !isPrivateIp(ip.replace(/^\[|\]$/g, ''))) return;
+          a.offside = true;
+          a.refs.clear();
+          a.wake();
+          // Out of DevTools' own callback: navigating from inside it stalls the message loop.
+          setImmediate(() => {
+            if (!wc.isDestroyed()) void wc.loadURL('about:blank').catch(() => undefined);
+          });
+        }),
+      )
+      .catch(() => undefined);
     tab.state.agent = { conversationId: req.conversationId, controlled: false, actions: [] };
     agentTabs.set(req.conversationId, tab);
     return tab;
@@ -489,6 +555,10 @@ export function createBrowser(host: Host) {
       throw new Error('no-tab');
     await released(tab);
     const wc = tab.view.webContents;
+    if (req.op === 'open') {
+      await a.watching;
+      a.offside = false;
+    } else if (a.offside) throw new Error('blocked-address');
     const ref = req.op === 'open' || req.op === 'read' ? undefined : a.refs.get(req.ref);
     if (req.op === 'inspect') return { text: '', element: ref ? await a.tools.inspect(ref) : null };
     if ((req.op === 'click' || req.op === 'type') && !ref) throw new Error('not-found');
@@ -503,6 +573,8 @@ export function createBrowser(host: Host) {
     actions.push(action);
     if (actions.length > 30) actions.shift();
     changed();
+    a.stopped.clear();
+    a.allow = req.op === 'click' || req.op === 'type' ? req.allow : null;
     try {
       let text: string;
       if (req.op === 'open') {
@@ -513,30 +585,36 @@ export function createBrowser(host: Host) {
         await Promise.race([
           wc.loadURL(req.url).catch(() => (failed = true)),
           new Promise((r) => setTimeout(r, LOAD_MS)),
+          new Promise<void>((r) => (a.wake = r)),
         ]);
         text = failed
           ? `The page could not open (${(tab.state as BrowserTab).error?.kind ?? 'error'}).\n${where(tab)}`
           : `Opened.\n${where(tab)}\nUse read_page to see it.`;
+        if (a.offside) throw new Error('blocked-address');
       } else if (req.op === 'read') {
         const read = await a.tools.read();
         a.refs = read.refs;
         text = `${where(tab)}\n\n${read.text || '(no text)'}`;
       } else if (req.op === 'click' && ref) {
-        await a.tools.click(ref);
+        await a.tools.click(ref, req.allow);
         await settle(wc);
         text = `Clicked ${label}.\n${where(tab)}`;
       } else if (req.op === 'type' && ref) {
         await a.tools.type(ref, req.text, req.enter);
-        if (req.enter) await settle(wc);
+        // Also without Enter: a page script may send or navigate on input.
+        await settle(wc);
         text = `Typed into ${label}${req.enter ? ' and pressed Enter' : ''}.\n${where(tab)}`;
       } else throw new Error('failed');
+      if (a.stopped.size)
+        text += `\nOrquel stopped what the page tried next (${[...a.stopped].join(', ')}): that needs the user's yes on a control that does it.`;
       action.state = 'done';
       return { text, element: null };
     } catch (error) {
       action.state = 'failed';
       const code = error instanceof Error ? error.message : '';
-      throw new Error(code === 'timeout' || code === 'covered' ? code : 'failed');
+      throw new Error(PASSED.has(code) ? code : 'failed');
     } finally {
+      a.allow = null;
       setTimeout(() => void a.tools.hideHighlight(), 1500);
       changed();
     }

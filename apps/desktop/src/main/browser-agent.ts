@@ -97,48 +97,66 @@ export function snapshot(nodes: AXNode[]): { text: string; refs: Map<number, Ref
 }
 
 /**
- * What an element is, read in an isolated world: page scripts cannot change the DOM methods it uses
- * there, so a page cannot hide that a button sends a form or that a field takes a password.
+ * What an element is. It runs in an isolated world, where page scripts cannot change the DOM methods
+ * it uses, so a page cannot hide that a button sends a form or that a field takes a secret. Labels
+ * count too: a field called "card number" is secret whatever its type, and so is text drawn as dots.
  */
-const INSPECT = `function () {
-  const el = this;
+const FACTS = `function facts(el) {
   const tag = (el.tagName || '').toLowerCase();
-  const type = (el.getAttribute && el.getAttribute('type') || '').toLowerCase();
-  const form = !!(el.closest && el.closest('form'));
+  const attr = (n) => ((el.getAttribute && el.getAttribute(n)) || '').toLowerCase();
+  const type = attr('type');
+  const form = !!(el.form || (el.closest && el.closest('form')));
   const submit = (tag === 'button' && type !== 'button' && type !== 'reset' && form) ||
     (tag === 'input' && (type === 'submit' || type === 'image'));
   const link = el.closest && el.closest('a');
   const download = !!(link && link.hasAttribute('download'));
-  const auto = (el.getAttribute && el.getAttribute('autocomplete') || '').toLowerCase();
-  const names = ((el.getAttribute && (el.getAttribute('name') || '') + ' ' + (el.id || '')) || '').toLowerCase();
-  const secret = type === 'password' || /(^|\\s)(cc-|one-time-code|current-password|new-password)/.test(auto) ||
-    /(card.?num|cc.?num|cvc|cvv|security.?code)/.test(names);
-  const upload = tag === 'input' && type === 'file';
+  const labels = el.labels ? [...el.labels].map((l) => l.textContent || '').join(' ') : '';
+  const names = [attr('name'), el.id || '', attr('aria-label'), attr('placeholder'), labels]
+    .join(' ').toLowerCase();
+  const dots = getComputedStyle(el).webkitTextSecurity;
+  const secret = type === 'password' || type === 'file' ||
+    /(^|\\s)(cc-|one-time-code|current-password|new-password)/.test(attr('autocomplete')) ||
+    /(password|passcode|card.?num|cc.?num|cvc|cvv|security.?code|one.?time.?code)/.test(names) ||
+    (!!dots && dots !== 'none');
   const editable = el.isContentEditable || tag === 'textarea' ||
     (tag === 'input' && !['button','submit','image','checkbox','radio','file','hidden','reset','range','color'].includes(type));
-  return { submit, download, secret, upload, editable };
+  return { submit, download, secret, editable };
+}`;
+
+const INSPECT = `function () { ${FACTS}; return facts(this); }`;
+
+/**
+ * Checks the element and clicks it in one step, so the page has no moment to turn it into something
+ * else between the check and the click. The click goes to the element itself, never to a point on
+ * screen: nothing laid over it can take it, and it works while the tab is not on screen.
+ */
+const CLICK = `function (allow) { ${FACTS};
+  const f = facts(this);
+  if ((f.submit && allow !== 'submit') || (f.download && allow !== 'download')) return 'changed';
+  this.click();
+  return 'ok';
 }`;
 
 /**
- * Replaces the field's content with what is typed next (in the isolated world too). False when the
- * page moved the focus elsewhere (to slip the text into another field).
+ * Checks the field and sets its text in one step, on the field itself (never wherever the focus
+ * is): a page that moves the focus, or turns the field into a password field on focus, gets nothing.
  */
-const SELECT = `function () {
-  this.focus();
-  if (typeof this.select === 'function') this.select();
-  else { const r = document.createRange(); r.selectNodeContents(this); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
-  const a = document.activeElement;
-  return a === this || (this.isContentEditable && this.contains(a));
+const TYPE = `function (text) { ${FACTS};
+  const f = facts(this);
+  if (f.secret) return 'secret';
+  if (!f.editable) return 'not-editable';
+  if (this.isContentEditable) this.textContent = text;
+  else {
+    const proto = this.tagName.toLowerCase() === 'textarea' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(this, text);
+  }
+  this.dispatchEvent(new Event('input', { bubbles: true }));
+  this.dispatchEvent(new Event('change', { bubbles: true }));
+  return 'ok';
 }`;
 
-/**
- * Whether a click at (x, y) lands on the element: false when the page laid something over it (an
- * invisible submit button, say), so a click checked as harmless never hits what was not checked.
- */
-const HIT = `function (x, y) {
-  const hit = document.elementFromPoint(x, y);
-  return !!hit && (hit === this || this.contains(hit));
-}`;
+/** Enter goes to the field only while it has the focus. */
+const FOCUS = `function () { this.focus(); return document.activeElement === this; }`;
 
 /** DevTools for one tab, attached on first use. */
 export function devtools(wc: WebContents) {
@@ -180,8 +198,10 @@ export function devtools(wc: WebContents) {
     });
     return result.value as T;
   };
-  const highlight = (backendNodeId: number) =>
-    send('DOM.enable')
+  /** Shows where the agent acts and brings the element into view. */
+  const reach = (backendNodeId: number) =>
+    send('DOM.scrollIntoViewIfNeeded', { backendNodeId })
+      .then(() => send('DOM.enable'))
       .then(() => send('Overlay.enable'))
       .then(() =>
         send('Overlay.highlightNode', {
@@ -193,6 +213,10 @@ export function devtools(wc: WebContents) {
         }),
       )
       .catch(() => undefined);
+  /** Throws the element's verdict when it is not "ok" (changed, secret, not-editable). */
+  const done = (verdict: unknown) => {
+    if (verdict !== 'ok') throw new Error(typeof verdict === 'string' ? verdict : 'gone');
+  };
 
   return {
     async read(): Promise<{ text: string; refs: Map<number, Ref> }> {
@@ -205,7 +229,6 @@ export function devtools(wc: WebContents) {
         submit: boolean;
         download: boolean;
         secret: boolean;
-        upload: boolean;
         editable: boolean;
       }>(ref.backendNodeId, INSPECT);
       return {
@@ -213,42 +236,43 @@ export function devtools(wc: WebContents) {
         name: ref.name.slice(0, 300),
         submit: facts.submit === true,
         download: facts.download === true,
-        // A file chooser is never opened for an agent: treated like a secret field.
-        secret: facts.secret === true || facts.upload === true,
+        // A file chooser is never opened for an agent: a file input counts as secret.
+        secret: facts.secret === true,
         editable: facts.editable === true,
       };
     },
-    async click(ref: Ref): Promise<void> {
-      await send('DOM.scrollIntoViewIfNeeded', { backendNodeId: ref.backendNodeId });
-      const { quads } = await send<{ quads: number[][] }>('DOM.getContentQuads', {
-        backendNodeId: ref.backendNodeId,
-      });
-      const q = quads[0];
-      if (!q || q.length < 8) throw new Error('gone');
-      const [x1 = 0, y1 = 0, x2 = 0, y2 = 0, x3 = 0, y3 = 0, x4 = 0, y4 = 0] = q;
-      const x = (x1 + x2 + x3 + x4) / 4;
-      const y = (y1 + y2 + y3 + y4) / 4;
-      if ((await onElement<boolean>(ref.backendNodeId, HIT, [x, y])) !== true)
-        throw new Error('covered');
-      await highlight(ref.backendNodeId);
-      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
-        await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    /** `allow`: what the user said yes to for this click (sending a form, or a download). */
+    async click(ref: Ref, allow: 'submit' | 'download' | null): Promise<void> {
+      await reach(ref.backendNodeId);
+      done(await onElement(ref.backendNodeId, CLICK, [allow]));
     },
     async type(ref: Ref, text: string, enter: boolean): Promise<void> {
-      await send('DOM.scrollIntoViewIfNeeded', { backendNodeId: ref.backendNodeId });
-      await highlight(ref.backendNodeId);
-      if ((await onElement<boolean>(ref.backendNodeId, SELECT)) !== true)
-        throw new Error('covered');
-      await send('Input.insertText', { text });
-      if (enter)
-        for (const type of ['keyDown', 'keyUp'])
-          await send('Input.dispatchKeyEvent', {
-            type,
-            key: 'Enter',
-            code: 'Enter',
-            windowsVirtualKeyCode: 13,
-            ...(type === 'keyDown' ? { text: '\r' } : {}),
-          });
+      await reach(ref.backendNodeId);
+      done(await onElement(ref.backendNodeId, TYPE, [text]));
+      if (!enter) return;
+      done((await onElement(ref.backendNodeId, FOCUS)) === true ? 'ok' : 'changed');
+      for (const type of ['keyDown', 'keyUp'])
+        await send('Input.dispatchKeyEvent', {
+          type,
+          key: 'Enter',
+          code: 'Enter',
+          windowsVirtualKeyCode: 13,
+          ...(type === 'keyDown' ? { text: '\r' } : {}),
+        });
+    },
+    /**
+     * Calls `onAddress` with the address each response really came from (a name can resolve to one
+     * address when it is checked and another when Chromium connects: DNS rebinding).
+     */
+    async watch(onAddress: (ip: string) => void): Promise<void> {
+      wc.debugger.on(
+        'message',
+        (_e, method, params: { response?: { remoteIPAddress?: string } }) => {
+          const ip = params.response?.remoteIPAddress;
+          if (method === 'Network.responseReceived' && ip) onAddress(ip);
+        },
+      );
+      await send('Network.enable');
     },
     hideHighlight: () => send('Overlay.hideHighlight').catch(() => undefined),
   };

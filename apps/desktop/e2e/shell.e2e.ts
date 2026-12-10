@@ -6,7 +6,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { OrquelApi } from '../src/shared/ipc';
@@ -94,6 +94,10 @@ test('settings apply at once and survive a restart', async () => {
   await page.getByRole('radiogroup', { name: 'text size' }).getByText('16').click();
   await page.getByRole('radiogroup', { name: 'interface language' }).getByText('español').click();
   await expect(page.getByRole('heading', { name: 'apariencia' })).toBeVisible();
+  // The screen changes before the file is written: closing at once could beat the write.
+  await expect
+    .poll(() => readFileSync(join(dir, 'settings.json'), 'utf8'))
+    .toMatch(/"language": "es"/);
   await app.close();
 
   ({ app, page } = await launch(dir));
