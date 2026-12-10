@@ -65,10 +65,17 @@ export function useBrowser() {
   };
   const select = (id: number) => setChosen((c) => ({ ...c, [profile]: id }));
   const [full, setFull] = useState(false);
+  /** The new tab's id, or null when the profile is full or it failed. */
   const open = () =>
     window.orquel.browser.run({ type: 'open', profile }).then(
-      (id) => setFull(id === null),
-      () => setFull(true),
+      (id) => {
+        setFull(id === null);
+        return id;
+      },
+      () => {
+        setFull(true);
+        return null;
+      },
     );
   const close = (id: number) => {
     // The neighbour on the right takes its place, as in other browsers (or the one on the left).
@@ -232,11 +239,13 @@ export function BrowserPage({
   const [overlay, setOverlay] = useState(overlayOpen);
   // What is being typed in the address bar, for the tab it was typed in (switching tabs drops it).
   const [typed, setTyped] = useState<{ tab: number; text: string } | null>(null);
-  const draft = typed && typed.tab === active?.id ? typed.text : null;
-  const setDraft = (text: string | null) =>
-    setTyped(text === null || !active ? null : { tab: active.id, text });
+  // -1: typed with no tab open yet (right after Ctrl T in an empty profile).
+  const here = active?.id ?? -1;
+  const draft = typed && typed.tab === here ? typed.text : null;
+  const setDraft = (text: string | null) => setTyped(text === null ? null : { tab: here, text });
   // Ctrl T: the tab whose address bar holds what is typed until the new tab arrives.
   const carry = useRef<number | null>(null);
+  const opening = useRef<Promise<number | null> | null>(null);
   // One side column at a time: the downloads, or what the agent of the tab on screen did.
   const [side, setSide] = useState<'downloads' | 'agent' | null>(null);
   const seenDownloads = useRef(state.downloads.length);
@@ -317,10 +326,10 @@ export function BrowserPage({
       if (key === 't' && !e.shiftKey) {
         e.preventDefault();
         // Typing starts at once; the new tab takes it over when it arrives.
-        carry.current = active?.id ?? null;
+        carry.current = here;
         address.current?.focus();
         address.current?.select();
-        void model.open();
+        opening.current = model.open();
       } else if (key === 'w' && !e.shiftKey && active) {
         e.preventDefault();
         model.close(active.id);
@@ -402,9 +411,15 @@ export function BrowserPage({
           onSubmit={(e) => {
             e.preventDefault();
             const input = (draft ?? '').trim();
-            if (!active || !input) return;
+            if (!input) return;
+            // Enter before the Ctrl T tab arrived: the address is for that tab, not this one. With
+            // no tab at all, it opens one.
+            const next = carry.current !== null ? opening.current : active ? null : model.open();
             setDraft(null);
-            void window.orquel.browser.run({ type: 'navigate', tab: active.id, input });
+            carry.current = null;
+            void (next ?? Promise.resolve<number | null>(here)).then((tab) => {
+              if (tab !== null) void window.orquel.browser.run({ type: 'navigate', tab, input });
+            });
           }}
         >
           {insecure && (
@@ -420,7 +435,6 @@ export function BrowserPage({
             placeholder={t('browser.address')}
             spellCheck={false}
             autoComplete="off"
-            disabled={!active}
             value={draft ?? active?.url ?? ''}
             onChange={(e) => setDraft(e.target.value)}
             onFocus={(e) => e.currentTarget.select()}

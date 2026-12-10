@@ -257,17 +257,28 @@ test('browser screens at 150 % text, night and day, by keyboard only', async () 
       if (theme === 'night') {
         await expect(page.getByRole('heading', { name: 'personal' })).toBeVisible();
         await shots('browser-empty');
-        // Keyboard only: Ctrl T, type the address, Enter; Ctrl L comes back to the address.
-        await page.keyboard.press('Control+t');
+        // Keyboard only: Ctrl T, type the address, Enter; Ctrl L comes back to the address. Main is
+        // kept busy so the new tab arrives only after the typing and the Enter, as on a slow PC:
+        // none of it may be lost, and the address must open in the new tab.
+        const busy = () =>
+          app.evaluate(() => {
+            setTimeout(() => {
+              const end = Date.now() + 1500;
+              while (Date.now() < end);
+            });
+          });
         const address = page.getByRole('textbox', { name: 'address or search' });
-        await expect(address).toBeFocused();
+        await busy();
+        await page.keyboard.press('Control+t');
         await page.keyboard.type(`${SITE}/`);
         await page.keyboard.press('Enter');
         await expect(page.getByRole('tab', { name: 'Home page' })).toBeVisible();
+        await busy();
         await page.keyboard.press('Control+t');
         await page.keyboard.type(`127.0.0.1:${PORT + 1}/`);
         await page.keyboard.press('Enter');
         await expect(page.getByRole('alert')).toContainText('could not connect');
+        await expect(page.getByRole('tab')).toHaveCount(2);
         await page.keyboard.press('Control+l');
         await expect(address).toBeFocused();
       }
