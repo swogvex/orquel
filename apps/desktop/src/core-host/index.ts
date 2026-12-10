@@ -53,7 +53,9 @@ process.parentPort?.once('message', (event) => {
     'user-control',
     'timeout',
     'not-found',
-    'covered',
+    'changed',
+    'secret',
+    'not-editable',
   ]);
   const browse = (request: BrowseRequest, signal: AbortSignal) =>
     new Promise<{ text: string; element: BrowseDone['element'] }>((resolve, reject) => {

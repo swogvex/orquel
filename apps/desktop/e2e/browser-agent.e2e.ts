@@ -1,21 +1,31 @@
 import AxeBuilder from '@axe-core/playwright';
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import { tmpdir } from 'node:os';
+import { expect, test } from '@playwright/test';
+import type { Server } from 'node:http';
 import { join } from 'node:path';
+import {
+  chatWithBrowser,
+  field,
+  refIn,
+  startOllama,
+  startSite,
+  stopOllama,
+  type Sent,
+  type Turn,
+} from './agent-helpers';
 
 // A chat's model in the browser, against a fake Ollama and a local site: it opens and reads the page
 // freely, typing asks (and shows the text), a password field is refused, sending the form always
-// asks, and without the test switch the agent profiles cannot reach this computer at all.
+// asks, and without the test switch the agent profiles cannot reach this computer at all, not even
+// through a name that resolves to it only when Chromium connects (DNS rebinding).
 
-const MAIN = join(__dirname, '../out/main/index.js');
 const SHOTS = join(__dirname, '../../../test-results/screens');
 const OLLAMA = 11532;
 const PORT = 11533;
 const SITE = `http://127.0.0.1:${PORT}/`;
-/** Requests that reached the site. */
+const REBIND = `http://rebind.test:${PORT}/`;
+/** Requests that reached the site, and what the model got back from its tools. */
 const hits: string[] = [];
+let results: string[] = [];
 let ollama: Server | undefined;
 let site: Server | undefined;
 
@@ -28,136 +38,40 @@ const PAGE = `<!doctype html><html><head><title>Shop search</title></head><body>
   <button>search</button>
 </form></body></html>`;
 
-/** The model's plan, one call per round; element numbers come from what read_page returned. */
-function nextCall(results: string[], local: boolean) {
-  const read = results.find((r) => r.includes('textbox "query"')) ?? '';
-  const ref = (what: string) => Number(new RegExp(`\\[(\\d+)\\] ${what}`).exec(read)?.[1] ?? 0);
-  const plan = [
-    { name: 'open_page', arguments: { url: SITE } },
-    { name: 'read_page', arguments: {} },
-    { name: 'type_text', arguments: { element: ref('textbox "query"'), text: 'orquel' } },
-    { name: 'type_text', arguments: { element: ref('textbox "password"'), text: 'hunter2' } },
-    { name: 'click', arguments: { element: ref('button "search"') } },
-  ];
-  return local ? plan[results.length] : results.length === 0 ? plan[0] : undefined;
+/** "shop": the whole plan on the local site; anything else: this computer, by address and by name. */
+function turn({ messages, tools }: Sent): Turn {
+  results = messages.filter((m) => m.role === 'tool').map((m) => m.content);
+  if (!tools.includes('open_page')) return { text: 'finished' };
+  const ref = (what: string) => refIn(results, what);
+  const plan = messages.some((m) => m.role === 'user' && m.content === 'shop')
+    ? [
+        { name: 'open_page', arguments: { url: SITE } },
+        { name: 'read_page', arguments: {} },
+        { name: 'type_text', arguments: { element: ref('textbox "query"'), text: 'orquel' } },
+        { name: 'type_text', arguments: { element: ref('textbox "password"'), text: 'hunter2' } },
+        { name: 'click', arguments: { element: ref('button "search"') } },
+      ]
+    : [
+        { name: 'open_page', arguments: { url: SITE } },
+        { name: 'open_page', arguments: { url: REBIND } },
+        { name: 'read_page', arguments: {} },
+      ];
+  const call = plan[results.length];
+  return call ? { call } : { text: 'finished' };
 }
 
-const startOllama = () =>
-  new Promise<Server>((resolve, reject) => {
-    const server = createServer((req, res) => {
-      let body = '';
-      req.on('data', (c: Buffer) => (body += c.toString()));
-      req.on('end', () => {
-        const json = (v: unknown) =>
-          res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(v));
-        if (req.url === '/api/tags') return json({ models: [{ name: 'qwen3:14b' }] });
-        if (req.url === '/api/show')
-          return json({
-            capabilities: ['completion', 'tools'],
-            model_info: { 'qwen3.context_length': 40960 },
-          });
-        if (req.url === '/api/chat') {
-          const sent = JSON.parse(body) as {
-            tools?: { function: { name: string } }[];
-            messages: { role: string; content: string }[];
-          };
-          const results = sent.messages.filter((m) => m.role === 'tool').map((m) => m.content);
-          const local = sent.messages.some((m) => m.role === 'user' && m.content === 'shop');
-          const call = sent.tools?.some((t) => t.function.name === 'open_page')
-            ? nextCall(results, local)
-            : undefined;
-          res.writeHead(200, { 'content-type': 'application/x-ndjson' });
-          const line = (v: unknown) => res.write(JSON.stringify(v) + '\n');
-          if (call)
-            line({
-              message: { role: 'assistant', content: '', tool_calls: [{ function: call }] },
-              done: false,
-            });
-          else line({ message: { role: 'assistant', content: 'finished' }, done: false });
-          line({ message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop' });
-          return res.end();
-        }
-        res.writeHead(404).end();
-      });
-    });
-    server.once('error', reject);
-    server.listen(OLLAMA, '127.0.0.1', () => resolve(server));
-  });
-
 test.beforeAll(async () => {
-  ollama = await startOllama().catch(() => undefined);
-  site = createServer((req, res) => {
-    hits.push(req.url ?? '');
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE);
-  });
-  await new Promise<void>((r) => site?.listen(PORT, '127.0.0.1', r));
+  ollama = await startOllama(OLLAMA, turn);
+  site = await startSite(PORT, PAGE, hits);
 });
 test.afterAll(() => {
-  ollama?.closeAllConnections();
-  ollama?.close();
+  stopOllama(ollama);
   site?.close();
 });
 
-/** The value of `selector` in the agent's tab (pages live outside Playwright's windows). */
-const field = (app: ElectronApplication, selector: string) =>
-  app.evaluate(
-    async ({ webContents }, [url, selector]) => {
-      const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith(url));
-      return wc ? wc.executeJavaScript(`document.querySelector('${selector}').value`) : 'no-tab';
-    },
-    [SITE, selector] as const,
-  );
-
-/** A new chat with qwen3 and its browser switched on; `local` lets agents reach this computer. */
-async function chatWithBrowser(local: boolean) {
-  const dir = mkdtempSync(join(tmpdir(), 'orquel-agent-'));
-  const app = await electron.launch({
-    args: [MAIN, `--user-data-dir=${dir}`, '--lang=en-US'],
-    env: {
-      ...process.env,
-      ORQUEL_OLLAMA_URL: `http://127.0.0.1:${OLLAMA}`,
-      ORQUEL_BROWSER_LOCAL: local ? '1' : '',
-    },
-  });
-  const close = async () => {
-    await app.close();
-    rmSync(dir, { recursive: true, force: true });
-  };
-  const page = await app.firstWindow();
-  const size = (w: number, h: number) =>
-    app.evaluate(
-      ({ BrowserWindow }, [w, h]) => {
-        const win = BrowserWindow.getAllWindows()[0];
-        win?.unmaximize();
-        win?.setContentSize(w, h);
-      },
-      [w, h] as const,
-    );
-  try {
-    await page.locator('.shell').waitFor();
-    await size(1280, 800);
-    await page.getByRole('button', { name: 'use local models' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'start' }).click();
-    await expect(page.getByRole('contentinfo')).toContainText('ollama');
-    await page.keyboard.press('Control+k');
-    await page
-      .getByRole('dialog', { name: 'model' })
-      .getByRole('option', { name: /qwen3:14b/ })
-      .dblclick();
-    const toggle = page.getByRole('button', { name: 'browser in this chat' });
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  } catch (error) {
-    await close();
-    throw error;
-  }
-  return { app, page, size, close, box: page.getByRole('combobox', { name: 'message' }) };
-}
-
 test('browser agent: reads freely, asks to type and to send, never types a password', async () => {
   test.skip(!ollama, `port ${OLLAMA} is taken`);
-  const { app, page, size, box, close } = await chatWithBrowser(true);
+  const { app, page, size, box, close } = await chatWithBrowser(OLLAMA, true);
   try {
     await box.fill('shop');
     await box.press('Enter');
@@ -166,7 +80,7 @@ test('browser agent: reads freely, asks to type and to send, never types a passw
     await expect(card).toContainText('type into #1 textbox "query"?');
     await expect(card.locator('.approval-preview pre')).toHaveText('orquel');
     await expect(card.locator('.approval-preview pre')).toBeVisible();
-    expect(await field(app, '[name=q]')).toBe('');
+    expect(await field(app, SITE, '[name=q]')).toBe('');
     await page.screenshot({ path: join(SHOTS, '1280-night-agent-type-asks.png') });
     await card.getByRole('button', { name: 'allow once' }).click();
 
@@ -183,9 +97,9 @@ test('browser agent: reads freely, asks to type and to send, never types a passw
     await expect(steps.nth(3)).toHaveAttribute('data-state', 'refused');
     await expect(steps.nth(3)).toContainText('password, card or code field');
     await expect(steps.nth(4)).toHaveAttribute('data-state', 'refused');
-    expect(await field(app, '[name=q]')).toBe('orquel');
-    expect(await field(app, '[name=pw]')).toBe('');
-    expect(hits.filter((h) => h.startsWith('/results'))).toEqual([]);
+    expect(await field(app, SITE, '[name=q]')).toBe('orquel');
+    expect(await field(app, SITE, '[name=pw]')).toBe('');
+    expect(hits.filter((h) => h.includes('/results'))).toEqual([]);
     await page.screenshot({ path: join(SHOTS, '1280-night-agent-steps.png') });
 
     // In the browser: the agents' profile holds the chat's tab, with what it did beside the page.
@@ -228,17 +142,23 @@ test('browser agent: reads freely, asks to type and to send, never types a passw
 
 test('browser agent: never reaches this computer without the test switch', async () => {
   test.skip(!ollama, `port ${OLLAMA} is taken`);
-  const { page, box, close } = await chatWithBrowser(false);
-  const before = hits.length;
+  // rebind.test resolves to nothing for the app's own check, and to this computer for Chromium.
+  const { page, box, close } = await chatWithBrowser(OLLAMA, false, [
+    '--host-resolver-rules=MAP rebind.test 127.0.0.1',
+  ]);
   try {
     await box.fill('elsewhere');
     await box.press('Enter');
-    await expect(page.locator('.turn').last()).toContainText('finished');
-    const step = page.locator('.tool-step');
-    await expect(step).toHaveCount(1);
-    await expect(step).toHaveAttribute('data-state', 'failed');
-    await expect(step).toContainText('this computer or its network');
-    expect(hits.length).toBe(before);
+    // The made-up name takes the system's DNS a few seconds to give up on.
+    await expect(page.locator('.turn').last()).toContainText('finished', { timeout: 30_000 });
+    const steps = page.locator('.tool-step');
+    await expect(steps).toHaveCount(3);
+    for (const i of [0, 1, 2]) {
+      await expect(steps.nth(i)).toHaveAttribute('data-state', 'failed');
+      await expect(steps.nth(i)).toContainText('this computer or its network');
+    }
+    // The page that answered from this computer never reached the model.
+    expect(results.join('\n')).not.toContain('Shop');
   } finally {
     await close();
   }

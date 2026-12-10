@@ -927,7 +927,7 @@
       "timeout": "la página no respondió",
       "no-element": "ya no está en la página",
       "not-editable": "no es un campo de texto",
-      "covered": "tapado por otra cosa de la página"
+      "changed": "cambió después de comprobarlo"
     }
   },
   "approval": {
@@ -1136,6 +1136,10 @@
       "timeout": {
         "title": "el sitio tardó demasiado",
         "body": "el servidor no respondió a tiempo."
+      },
+      "stopped": {
+        "title": "orquel detuvo esta página",
+        "body": "las páginas de los perfiles de agentes nunca envían datos sin tu sí, ni vienen de este equipo o su red."
       },
       "other": {
         "title": "no se pudo abrir la página",

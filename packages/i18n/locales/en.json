@@ -927,7 +927,7 @@
       "timeout": "the page did not answer",
       "no-element": "not on the page any more",
       "not-editable": "not a text field",
-      "covered": "covered by something else on the page"
+      "changed": "it changed after it was checked"
     }
   },
   "approval": {
@@ -1136,6 +1136,10 @@
       "timeout": {
         "title": "the site took too long",
         "body": "the server did not answer in time."
+      },
+      "stopped": {
+        "title": "orquel stopped this page",
+        "body": "pages of the agent profiles never send data you did not say yes to, and never come from this computer or its network."
       },
       "other": {
         "title": "the page could not open",

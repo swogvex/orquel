@@ -2,9 +2,10 @@ import AxeBuilder from '@axe-core/playwright';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { startOllama, stopOllama, type Sent, type Turn } from './agent-helpers';
 
 // File tools end to end, against a fake Ollama that reports tool use: a chat works in a project
 // folder, the model asks to write a file, the card waits for a yes, and only then is it written.
@@ -16,67 +17,26 @@ const PORT = 11499;
 const CONTENT = 'hola\n'.repeat(40) + 'a very long line '.repeat(20);
 let ollama: Server | undefined;
 
-const startOllama = () =>
-  new Promise<Server>((resolve, reject) => {
-    const server = createServer((req, res) => {
-      let body = '';
-      req.on('data', (c: Buffer) => (body += c.toString()));
-      req.on('end', () => {
-        const json = (v: unknown) =>
-          res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(v));
-        if (req.url === '/api/tags') return json({ models: [{ name: 'qwen3:14b' }] });
-        if (req.url === '/api/show')
-          return json({
-            capabilities: ['completion', 'tools'],
-            model_info: { 'qwen3.context_length': 40960 },
-          });
-        if (req.url === '/api/chat') {
-          const sent = JSON.parse(body) as {
-            tools?: unknown[];
-            messages: { role: string; content: string }[];
-          };
-          const answered = sent.messages.some((m) => m.role === 'tool');
-          const asked = sent.messages.filter((m) => m.role === 'user').at(-1)?.content;
-          // "run the script": a command off the list, so it waits for a yes.
-          const call =
-            asked === 'run the script'
-              ? {
-                  name: 'run_command',
-                  arguments: { command: 'node', args: ['hi.js', 'from orquel'] },
-                }
-              : {
-                  name: 'write_file',
-                  arguments: { path: 'docs/notes-from-the-meeting.md', content: CONTENT },
-                };
-          res.writeHead(200, { 'content-type': 'application/x-ndjson' });
-          const line = (v: unknown) => res.write(JSON.stringify(v) + '\n');
-          if (sent.tools && !answered)
-            line({
-              message: {
-                role: 'assistant',
-                content: 'on it',
-                tool_calls: [{ function: call }],
-              },
-              done: false,
-            });
-          else line({ message: { role: 'assistant', content: 'saved' }, done: false });
-          line({ message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop' });
-          return res.end();
-        }
-        res.writeHead(404).end();
-      });
-    });
-    server.once('error', reject);
-    server.listen(PORT, '127.0.0.1', () => resolve(server));
-  });
+// "run the script": a command off the list, so it waits for a yes; anything else writes the notes.
+const turn = ({ messages, tools }: Sent): Turn => {
+  if (!tools.length || messages.some((m) => m.role === 'tool')) return { text: 'saved' };
+  const asked = messages.filter((m) => m.role === 'user').at(-1)?.content;
+  return {
+    text: 'on it',
+    call:
+      asked === 'run the script'
+        ? { name: 'run_command', arguments: { command: 'node', args: ['hi.js', 'from orquel'] } }
+        : {
+            name: 'write_file',
+            arguments: { path: 'docs/notes-from-the-meeting.md', content: CONTENT },
+          },
+  };
+};
 
 test.beforeAll(async () => {
-  ollama = await startOllama().catch(() => undefined);
+  ollama = await startOllama(PORT, turn);
 });
-test.afterAll(() => {
-  ollama?.closeAllConnections();
-  ollama?.close();
-});
+test.afterAll(() => stopOllama(ollama));
 
 const axe = async (page: Page) =>
   expect(

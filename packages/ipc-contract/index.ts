@@ -1149,6 +1149,7 @@ const ElementRef = z.number().int().min(1).max(10_000);
  * What an agent asks of its chat's tab. Each chat has one tab, in the profile of its project (or the
  * agents' general profile); main opens it on the first open_page.
  */
+const BrowseAllow = z.enum(['submit', 'download']).nullable();
 export const BrowseRequest = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('open'),
@@ -1159,13 +1160,20 @@ export const BrowseRequest = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('read'), conversationId: ConversationId }),
   /** What an element is, before acting on it (the core decides whether to ask). */
   z.strictObject({ op: z.literal('inspect'), conversationId: ConversationId, ref: ElementRef }),
-  z.strictObject({ op: z.literal('click'), conversationId: ConversationId, ref: ElementRef }),
+  /** allow: what the user said yes to for this action (anything else the page tries is stopped). */
+  z.strictObject({
+    op: z.literal('click'),
+    conversationId: ConversationId,
+    ref: ElementRef,
+    allow: BrowseAllow,
+  }),
   z.strictObject({
     op: z.literal('type'),
     conversationId: ConversationId,
     ref: ElementRef,
     text: z.string().max(10_000),
     enter: z.boolean(),
+    allow: BrowseAllow,
   }),
 ]);
 export type BrowseRequest = z.infer<typeof BrowseRequest>;
@@ -1231,7 +1239,8 @@ export const DownloadAct = z.strictObject({
 });
 export type DownloadAct = z.infer<typeof DownloadAct>;
 
-export type BrowserLoadError = 'offline' | 'dns' | 'certificate' | 'refused' | 'timeout' | 'other';
+export type BrowserLoadError =
+  'offline' | 'dns' | 'certificate' | 'refused' | 'timeout' | 'stopped' | 'other';
 export type BrowserTab = {
   id: number;
   profile: BrowserProfile;

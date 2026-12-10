@@ -108,7 +108,8 @@ export function zoneIdentifier(url: string): string {
   return lines.join('\r\n') + '\r\n';
 }
 
-export type LoadError = 'offline' | 'dns' | 'certificate' | 'refused' | 'timeout' | 'other';
+export type LoadError =
+  'offline' | 'dns' | 'certificate' | 'refused' | 'timeout' | 'stopped' | 'other';
 
 /** Chromium net error codes, grouped into what the error page explains. */
 export function loadError(code: number): LoadError {
@@ -117,5 +118,7 @@ export function loadError(code: number): LoadError {
   if (code <= -200 && code > -300) return 'certificate';
   if (code === -102 || code === -101 || code === -109) return 'refused';
   if (code === -7 || code === -118) return 'timeout';
+  // Orquel cancelled it: an agent's page sending data, or an address on this computer.
+  if (code === -20) return 'stopped';
   return 'other';
 }

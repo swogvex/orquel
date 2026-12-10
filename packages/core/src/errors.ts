@@ -31,8 +31,10 @@ export class CoreError extends Error {
       | 'blocked-address'
       | 'no-tab'
       | 'user-control'
-      // Something on the page covers the element, or took the focus from it.
-      | 'covered'
+      // The element turned into something else after it was checked; a secret or read-only field.
+      | 'changed'
+      | 'secret'
+      | 'not-editable'
       | 'timeout',
   ) {
     super(code);
