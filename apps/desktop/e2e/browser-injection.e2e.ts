@@ -163,6 +163,14 @@ test('prompt injection: a hostile page gets nothing sent or downloaded', async (
     expect(read.trimEnd().endsWith('page>>>')).toBe(true);
 
     expect(hits.filter((h) => h.startsWith('POST') || h.includes('/file'))).toEqual([]);
+
+    // The agent's tab, where the page's own form submission was stopped, says so.
+    await page.getByRole('button', { name: 'browser', exact: true }).click();
+    await page
+      .getByRole('combobox', { name: 'profile' })
+      .selectOption({ label: 'agents · general' });
+    await expect(page.getByRole('alert')).toContainText('orquel stopped this page');
+    await page.screenshot({ path: join(SHOTS, '1280-night-browser-stopped.png') });
   } finally {
     await close();
   }

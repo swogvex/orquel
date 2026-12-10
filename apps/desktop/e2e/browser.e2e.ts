@@ -206,3 +206,79 @@ test('browse, block trackers, pop-ups as tabs, quarantined downloads', async () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('browser screens at 150 % text, night and day, by keyboard only', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-browser-'));
+  const app = await electron.launch({
+    // Windows display scaling at 150 %.
+    args: [
+      MAIN,
+      `--user-data-dir=${join(dir, 'data')}`,
+      '--lang=en-US',
+      '--force-device-scale-factor=1.5',
+    ],
+  });
+  const shots = async (name: string) => {
+    for (const [w, h] of [
+      [960, 640],
+      [1280, 800],
+      [1920, 1080],
+    ] as const) {
+      await app.evaluate(
+        ({ BrowserWindow }, [w, h]) => {
+          const win = BrowserWindow.getAllWindows()[0];
+          win?.unmaximize();
+          win?.setContentSize(w, h);
+        },
+        [w, h] as const,
+      );
+      await page.waitForTimeout(200);
+      expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+      const theme = await page.locator('html').getAttribute('data-theme');
+      await page.screenshot({ path: join(SHOTS, `${w}-${theme}-${name}-150.png`) });
+    }
+  };
+  const page = await app.firstWindow();
+  try {
+    expect(await page.evaluate('devicePixelRatio')).toBeGreaterThanOrEqual(1.5);
+    for (const theme of ['night', 'day'] as const) {
+      await page.getByRole('button', { name: 'settings', exact: true }).click();
+      await page
+        .getByRole('navigation', { name: 'settings sections' })
+        .getByRole('button', { name: 'appearance' })
+        .click();
+      await page
+        .getByRole('radiogroup', { name: 'theme' })
+        .getByText(theme, { exact: true })
+        .click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await page.getByRole('button', { name: 'browser', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      if (theme === 'night') {
+        await expect(page.getByRole('heading', { name: 'personal' })).toBeVisible();
+        await shots('browser-empty');
+        // Keyboard only: Ctrl T, type the address, Enter; Ctrl L comes back to the address.
+        await page.keyboard.press('Control+t');
+        const address = page.getByRole('textbox', { name: 'address or search' });
+        await expect(address).toBeFocused();
+        await page.keyboard.type(`${SITE}/`);
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('tab', { name: 'Home page' })).toBeVisible();
+        await page.keyboard.press('Control+t');
+        await page.keyboard.type(`127.0.0.1:${PORT + 1}/`);
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('alert')).toContainText('could not connect');
+        await page.keyboard.press('Control+l');
+        await expect(address).toBeFocused();
+      }
+      await page.getByRole('tab', { name: 'Home page' }).click();
+      await shots('browser');
+      await page.getByRole('tab', { name: /could not connect|127\.0\.0\.1/ }).click();
+      await expect(page.getByRole('alert')).toBeVisible();
+      await shots('browser-error');
+    }
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

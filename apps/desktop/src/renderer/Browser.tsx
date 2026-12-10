@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type {
@@ -235,6 +235,8 @@ export function BrowserPage({
   const draft = typed && typed.tab === active?.id ? typed.text : null;
   const setDraft = (text: string | null) =>
     setTyped(text === null || !active ? null : { tab: active.id, text });
+  // Ctrl T: the tab whose address bar holds what is typed until the new tab arrives.
+  const carry = useRef<number | null>(null);
   // One side column at a time: the downloads, or what the agent of the tab on screen did.
   const [side, setSide] = useState<'downloads' | 'agent' | null>(null);
   const seenDownloads = useRef(state.downloads.length);
@@ -297,8 +299,14 @@ export function BrowserPage({
   useEffect(() => () => void window.orquel.browser.show(null), []);
 
   // A new tab puts the cursor in the address bar.
-  useEffect(() => {
-    if (active && !active.url) address.current?.focus();
+  // Before the next keystroke can land: a plain effect let one in, keyed to the new tab, and dropped it.
+  useLayoutEffect(() => {
+    if (active && !active.url) {
+      const from = carry.current;
+      carry.current = null;
+      setTyped((t) => (t && t.tab === from ? { tab: active.id, text: t.text } : null));
+      address.current?.focus();
+    }
   }, [active?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- on tab change only
 
   // Browser keys while the app (not the page) has the focus; pages hand theirs over through main.
@@ -308,6 +316,10 @@ export function BrowserPage({
       const key = e.key.toLowerCase();
       if (key === 't' && !e.shiftKey) {
         e.preventDefault();
+        // Typing starts at once; the new tab takes it over when it arrives.
+        carry.current = active?.id ?? null;
+        address.current?.focus();
+        address.current?.select();
         void model.open();
       } else if (key === 'w' && !e.shiftKey && active) {
         e.preventDefault();
