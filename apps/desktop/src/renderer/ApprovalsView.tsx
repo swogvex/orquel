@@ -1,11 +1,10 @@
-import { visibleText } from '@orquel/ipc-contract';
+import { ToolName, visibleText } from '@orquel/ipc-contract';
 import type {
   ActivityQuery,
   ActivityRow,
   Approval,
   Project,
   ProviderId,
-  ToolName,
 } from '@orquel/ipc-contract';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +13,7 @@ import { formatWhen } from './format';
 import { PROVIDERS, providerOf } from './providers';
 
 type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: T };
-const ACTIONS: ToolName[] = ['list_files', 'read_file', 'write_file', 'delete_file', 'run_command'];
+const ACTIONS = ToolName.options;
 const DECISIONS = ['free', 'allowed', 'denied', 'blocked'] as const;
 const SINCE = { all: null, today: 0, week: 7, month: 30 } as const;
 type Since = keyof typeof SINCE;

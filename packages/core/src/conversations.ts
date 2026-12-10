@@ -200,10 +200,18 @@ export function getConversation(db: Db, id: string): ConversationDetail {
           effort: row.effort,
         }
       : null;
-  const { project_id: projectId } = db
-    .prepare('SELECT project_id FROM conversations WHERE id = ?')
-    .get(id) as { project_id: string | null };
-  return { ...summary(row), choice, turns, projectId };
+  const { project_id: projectId, browser } = db
+    .prepare('SELECT project_id, browser FROM conversations WHERE id = ?')
+    .get(id) as { project_id: string | null; browser: number };
+  return { ...summary(row), choice, turns, projectId, browser: browser === 1 };
+}
+
+/** Lets the conversation's model open and use web pages (browser tools), or stops it. */
+export function setConversationBrowser(db: Db, id: string, browser: boolean): void {
+  const changed = db
+    .prepare('UPDATE conversations SET browser = ? WHERE id = ?')
+    .run(browser ? 1 : 0, id).changes;
+  if (!changed) throw new CoreError('not-found');
 }
 
 /** Lets the conversation's model work in a project folder (with file tools), or stops it. */

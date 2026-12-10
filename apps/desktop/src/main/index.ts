@@ -31,6 +31,7 @@ import {
   ConnectInput,
   ConversationId,
   ConversationProjectInput,
+  ConversationBrowserInput,
   ActivityQuery,
   AllowlistEntryInput,
   ApprovalAnswerInput,
@@ -535,6 +536,10 @@ function registerProviderIpc(
     const { id, projectId } = parse(ConversationProjectInput, input);
     await core.request({ cmd: 'conversations.setProject', id, projectId });
   });
+  onCore(CH.conversationsSetBrowser, async (input) => {
+    const { id, browser } = parse(ConversationBrowserInput, input);
+    await core.request({ cmd: 'conversations.setBrowser', id, browser });
+  });
   onCore(CH.approvalsAnswer, async (input) => {
     const { id, answer } = parse(ApprovalAnswerInput, input);
     await core.request({ cmd: 'approvals.answer', id, answer });
@@ -774,7 +779,11 @@ void app.whenReady().then(async () => {
       return null;
     });
   dbKeyReady = dbKey;
-  core = startCore(userData, dbKey, forwardChat, broadcastChange);
+  core = startCore(userData, dbKey, forwardChat, broadcastChange, async (request) => {
+    // The core already checked the rules; the tabs live in the main window.
+    if (!browser) throw new Error('no-tab');
+    return browser.agent(request);
+  });
   registerIpc();
   // The "system" theme follows Windows; keep the resize background in step with it.
   nativeTheme.on('updated', syncBackground);

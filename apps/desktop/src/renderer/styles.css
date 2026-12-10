@@ -3028,6 +3028,25 @@ abbr.palette-cap {
 .chat-project select:hover {
   color: var(--ink);
 }
+/* The chat's browser switch: the dot turns turquoise when its model may use pages. */
+.chat-browser {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.chat-browser-dot {
+  inline-size: 6px;
+  block-size: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+}
+.chat-browser[aria-pressed='true'] {
+  color: var(--ink);
+}
+.chat-browser[aria-pressed='true'] .chat-browser-dot {
+  border-color: var(--live);
+  background: var(--live);
+}
 /* One line per call; columns shared by every line (subgrid) so paths line up and never overlap. */
 .tool-steps {
   display: grid;
@@ -3678,12 +3697,12 @@ abbr.palette-cap {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.browser-downloads-toggle {
+.browser-side-toggle {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
 }
-.browser-downloads-toggle[aria-pressed='true'] {
+.browser-side-toggle[aria-pressed='true'] {
   color: var(--ink);
 }
 .browser-count {
@@ -3698,7 +3717,8 @@ abbr.palette-cap {
 }
 .browser-profile .field {
   inline-size: auto;
-  max-inline-size: 22ch;
+  /* "agents · general" whole, with the arrow; a long project name is cut. */
+  max-inline-size: 28ch;
   min-block-size: 32px;
   padding-block: 0;
   text-overflow: ellipsis;
@@ -3773,6 +3793,47 @@ abbr.palette-cap {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.browser-agent-hand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.browser-agent-held {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ink);
+}
+.browser-agent-subtitle {
+  margin: var(--space-2) 0 0;
+  color: var(--mute);
+  font-size: var(--text-11);
+  font-weight: inherit;
+}
+.browser-agent-actions {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.browser-agent-action {
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--line);
+}
+.browser-agent-op {
+  color: var(--ink);
+}
+.browser-agent-detail {
+  color: var(--mute);
+  font-size: var(--text-11);
+}
+.tab-agent {
+  flex: none;
+  color: var(--live);
+  font-size: var(--text-11);
 }
 .browser-download {
   display: grid;

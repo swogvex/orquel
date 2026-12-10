@@ -16,13 +16,23 @@ import type { Db } from './storage/db';
 
 /** What each mode allows when no rule says otherwise. Deleting always asks; the network stays shut. */
 export const MODE_DEFAULTS: Record<PermissionMode, Record<PermissionCategory, PermissionValue>> = {
-  askAll: { read: 'ask', write: 'ask', delete: 'ask', execute: 'ask', network: 'blocked' },
+  askAll: {
+    read: 'ask',
+    write: 'ask',
+    delete: 'ask',
+    execute: 'ask',
+    network: 'blocked',
+    browse: 'ask',
+    act: 'ask',
+  },
   askSensitive: {
     read: 'free',
     write: 'ask',
     delete: 'ask',
     execute: 'allowlist',
     network: 'blocked',
+    browse: 'free',
+    act: 'ask',
   },
   autonomous: {
     read: 'free',
@@ -30,6 +40,8 @@ export const MODE_DEFAULTS: Record<PermissionMode, Record<PermissionCategory, Pe
     delete: 'ask',
     execute: 'allowlist',
     network: 'blocked',
+    browse: 'free',
+    act: 'free',
   },
 };
 
@@ -111,7 +123,8 @@ const SENSITIVE: readonly PermissionCategory[] = ['delete', 'execute', 'network'
 
 export interface DecideInput {
   provider: ProviderId;
-  projectId: string;
+  /** null: a browser action in a chat without a project (provider and global rules apply). */
+  projectId: string | null;
   category: PermissionCategory;
   /** The agent has read untrusted content (files, tool output, web) in this run. */
   untrusted: boolean;
@@ -133,7 +146,7 @@ export function decide(db: Db, input: DecideInput): Decision {
   const { value, from } = resolve(
     db,
     [
-      { kind: 'project', id: input.projectId },
+      ...(input.projectId ? [{ kind: 'project' as const, id: input.projectId }] : []),
       { kind: 'provider', id: input.provider },
       { kind: 'global' },
     ],

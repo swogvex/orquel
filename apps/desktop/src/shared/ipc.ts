@@ -118,6 +118,7 @@ export const CH = {
   permissionsSet: 'permissions:set',
   permissionsSetMode: 'permissions:set-mode',
   conversationsSetProject: 'conversations:set-project',
+  conversationsSetBrowser: 'conversations:set-browser',
   approvalsAnswer: 'approvals:answer',
   approvalsList: 'approvals:list',
   approvalsChanged: 'approvals:changed',
@@ -202,6 +203,7 @@ export interface OrquelApi {
     get(id: string): Promise<ConversationDetail>;
     /** Lets the conversation's model work in a project with file tools; null = chat only. */
     setProject(id: string, projectId: string | null): Promise<void>;
+    setBrowser(id: string, browser: boolean): Promise<void>;
     /** Rename, pin or archive. */
     update(input: ConversationUpdate): Promise<void>;
     /** To the trash (emptied after 30 days). */

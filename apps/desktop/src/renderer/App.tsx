@@ -311,6 +311,10 @@ export function App({ initial }: { initial: Settings }) {
       dispatch({ type: 'setChoice', tabId: tab.id, choice: next });
   };
   const openConnect = (provider?: ProviderId) => setConnect({ open: true, provider });
+  const openChat = (id: string) => {
+    dispatch({ type: 'open', conversationId: id, inNewTab: false });
+    update({ section: 'conversations' });
+  };
   const openCompare = () => {
     update({ section: 'conversations' });
     dispatch({
@@ -559,19 +563,14 @@ export function App({ initial }: { initial: Settings }) {
           </div>
         ) : section === 'approvals' && !damaged ? (
           <div className="settings-page">
-            <ApprovalsView
-              onOpenConversation={(id) => {
-                dispatch({ type: 'open', conversationId: id, inNewTab: false });
-                update({ section: 'conversations' });
-              }}
-            />
+            <ApprovalsView onOpenConversation={openChat} />
           </div>
         ) : section === 'tasks' && !damaged ? (
           <div className="settings-page">
             <TasksView accounts={accountList} />
           </div>
         ) : inBrowser ? (
-          <BrowserPage model={browser} />
+          <BrowserPage model={browser} onOpenChat={openChat} />
         ) : section === 'usage' ? (
           <div className="settings-page usage-page">
             <UsageView onCompare={openCompare} />

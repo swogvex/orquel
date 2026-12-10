@@ -2,8 +2,14 @@ import { app, session, shell, WebContentsView, type BrowserWindow, type Session 
 import { randomUUID } from 'node:crypto';
 import { constants, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { copyFile, link, mkdir, unlink, writeFile } from 'node:fs/promises';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { join } from 'node:path';
+import { isPrivateIp } from '@orquel/ipc-contract';
 import type {
+  BrowseElement,
+  BrowseRequest,
+  BrowserAction,
   BrowserCommand,
   BrowserDownload,
   BrowserKey,
@@ -24,6 +30,7 @@ import {
   toUrl,
   zoneIdentifier,
 } from './browser-rules';
+import { devtools, type Ref } from './browser-agent';
 
 /** Deluge cap: tabs across every profile. */
 export const MAX_TABS = 40;
@@ -36,7 +43,19 @@ const APP_KEYS = new Set(['k', 't', 'w', 'l', ',', 'tab']);
 /** With Shift: search the conversations, and the kill switch that pauses every agent. */
 const APP_SHIFT_KEYS = new Set(['f', 'p']);
 
-type Tab = { state: BrowserTab; view: WebContentsView };
+/** A chat's agent in its tab: numbered elements of its last read, and actions waiting for the user. */
+type AgentTab = {
+  conversationId: string;
+  refs: Map<number, Ref>;
+  waiters: Set<(ok: boolean) => void>;
+  tools: ReturnType<typeof devtools>;
+};
+type Tab = { state: BrowserTab; view: WebContentsView; agent?: AgentTab };
+/** How long an agent's action waits while the user holds its tab. */
+const CONTROL_WAIT_MS = 10 * 60_000;
+/** Loading a page for an agent, and what a click or Enter may start. */
+const LOAD_MS = 30_000;
+const SETTLE_MS = 15_000;
 type Download = BrowserDownload & {
   file: string;
   url: string;
@@ -69,6 +88,30 @@ export function createBrowser(host: Host) {
   let nextId = 1;
   let shown: Tab | null = null;
   let trackers: Set<string> | null = null;
+  /** Each chat's tab. */
+  const agentTabs = new Map<string, Tab>();
+  // Tests only: the prompt-injection pages are served on this PC. Ignored in packaged builds.
+  const allowLocal = !app.isPackaged && process.env['ORQUEL_BROWSER_LOCAL'] === '1';
+  const verdicts = new Map<string, { blocked: boolean; at: number }>();
+  /**
+   * Agent profiles never reach this PC or its network (a router page, Ollama, a dev server): a
+   * literal private address, localhost, or a name that resolves to one.
+   */
+  async function blockedHost(name: string): Promise<boolean> {
+    if (allowLocal) return false;
+    const h = name.replace(/^\[|\]$/g, '').toLowerCase();
+    if (h === 'localhost' || h.endsWith('.localhost')) return true;
+    if (isIP(h)) return isPrivateIp(h);
+    const known = verdicts.get(h);
+    if (known && Date.now() - known.at < 60_000) return known.blocked;
+    const blocked = await lookup(h, { all: true }).then(
+      (all) => all.some((a) => isPrivateIp(a.address)),
+      () => false,
+    );
+    if (verdicts.size > 2000) verdicts.clear();
+    verdicts.set(h, { blocked, at: Date.now() });
+    return blocked;
+  }
 
   // Nothing waits in quarantine from an earlier run: what was not kept then is gone.
   rmSync(quarantine, { recursive: true, force: true });
@@ -119,18 +162,18 @@ export function createBrowser(host: Host) {
     s.webRequest.onBeforeRequest(
       { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
       (d, callback) => {
-        if (d.resourceType === 'mainFrame') return callback({});
         const tab = d.webContentsId === undefined ? undefined : byContents.get(d.webContentsId);
         const target = hostOf(d.url);
         const page = tab?.state.url ? hostOf(tab.state.url) : null;
-        if (target && isTracker(trackerList(), target, page)) {
+        if (d.resourceType !== 'mainFrame' && target && isTracker(trackerList(), target, page)) {
           if (tab) {
             tab.state.blocked++;
             changed();
           }
           return callback({ cancel: true });
         }
-        callback({});
+        if (profile === 'personal' || !target) return callback({});
+        void blockedHost(target).then((blocked) => callback({ cancel: blocked }));
       },
     );
     s.on('will-download', (event, item) => {
@@ -194,9 +237,13 @@ export function createBrowser(host: Host) {
         safeDialogs: true,
         navigateOnDragDrop: false,
         autoplayPolicy: 'document-user-activation-required',
+        // An agent's tab keeps working while it is not on screen.
+        backgroundThrottling: false,
       },
     });
     view.setBackgroundColor('#ffffff');
+    // A size before it is first shown, so a page an agent opens off screen lays out like a window.
+    view.setBounds({ x: 0, y: 0, width: 1280, height: 800 });
     const wc = view.webContents;
     const tab: Tab = {
       view,
@@ -211,6 +258,7 @@ export function createBrowser(host: Host) {
         blocked: 0,
         error: null,
         crashed: false,
+        agent: null,
       },
     };
     tabs.set(tab.state.id, tab);
@@ -256,6 +304,8 @@ export function createBrowser(host: Host) {
     wc.on('did-navigate', (e, url) => {
       s.title = '';
       s.blocked = 0;
+      // The numbers of the last read belong to the page that was there.
+      tab.agent?.refs.clear();
       onUrl(e, url);
     });
     wc.on('did-navigate-in-page', (e, url, isMainFrame) => isMainFrame && onUrl(e, url));
@@ -307,6 +357,10 @@ export function createBrowser(host: Host) {
   function close(tab: Tab) {
     if (shown === tab) show(null);
     tabs.delete(tab.state.id);
+    if (tab.agent) {
+      agentTabs.delete(tab.agent.conversationId);
+      for (const wake of [...tab.agent.waiters]) wake(false);
+    }
     if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     changed();
   }
@@ -355,8 +409,137 @@ export function createBrowser(host: Host) {
     } else if (c.type === 'stop') wc.stop();
     else if (c.type === 'close') close(tab);
     else if (c.type === 'focus') wc.focus();
+    else if ((c.type === 'control' || c.type === 'release') && tab.agent && tab.state.agent) {
+      tab.state.agent.controlled = c.type === 'control';
+      if (c.type === 'release') for (const wake of [...tab.agent.waiters]) wake(true);
+    }
     changed();
     return tab.state.id;
+  }
+
+  /** Resolves once the user gives the tab back (at once when they do not hold it). */
+  function released(tab: Tab): Promise<void> {
+    const agent = tab.agent;
+    if (!agent || !tab.state.agent?.controlled) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const wake = (ok: boolean) => {
+        clearTimeout(timer);
+        agent.waiters.delete(wake);
+        if (ok) resolve();
+        else reject(new Error(tabs.has(tab.state.id) ? 'user-control' : 'no-tab'));
+      };
+      const timer = setTimeout(() => wake(false), CONTROL_WAIT_MS);
+      agent.waiters.add(wake);
+    });
+  }
+
+  /** Waits for what a click or Enter started to finish loading (or for nothing to start). */
+  async function settle(wc: Electron.WebContents) {
+    await new Promise((r) => setTimeout(r, 400));
+    if (!wc.isDestroyed() && wc.isLoading())
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, SETTLE_MS);
+        wc.once('did-stop-loading', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+  }
+
+  const where = (tab: Tab) =>
+    `Title: ${tab.state.title || '(none)'}\nAddress: ${tab.state.url ?? '(none)'}`;
+
+  /** Opens the chat's tab on its first open_page (or a new one when its profile changed). */
+  function agentTab(req: Extract<BrowseRequest, { op: 'open' }>): Tab {
+    let tab = agentTabs.get(req.conversationId);
+    if (tab && tab.state.profile !== req.profile) {
+      close(tab);
+      tab = undefined;
+    }
+    if (tab) return tab;
+    const id = open(req.profile, null);
+    tab = id === null ? undefined : tabs.get(id);
+    if (!tab) throw new Error('failed');
+    tab.agent = {
+      conversationId: req.conversationId,
+      refs: new Map(),
+      waiters: new Set(),
+      tools: devtools(tab.view.webContents),
+    };
+    tab.state.agent = { conversationId: req.conversationId, controlled: false, actions: [] };
+    agentTabs.set(req.conversationId, tab);
+    return tab;
+  }
+
+  /**
+   * One action of a chat's agent, asked by the core after it checked the rules (and the user said
+   * yes where needed). Each chat has one tab, in its project's profile or the agents' general one.
+   */
+  async function agent(
+    req: BrowseRequest,
+  ): Promise<{ text: string; element: BrowseElement | null }> {
+    if (req.op === 'open') {
+      const target = hostOf(req.url);
+      if (!isWeb(req.url) || !target || (await blockedHost(target)))
+        throw new Error('blocked-address');
+    }
+    const tab = req.op === 'open' ? agentTab(req) : agentTabs.get(req.conversationId);
+    const a = tab?.agent;
+    if (!tab || !a || !tab.state.agent || tab.view.webContents.isDestroyed())
+      throw new Error('no-tab');
+    await released(tab);
+    const wc = tab.view.webContents;
+    const ref = req.op === 'open' || req.op === 'read' ? undefined : a.refs.get(req.ref);
+    if (req.op === 'inspect') return { text: '', element: ref ? await a.tools.inspect(ref) : null };
+    if ((req.op === 'click' || req.op === 'type') && !ref) throw new Error('not-found');
+
+    const label = ref && 'ref' in req ? `#${req.ref} ${ref.role} ${ref.name}`.trim() : '';
+    const action: BrowserAction = {
+      op: req.op,
+      detail: (req.op === 'open' ? req.url : label).slice(0, 300),
+      state: 'running',
+    };
+    const actions = tab.state.agent.actions;
+    actions.push(action);
+    if (actions.length > 30) actions.shift();
+    changed();
+    try {
+      let text: string;
+      if (req.op === 'open') {
+        const state: BrowserTab = tab.state;
+        state.url = req.url;
+        state.error = null;
+        let failed = false;
+        await Promise.race([
+          wc.loadURL(req.url).catch(() => (failed = true)),
+          new Promise((r) => setTimeout(r, LOAD_MS)),
+        ]);
+        text = failed
+          ? `The page could not open (${(tab.state as BrowserTab).error?.kind ?? 'error'}).\n${where(tab)}`
+          : `Opened.\n${where(tab)}\nUse read_page to see it.`;
+      } else if (req.op === 'read') {
+        const read = await a.tools.read();
+        a.refs = read.refs;
+        text = `${where(tab)}\n\n${read.text || '(no text)'}`;
+      } else if (req.op === 'click' && ref) {
+        await a.tools.click(ref);
+        await settle(wc);
+        text = `Clicked ${label}.\n${where(tab)}`;
+      } else if (req.op === 'type' && ref) {
+        await a.tools.type(ref, req.text, req.enter);
+        if (req.enter) await settle(wc);
+        text = `Typed into ${label}${req.enter ? ' and pressed Enter' : ''}.\n${where(tab)}`;
+      } else throw new Error('failed');
+      action.state = 'done';
+      return { text, element: null };
+    } catch (error) {
+      action.state = 'failed';
+      const code = error instanceof Error ? error.message : '';
+      throw new Error(code === 'timeout' || code === 'covered' ? code : 'failed');
+    } finally {
+      setTimeout(() => void a.tools.hideHighlight(), 1500);
+      changed();
+    }
   }
 
   /** Downloads being kept or discarded: a second click does nothing meanwhile. */
@@ -417,6 +600,7 @@ export function createBrowser(host: Host) {
     run,
     show,
     act,
+    agent,
     state: snapshot,
     /** Whether these web contents are a browser tab (they navigate; app windows never do). */
     owns: (s: Session) => [...sessions.values()].includes(s),

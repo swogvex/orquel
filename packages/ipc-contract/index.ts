@@ -258,6 +258,8 @@ export const ChatSendInput = z.strictObject({
   editOf: z.uuid().nullable().optional(),
   /** A new chat's project, picked before its first message (later changes: conversations.setProject). */
   projectId: z.uuid().nullable().optional(),
+  /** A new chat's browser switch, set before its first message (later: conversations.setBrowser). */
+  browser: z.boolean().optional(),
 });
 export type ChatSendInput = z.infer<typeof ChatSendInput>;
 
@@ -390,22 +392,27 @@ export const ConversationList = z.strictObject({
 });
 export type ConversationList = z.infer<typeof ConversationList>;
 
-/** File tools an API model may call in a chat that works in a project. */
+/** Tools an API model may call: files in a chat's project, web pages when its browser is on. */
 export const ToolName = z.enum([
   'list_files',
   'read_file',
   'write_file',
   'delete_file',
   'run_command',
+  'open_page',
+  'read_page',
+  'click',
+  'type_text',
 ]);
 export type ToolName = z.infer<typeof ToolName>;
 /** One tool call as the chat shows it, from asking to its end. */
 export const ToolStep = z.strictObject({
   id: z.string().min(1).max(200),
   tool: ToolName,
-  /** Inside the project, as the model gave it (already checked when it is not 'refused'). */
+  /** Inside the project, as the model gave it (already checked when it is not 'refused'); for the
+   *  browser, the page address or the element acted on. */
   path: z.string().max(1000),
-  category: z.enum(['read', 'write', 'delete', 'execute', 'network']),
+  category: z.enum(['read', 'write', 'delete', 'execute', 'network', 'browse', 'act']),
   state: z.enum(['asking', 'running', 'done', 'refused', 'failed']),
   /** Commands: the line as the user reads it, its output (end kept) and exit code. */
   command: z.string().max(5000).nullable().default(null),
@@ -457,6 +464,8 @@ export const ConversationDetail = z.strictObject({
   turns: z.array(StoredTurn),
   /** The project folder its model may work in (with file tools); null = chat only. */
   projectId: z.uuid().nullable(),
+  /** Its model may open and use web pages (browser tools). */
+  browser: z.boolean(),
 });
 export type ConversationDetail = z.infer<typeof ConversationDetail>;
 
@@ -638,7 +647,16 @@ export const ProjectIsolateInput = z.strictObject({ id: ProjectId, isolate: z.bo
 /** askAll: everything asks; askSensitive: the defaults below; autonomous: writes in projects free. */
 export const PermissionMode = z.enum(['askAll', 'askSensitive', 'autonomous']);
 export type PermissionMode = z.infer<typeof PermissionMode>;
-export const PermissionCategory = z.enum(['read', 'write', 'delete', 'execute', 'network']);
+/** browse: open and read web pages; act: click and type in them (sending a form always asks). */
+export const PermissionCategory = z.enum([
+  'read',
+  'write',
+  'delete',
+  'execute',
+  'network',
+  'browse',
+  'act',
+]);
 export type PermissionCategory = z.infer<typeof PermissionCategory>;
 /** allowlist: commands on the allow list run free, the rest ask (execute only). */
 export const PermissionValue = z.enum(['free', 'ask', 'blocked', 'allowlist']);
@@ -653,6 +671,8 @@ export const PERMISSION_CHOICES: Record<PermissionCategory, readonly PermissionV
   delete: ['ask', 'blocked'],
   execute: ['allowlist', 'ask', 'blocked'],
   network: ['ask', 'blocked'],
+  browse: ['free', 'ask', 'blocked'],
+  act: ['free', 'ask', 'blocked'],
 };
 export const PermissionScope = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('global') }),
@@ -793,6 +813,10 @@ export const ConversationProjectInput = z.strictObject({
   id: ConversationId,
   projectId: ProjectId.nullable(),
 });
+export const ConversationBrowserInput = z.strictObject({
+  id: ConversationId,
+  browser: z.boolean(),
+});
 export const ApprovalAnswerInput = z.strictObject({
   id: z.uuid(),
   answer: z.enum(['once', 'always', 'deny']),
@@ -803,7 +827,8 @@ export const Approval = z.strictObject({
   createdAt: z.number(),
   provider: ProviderId,
   model: z.string(),
-  projectId: z.string(),
+  /** null: a browser action outside any project. */
+  projectId: z.string().nullable(),
   conversationId: z.string().nullable(),
   taskId: z.string().nullable(),
   /** The answer (or task step) that asked. */
@@ -995,6 +1020,7 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('permissions.set'), input: PermissionSetInput }),
   z.strictObject({ cmd: z.literal('permissions.setMode'), mode: PermissionMode }),
   z.strictObject({ cmd: z.literal('conversations.setProject'), ...ConversationProjectInput.shape }),
+  z.strictObject({ cmd: z.literal('conversations.setBrowser'), ...ConversationBrowserInput.shape }),
   z.strictObject({ cmd: z.literal('approvals.answer'), ...ApprovalAnswerInput.shape }),
   z.strictObject({ cmd: z.literal('approvals.list') }),
   z.strictObject({ cmd: z.literal('allowlist.list') }),
@@ -1041,6 +1067,7 @@ export const CoreResult = {
   'permissions.set': PermissionView,
   'permissions.setMode': z.null(),
   'conversations.setProject': z.null(),
+  'conversations.setBrowser': z.null(),
   'approvals.answer': z.null(),
   'approvals.list': z.array(Approval),
   'allowlist.list': z.array(z.string()),
@@ -1093,6 +1120,13 @@ export const TasksChanged = z.strictObject({
 });
 export type TasksChanged = z.infer<typeof TasksChanged>;
 
+/** Cookie jars: the user's own, one per project for agents, and one for agents without a project. */
+export const BrowserProfile = z.union([
+  z.enum(['personal', 'agent']),
+  z.string().regex(/^project:[0-9a-f-]{36}$/),
+]);
+export type BrowserProfile = z.infer<typeof BrowserProfile>;
+
 export const CoreEvent = z.discriminatedUnion('event', [
   z.strictObject({ event: z.literal('chat'), data: ChatEvent }),
   z.strictObject({ event: z.literal('tasks'), data: TasksChanged }),
@@ -1101,8 +1135,63 @@ export const CoreEvent = z.discriminatedUnion('event', [
     event: z.literal('trash'),
     data: z.strictObject({ id: z.uuid(), path: z.string().min(3).max(4096) }),
   }),
+  // An agent's browser action: only main has the pages; main answers BrowseDone.
+  z.strictObject({
+    event: z.literal('browse'),
+    data: z.strictObject({ id: z.uuid(), request: z.lazy(() => BrowseRequest) }),
+  }),
 ]);
 export const TrashDone = z.strictObject({ trashed: z.uuid(), ok: z.boolean() });
+
+/** An element of a page as the agent may act on it: its number in the last read_page. */
+const ElementRef = z.number().int().min(1).max(10_000);
+/**
+ * What an agent asks of its chat's tab. Each chat has one tab, in the profile of its project (or the
+ * agents' general profile); main opens it on the first open_page.
+ */
+export const BrowseRequest = z.discriminatedUnion('op', [
+  z.strictObject({
+    op: z.literal('open'),
+    conversationId: ConversationId,
+    profile: BrowserProfile,
+    url: z.string().min(1).max(4096),
+  }),
+  z.strictObject({ op: z.literal('read'), conversationId: ConversationId }),
+  /** What an element is, before acting on it (the core decides whether to ask). */
+  z.strictObject({ op: z.literal('inspect'), conversationId: ConversationId, ref: ElementRef }),
+  z.strictObject({ op: z.literal('click'), conversationId: ConversationId, ref: ElementRef }),
+  z.strictObject({
+    op: z.literal('type'),
+    conversationId: ConversationId,
+    ref: ElementRef,
+    text: z.string().max(10_000),
+    enter: z.boolean(),
+  }),
+]);
+export type BrowseRequest = z.infer<typeof BrowseRequest>;
+export const BrowseElement = z.strictObject({
+  role: z.string().max(64),
+  name: z.string().max(300),
+  /** Sends a form (a submit control): always asks. */
+  submit: z.boolean(),
+  /** Starts a download (a link with `download`): always asks. */
+  download: z.boolean(),
+  /** A password, card or one-time code field: agents never type there. */
+  secret: z.boolean(),
+  /** Text can be typed into it. */
+  editable: z.boolean(),
+});
+export type BrowseElement = z.infer<typeof BrowseElement>;
+export const BrowseDone = z.strictObject({
+  browsed: z.uuid(),
+  ok: z.boolean(),
+  /** What the model reads back (page text, the result of an action). */
+  text: z.string().max(80_000),
+  element: BrowseElement.nullable(),
+  /** ok false: a short code (blocked-address, no-tab, gone, user-control, timeout, failed). */
+  error: z.string().max(64).nullable(),
+});
+export type BrowseDone = z.infer<typeof BrowseDone>;
 
 /** First message main sends to the core: where its data lives. */
 /** `dbKey` is null when main could not read the database key; the core then stays locked. */
@@ -1116,12 +1205,6 @@ export const CoreInit = z.strictObject({
 
 // ── integrated browser (main process only; pages never reach the core) ──
 
-/** Cookie jars: the user's own, one per project for agents, and one for agents without a project. */
-export const BrowserProfile = z.union([
-  z.enum(['personal', 'agent']),
-  z.string().regex(/^project:[0-9a-f-]{36}$/),
-]);
-export type BrowserProfile = z.infer<typeof BrowserProfile>;
 export const BrowserTabId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const BrowserRect = z.strictObject({
   x: z.number().finite().min(0).max(20_000),
@@ -1136,7 +1219,8 @@ export const BrowserCommand = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('open'), profile: BrowserProfile }),
   z.strictObject({ type: z.literal('navigate'), tab: BrowserTabId, input: z.string().max(4096) }),
   z.strictObject({
-    type: z.enum(['back', 'forward', 'reload', 'stop', 'close', 'focus']),
+    // control: the user takes an agent's tab (its next actions wait); release gives it back.
+    type: z.enum(['back', 'forward', 'reload', 'stop', 'close', 'focus', 'control', 'release']),
     tab: BrowserTabId,
   }),
 ]);
@@ -1161,6 +1245,18 @@ export type BrowserTab = {
   blocked: number;
   error: { kind: BrowserLoadError; code: number; url: string } | null;
   crashed: boolean;
+  /** A chat's agent works in this tab: what it did (newest last) and whether the user holds it. */
+  agent: {
+    conversationId: string;
+    controlled: boolean;
+    actions: BrowserAction[];
+  } | null;
+};
+export type BrowserAction = {
+  op: 'open' | 'read' | 'click' | 'type';
+  /** The address opened, or the element acted on. */
+  detail: string;
+  state: 'running' | 'done' | 'failed';
 };
 export type BrowserDownload = {
   id: string;

@@ -68,9 +68,15 @@ export function ApprovalCard({
         {t(`approval.rule.${rule}`, { defaultValue: t('approval.rule.mode') })}
       </p>
       {preview !== null && (
-        <details className="approval-preview">
-          <summary className="mute small">{t('approval.preview')}</summary>
-          <pre tabIndex={0} aria-label={t('approval.preview')}>
+        // What would be typed into a page is shown at once: it is the whole action.
+        <details className="approval-preview" open={action === 'type_text'}>
+          <summary className="mute small">
+            {t(action === 'type_text' ? 'approval.typed' : 'approval.preview')}
+          </summary>
+          <pre
+            tabIndex={0}
+            aria-label={t(action === 'type_text' ? 'approval.typed' : 'approval.preview')}
+          >
             {preview}
           </pre>
         </details>

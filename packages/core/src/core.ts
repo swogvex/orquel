@@ -47,11 +47,12 @@ import {
   listConversations,
   restoreConversation,
   tidyConversations,
+  setConversationBrowser,
   setConversationProject,
   trashConversation,
   updateConversation,
 } from './conversations';
-import { ProviderService, type Adapters } from './providers/service';
+import { ProviderService, type Adapters, type AgentHost } from './providers/service';
 import { deleteRecipe, listRecipes, parsePlan, planPrompt, saveRecipe } from './tasks/coordinator';
 import { TaskEngine } from './tasks/engine';
 import { addProject, getProject, listProjects, removeProject, setIsolate } from './projects';
@@ -101,6 +102,8 @@ export class Core {
     /** Sends a file to the recycle bin; only main can, so the host asks it. */
     private readonly trash: (abs: string) => Promise<void> = () =>
       Promise.reject(new CoreError('failed')),
+    /** An agent's browser action; only main has the pages, so the host asks it. */
+    browse: AgentHost['browse'] = () => Promise.reject(new CoreError('failed')),
   ) {
     this.approvals = new Approvals(
       () => this.requireDb(),
@@ -110,6 +113,7 @@ export class Core {
       approvals: this.approvals,
       dataDir,
       trash,
+      browse,
     });
     this.tasks = new TaskEngine(
       () => this.requireDb(),
@@ -321,6 +325,9 @@ export class Core {
         return null;
       case 'conversations.setProject':
         setConversationProject(this.requireDb(), request.id, request.projectId);
+        return null;
+      case 'conversations.setBrowser':
+        setConversationBrowser(this.requireDb(), request.id, request.browser);
         return null;
       case 'allowlist.list':
         return listAllowed(this.requireDb());
