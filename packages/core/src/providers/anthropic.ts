@@ -109,7 +109,7 @@ export function anthropicAdapter(fetchImpl: typeof fetch): ProviderAdapter {
       }
     },
 
-    async *send({ key, model, info, messages, effort, signal, tools }) {
+    async *send({ key, model, info, messages, effort, signal, tools, system }) {
       const useEffort = effort !== null && (info?.efforts.includes(effort) ?? false);
       let stream;
       try {
@@ -119,6 +119,7 @@ export function anthropicAdapter(fetchImpl: typeof fetch): ProviderAdapter {
               model,
               max_tokens: info?.maxOutputTokens ?? DEFAULT_MAX_TOKENS,
               messages: toMessages(messages),
+              ...(system ? { system } : {}),
               stream: true,
               ...(tools?.length
                 ? {

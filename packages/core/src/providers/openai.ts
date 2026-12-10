@@ -154,7 +154,7 @@ export function responsesAdapter(fetchImpl: typeof fetch, cfg: ResponsesConfig):
       }
     },
 
-    async *send({ key, model, info, messages, effort, signal, tools }) {
+    async *send({ key, model, info, messages, effort, signal, tools, system }) {
       const useEffort = effort !== null && (info?.efforts.includes(effort) ?? false);
       let stream;
       try {
@@ -163,6 +163,7 @@ export function responsesAdapter(fetchImpl: typeof fetch, cfg: ResponsesConfig):
             {
               model,
               input: toInput(messages),
+              ...(system ? { instructions: system } : {}),
               stream: true,
               ...(tools?.length
                 ? {

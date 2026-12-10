@@ -1,4 +1,11 @@
 import type {
+  SkillCreateInput,
+  SkillDetail,
+  SkillInfo,
+  SkillInstallInput,
+  SkillPick,
+  SkillPreview,
+  SkillUpdateInput,
   BrowserCommand,
   BrowserKey,
   BrowserShow,
@@ -132,6 +139,17 @@ export const CH = {
   allowlistList: 'allowlist:list',
   allowlistAdd: 'allowlist:add',
   allowlistRemove: 'allowlist:remove',
+  skillsList: 'skills:list',
+  skillsGet: 'skills:get',
+  skillsVersion: 'skills:version',
+  skillsCreate: 'skills:create',
+  skillsUpdate: 'skills:update',
+  skillsRestore: 'skills:restore',
+  skillsDelete: 'skills:delete',
+  skillsExport: 'skills:export',
+  skillsChoose: 'skills:choose',
+  skillsFromGithub: 'skills:from-github',
+  skillsInstall: 'skills:install',
   detach: 'window:detach',
   toMain: 'window:to-main',
   fromWindow: 'window:from-window',
@@ -304,6 +322,26 @@ export interface OrquelApi {
     list(): Promise<string[]>;
     add(entry: string): Promise<string[]>;
     remove(entry: string): Promise<string[]>;
+  };
+  skills: {
+    list(): Promise<SkillInfo[]>;
+    get(id: string): Promise<SkillDetail>;
+    /** The SKILL.md of an older version. */
+    version(id: string, version: number): Promise<string>;
+    create(input: SkillCreateInput): Promise<SkillInfo>;
+    /** A changed body is saved as a new version. */
+    update(input: SkillUpdateInput): Promise<SkillInfo>;
+    /** Saves an older version again as the newest. */
+    restore(id: string, version: number): Promise<SkillInfo>;
+    remove(id: string): Promise<void>;
+    /** Saves the SKILL.md where the user picks; false when cancelled. */
+    export(id: string): Promise<boolean>;
+    /** Opens the native picker (a SKILL.md file, a folder or a zip) and previews it; null when cancelled. */
+    choose(kind: SkillPick): Promise<SkillPreview | null>;
+    /** Downloads a public GitHub repository (or a folder of one) and previews its skills. */
+    fromGithub(url: string): Promise<SkillPreview>;
+    /** Installs one skill of the last preview. */
+    install(input: SkillInstallInput): Promise<SkillInfo>;
   };
   runs: {
     /** Puts back the files one answer changed (by the answer's id). */

@@ -3856,3 +3856,263 @@ abbr.palette-cap {
 .browser-download-actions:empty {
   display: none;
 }
+
+/* ── skills ────────────────────────────────────────────── */
+
+.skills-page .page-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (inline-size >= 960px) {
+  .skills-page .page-grid {
+    grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr);
+  }
+}
+.skills-main {
+  gap: var(--space-3);
+}
+/* Filter as tabs: the chosen one carries the --live line, like every "you are here" mark. One line
+   always; when the column is too narrow it scrolls sideways instead of wrapping. */
+.skills-filters {
+  display: flex;
+  flex: none;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.skills-filter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-block-size: 32px;
+  padding-inline: var(--space-2);
+  color: var(--mute);
+  cursor: pointer;
+}
+.skills-filter:hover {
+  color: var(--ink);
+}
+.skills-filter:has(:checked) {
+  box-shadow: inset 0 -2px 0 var(--live);
+  color: var(--live);
+}
+.skills-filter:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.skills-filter input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.skills-precedence {
+  margin: 0;
+  text-wrap: pretty;
+}
+/* Columns shared by every row (subgrid): state, name + description, place. The place column is as wide
+   as its longest entry (capped, then it wraps), so nothing runs into its neighbour. */
+.skill-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) fit-content(18rem);
+  align-content: start;
+  max-block-size: min(32rem, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--line);
+}
+.skill-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  border-block-end: 1px solid var(--line);
+}
+.skill-row[aria-current='true'] {
+  background: var(--panel);
+  box-shadow: inset 2px 0 0 var(--live);
+}
+.skill-row-button {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+}
+.skill-state {
+  white-space: nowrap;
+}
+.skill-name {
+  display: grid;
+  min-inline-size: 0;
+}
+.skill-title {
+  overflow-wrap: anywhere;
+}
+.skill-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.skill-place {
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.skill-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line-strong);
+}
+.skill-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+.skill-card-head .section-title {
+  margin: 0;
+}
+.skill-facts {
+  margin: 0;
+}
+.skill-facts .fact:first-child {
+  border-block-start: 1px solid var(--line);
+}
+.skill-files ul {
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-4);
+}
+/* The SKILL.md as written: as tall as its text, up to a cap, then it scrolls on its own. */
+.skill-body {
+  max-block-size: 20rem;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font: inherit;
+  font-size: var(--text-11);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.skill-dialog {
+  inline-size: min(720px, calc(100vw - 2 * var(--space-6)));
+}
+.skill-dialog .task-form,
+.skill-dialog .skill-history {
+  margin-block-start: var(--space-4);
+}
+.skill-dialog .skill-body {
+  max-block-size: 14rem;
+}
+/* Scope and target side by side, labels above their own field. */
+.skill-place-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  align-items: center;
+}
+.skill-place-all {
+  margin: 0;
+}
+.skill-editor {
+  min-block-size: 12lh;
+  max-block-size: 24lh;
+  field-sizing: content;
+  resize: vertical;
+  font-size: var(--text-11);
+}
+.skill-source-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 36px;
+}
+.skill-source-row p {
+  margin: 0;
+}
+.skill-preview {
+  display: grid;
+  gap: var(--space-2);
+}
+.skill-preview p {
+  margin: 0;
+}
+.skill-history {
+  display: grid;
+  grid-template-columns: fit-content(14rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  block-size: min(26rem, 60vh);
+}
+.skill-history .dialog-actions {
+  grid-column: 1 / -1;
+  margin-block-start: 0;
+}
+.skill-history .skill-body {
+  max-block-size: none;
+}
+.skill-versions {
+  display: grid;
+  align-content: start;
+  overflow-y: auto;
+  border-block-start: 1px solid var(--line);
+}
+.skill-version {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--line);
+  color: var(--mute);
+  cursor: pointer;
+}
+.skill-version:hover {
+  color: var(--ink);
+}
+.skill-version:has(:checked) {
+  background: var(--panel);
+  box-shadow: inset 2px 0 0 var(--live);
+  color: var(--ink);
+}
+.skill-version:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.skill-version input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.answer-skill-list {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-1) 0 var(--space-2);
+  padding-inline-start: var(--space-4);
+  list-style: none;
+  font-size: var(--text-11);
+}
+@container (inline-size < 520px) {
+  .skill-list {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+  .skill-place {
+    grid-column: 2;
+    text-align: start;
+  }
+  .skill-place-picker,
+  .skill-history {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

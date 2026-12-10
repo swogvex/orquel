@@ -67,10 +67,22 @@ import {
 } from './agent/worktrees';
 import { allow, disallow, listAllowed } from './agent/commands';
 import { getPermissions, setMode, setPermission } from './permissions';
+import {
+  createSkill,
+  deleteSkill,
+  deleteSkillsOf,
+  exportSkill,
+  getSkill,
+  listSkills,
+  restoreSkill,
+  SkillInstaller,
+  skillVersion,
+  updateSkill,
+} from './skills';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Commands that talk to a provider and so answer with a promise. */
-type AsyncCommand = 'accounts.test' | 'models.list' | 'tasks.plan' | 'runs.undo';
+type AsyncCommand = 'accounts.test' | 'models.list' | 'tasks.plan' | 'runs.undo' | 'skills.preview';
 /** Manual backups are full copies that are never pruned, so a burst of clicks (or a script) is capped. */
 export const MANUAL_BACKUP_INTERVAL_MS = 10_000;
 /** Present while the core runs; still there at the next start means the last session crashed. */
@@ -90,6 +102,7 @@ export class Core {
   private readonly providers: ProviderService;
   private readonly tasks: TaskEngine;
   readonly approvals: Approvals;
+  private readonly skillInstaller = new SkillInstaller();
 
   constructor(
     private readonly dataDir: string,
@@ -302,6 +315,7 @@ export class Core {
         return addProject(this.requireDb(), request.path, this.dataDir);
       case 'projects.remove':
         removeProject(this.requireDb(), request.id);
+        deleteSkillsOf(this.requireDb(), this.dataDir, 'project', request.id);
         this.sweep();
         return null;
       case 'projects.setIsolate':
@@ -367,6 +381,7 @@ export class Core {
         return null;
       case 'conversations.delete':
         deleteConversation(this.requireDb(), request.id);
+        deleteSkillsOf(this.requireDb(), this.dataDir, 'conversation', request.id);
         this.sweep();
         return null;
       case 'conversations.branch':
@@ -420,6 +435,28 @@ export class Core {
             summary: 'New database after damage',
           });
         return null;
+      case 'skills.list':
+        return listSkills(this.requireDb(), this.dataDir);
+      case 'skills.get':
+        return getSkill(this.requireDb(), this.dataDir, request.id);
+      case 'skills.version':
+        return skillVersion(this.requireDb(), request.id, request.version);
+      case 'skills.create':
+        return createSkill(this.requireDb(), this.dataDir, request);
+      case 'skills.update':
+        return updateSkill(this.requireDb(), this.dataDir, request);
+      case 'skills.restore':
+        return restoreSkill(this.requireDb(), this.dataDir, request.id, request.version);
+      case 'skills.delete':
+        deleteSkill(this.requireDb(), this.dataDir, request.id);
+        return null;
+      case 'skills.export':
+        return exportSkill(this.requireDb(), request.id);
+      case 'skills.preview':
+        this.requireDb();
+        return this.skillInstaller.preview(request.source);
+      case 'skills.install':
+        return this.skillInstaller.install(this.requireDb(), this.dataDir, request);
       case 'shutdown':
         this.close();
         return null;

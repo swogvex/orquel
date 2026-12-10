@@ -46,6 +46,8 @@ import { FILE_TOOLS, FILE_TOOL_NAMES, runTool, type ToolRun } from '../agent/too
 import { runWebTool, WEB_TOOL_NAMES, WEB_TOOLS, type WebRun } from '../agent/web-tools';
 import { activeWorkspace, ensureWorkspace } from '../agent/worktrees';
 import { getProject } from '../projects';
+import { resolveSkills } from '../skills';
+import type { AnswerContext } from '@orquel/ipc-contract';
 
 /** What agent tools need from the core: approvals, where originals are kept, the recycle bin, and
  *  main's browser tabs. */
@@ -515,12 +517,34 @@ export class ProviderService {
             },
           }
         : undefined;
+    const skills = this.skills({
+      provider,
+      accountId: input.accountId,
+      model: input.model,
+      projectId: project?.id ?? null,
+      conversationId: input.conversationId,
+      tools: Boolean(tools || web),
+    });
     void this.run(
       provider,
-      { ...input, baseUrl, history, finish, tools, web },
+      { ...input, baseUrl, history, finish, tools, web, ...skills },
       info,
       controller.signal,
     ).finally(() => this.streams.delete(input.streamId));
+  }
+
+  /** The user's skills for one answer; none without the agent host (it knows the data folder). */
+  private skills(ctx: {
+    provider: ProviderId;
+    accountId: string;
+    model: string;
+    projectId: string | null;
+    conversationId: string | null;
+    tools: boolean;
+  }): { system?: string | undefined; context?: AnswerContext | null } {
+    if (!this.agent) return {};
+    const inPrompt = (CliProvider.options as readonly string[]).includes(ctx.provider);
+    return resolveSkills(this.db(), this.agent.dataDir, { ...ctx, inPrompt });
   }
 
   /**
@@ -575,9 +599,18 @@ export class ProviderService {
       for (const old of [...this.compared.keys()].slice(0, -MAX_COMPARED))
         this.compared.delete(old);
     };
+    // Each column gets the skills its own model would get in that chat.
+    const { system } = this.skills({
+      provider,
+      accountId: input.accountId,
+      model: input.model,
+      projectId: null,
+      conversationId: input.conversationId,
+      tools: false,
+    });
     void this.run(
       provider,
-      { ...input, baseUrl, history, finish },
+      { ...input, baseUrl, history, finish, system },
       info,
       controller.signal,
     ).finally(() => this.streams.delete(input.streamId));
@@ -619,11 +652,14 @@ export class ProviderService {
       finish: (answer: Answer) => void;
       tools?: ToolRun | undefined;
       web?: WebRun | undefined;
+      system?: string | undefined;
+      context?: AnswerContext | null | undefined;
     },
     info: ModelInfo | undefined,
     signal: AbortSignal,
   ) {
     const { streamId } = input;
+    if (input.context) this.emit({ streamId, type: 'context', context: input.context });
     let stopReason = 'end';
     let content = '';
     let reasoning = '';
@@ -641,6 +677,7 @@ export class ProviderService {
           messages: history,
           effort: input.effort,
           signal,
+          system: input.system,
           ...(input.tools || input.web
             ? { tools: [...(input.tools ? FILE_TOOLS : []), ...(input.web ? WEB_TOOLS : [])] }
             : {}),
@@ -710,6 +747,7 @@ export class ProviderService {
             ? stopReason
             : 'done',
         error: failure,
+        context: input.context ?? null,
       });
     } catch (error) {
       // Closed database (shutdown): the start-up tidy marks the answer stopped.
@@ -729,14 +767,26 @@ export class ProviderService {
     effort: string | null;
     messages: ChatMessage[];
     signal: AbortSignal;
+    /** Task steps follow the user's skills; the coordinator's plan prompt must not (strict format). */
+    skills?: boolean;
   }): Promise<{ content: string; input: number; output: number; stopReason: string }> {
     const { provider, baseUrl } = this.account(input.accountId);
     const info = this.cachedModels(input.accountId)?.models.find((m) => m.id === input.model);
+    const { system } = input.skills
+      ? this.skills({
+          provider,
+          accountId: input.accountId,
+          model: input.model,
+          projectId: null,
+          conversationId: null,
+          tools: false,
+        })
+      : { system: undefined };
     let content = '';
     let usage = { input: 0, output: 0 };
     let stopReason = 'end';
     try {
-      for await (const part of this.adapters[provider].send({ ...input, baseUrl, info })) {
+      for await (const part of this.adapters[provider].send({ ...input, baseUrl, info, system })) {
         if (input.signal.aborted) break;
         if (part.type === 'text') {
           if (content.length + part.delta.length > MAX_ANSWER_CHARS) {

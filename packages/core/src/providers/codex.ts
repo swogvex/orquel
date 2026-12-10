@@ -128,7 +128,7 @@ export function codexAdapter(
       return { models: parseCatalog(catalog.out), limits: null };
     },
 
-    async *send({ model, effort, messages, signal }) {
+    async *send({ model, effort, messages, signal, system }) {
       if (!SAFE.test(model)) throw ProviderError.of('not_found');
       const args = [...EXEC_ARGS, '--model', model];
       if (effort !== null && SAFE.test(effort))
@@ -140,7 +140,7 @@ export function codexAdapter(
       try {
         await turn;
         if (signal.aborted) return;
-        yield* run(spawner, args, cwd(), toPrompt(messages), signal);
+        yield* run(spawner, args, cwd(), toPrompt(messages, system), signal);
       } finally {
         release();
       }

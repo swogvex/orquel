@@ -496,6 +496,7 @@ export class TaskEngine {
         effort: row.effort,
         messages: [{ role: 'user', content: this.withResults(row) }],
         signal: controller.signal,
+        skills: true,
       })
       .then(
         (answer) => this.finish(row, stepId, live.stop, { answer }),

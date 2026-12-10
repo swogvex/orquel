@@ -11,6 +11,7 @@ import { TasksView } from './TasksView';
 import { PermissionsView } from './PermissionsView';
 import { ApprovalsView } from './ApprovalsView';
 import { ProjectsView } from './ProjectsView';
+import { SkillsView } from './SkillsView';
 import { UsageView } from './UsageView';
 import { BrowserPage, BrowserTabs, useBrowser } from './Browser';
 import { arrowFocus } from './keyboard';
@@ -564,6 +565,10 @@ export function App({ initial }: { initial: Settings }) {
         ) : section === 'approvals' && !damaged ? (
           <div className="settings-page">
             <ApprovalsView onOpenConversation={openChat} />
+          </div>
+        ) : section === 'skills' && !damaged ? (
+          <div className="settings-page">
+            <SkillsView accounts={accountList} />
           </div>
         ) : section === 'tasks' && !damaged ? (
           <div className="settings-page">

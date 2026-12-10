@@ -35,7 +35,13 @@ export class CoreError extends Error {
       | 'changed'
       | 'secret'
       | 'not-editable'
-      | 'timeout',
+      | 'timeout'
+      // Skills: a SKILL.md that cannot be used, a name already used at that place, an address that
+      // is not a GitHub repository, a source without any SKILL.md.
+      | 'bad-skill'
+      | 'duplicate'
+      | 'bad-url'
+      | 'no-skill',
   ) {
     super(code);
   }

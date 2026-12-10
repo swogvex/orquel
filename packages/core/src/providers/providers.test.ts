@@ -800,3 +800,38 @@ describe('provider service (through the core)', () => {
     core.close();
   });
 });
+
+describe('system instructions', () => {
+  it('reach each API in its own field (Anthropic system, Responses instructions, Gemini systemInstruction, chat system message)', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const capture = fakeFetch(async (_url, init) => {
+      bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      return json({ error: { message: 'stop here' } }, 400);
+    });
+    const req = {
+      key: 'k',
+      baseUrl: null,
+      model: 'm',
+      info: undefined,
+      messages: msgs,
+      effort: null,
+      signal: signal(),
+      system: 'Be brief.',
+    };
+    const adapters = createAdapters(capture, capture);
+    for (const id of ['anthropic', 'openai', 'google', 'deepseek', 'ollama'] as const)
+      await kindOf(collect(adapters[id].send(req)));
+    const [anthropic, openai, google, compat, ollama] = bodies;
+    expect(anthropic?.['system']).toBe('Be brief.');
+    expect(openai?.['instructions']).toBe('Be brief.');
+    expect(JSON.stringify(google?.['systemInstruction'])).toContain('Be brief.');
+    expect((compat?.['messages'] as unknown[])[0]).toEqual({
+      role: 'system',
+      content: 'Be brief.',
+    });
+    expect((ollama?.['messages'] as unknown[])[0]).toEqual({
+      role: 'system',
+      content: 'Be brief.',
+    });
+  });
+});
