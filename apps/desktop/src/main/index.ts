@@ -14,6 +14,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   type WebContents,
+  type WebFrameMain,
 } from 'electron';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -37,6 +38,11 @@ import {
   ApprovalAnswerInput,
   UndoInput,
   ProjectIsolateInput,
+  ProjectMemoryInput,
+  MemoryExcludeInput,
+  MemoryFactId,
+  MemorySaveInput,
+  ArtifactRef,
   ReviewApplyInput,
   ReviewDiffInput,
   ReviewInput,
@@ -100,7 +106,29 @@ const APP_ORIGIN = 'app://orquel';
 const MIN = { x: 0, y: 0, width: 960, height: 640 };
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'artifact', privileges: { standard: true, secure: true } },
 ]);
+
+/**
+ * HTML a model wrote, shown in a sandboxed frame: its own scripts and styles run, nothing reaches the
+ * network, and it can open, submit or navigate nothing. Its own scheme, so the app's CSP (which
+ * a srcdoc frame would inherit, blocking every inline script) does not apply to it.
+ */
+const ARTIFACT_URL = /^artifact:\/\/view\/([0-9a-f-]{36})\/(\d{1,2})$/i;
+const ARTIFACT_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  'img-src data: blob:',
+  'media-src data: blob:',
+  'font-src data:',
+  "connect-src 'none'",
+  "frame-src 'none'",
+  "worker-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+  'sandbox allow-scripts',
+].join('; ');
 
 // With DirectComposition, Windows shows white strips for a frame or two while a window grows during a
 // drag-resize; without it the uncovered area takes the window background colour (0 of 80 frames white
@@ -136,10 +164,17 @@ const backgroundFor = (theme: Settings['theme']) =>
 
 /** Only our own top-level page may use the IPC API (not iframes, not other origins). */
 function isTrusted(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
-  const frame = event.senderFrame;
-  if (!frame || frame.parent !== null) return false;
+  return isAppPage(event.senderFrame);
+}
+
+/** Our own page, top level (`URL.origin` is "null" for app://, so the origin is built by hand). */
+function isAppPage(frame: WebFrameMain | null | undefined): boolean {
+  return !!frame && frame.parent === null && isAppUrl(frame.url);
+}
+
+function isAppUrl(address: string | undefined): boolean {
   try {
-    const url = new URL(frame.url);
+    const url = new URL(address ?? '');
     return trustedOrigins.has(`${url.protocol}//${url.host}`);
   } catch {
     return false;
@@ -695,6 +730,25 @@ function registerProviderIpc(
   onCore(CH.projectsSetIsolate, async (input) =>
     core.request({ cmd: 'projects.setIsolate', ...parse(ProjectIsolateInput, input) }),
   );
+  onCore(CH.projectsSetMemory, async (input) =>
+    core.request({ cmd: 'projects.setMemory', ...parse(ProjectMemoryInput, input) }),
+  );
+  onCore(CH.memoryList, async (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    return core.request({ cmd: 'memory.list' });
+  });
+  onCore(CH.memorySave, async (input) =>
+    core.request({ cmd: 'memory.save', ...parse(MemorySaveInput, input) }),
+  );
+  onCore(CH.memoryDelete, async (input) =>
+    core.request({ cmd: 'memory.delete', id: parse(MemoryFactId, input) }),
+  );
+  onCore(CH.memorySetExcluded, async (input) =>
+    core.request({ cmd: 'memory.setExcluded', ...parse(MemoryExcludeInput, input) }),
+  );
+  onCore(CH.artifactGet, async (input) =>
+    core.request({ cmd: 'artifact.get', ...parse(ArtifactRef, input) }),
+  );
   onCore(CH.reviewStatus, async (input) =>
     core.request({ cmd: 'review.status', ...parse(ReviewInput, input) }),
   );
@@ -860,7 +914,16 @@ app.on('web-contents-created', (_event, contents) => {
   // Browser tabs navigate: their own guards (browser.ts) allow web pages only.
   if (browser?.owns(contents.session)) return;
   contents.on('will-navigate', (event) => event.preventDefault());
-  contents.on('will-frame-navigate', (event) => event.preventDefault());
+  contents.on('will-frame-navigate', (event) => {
+    // The one frame load allowed: the app opening an artifact; an artifact cannot move itself on.
+    // Started by the app's own page: an artifact is a subframe, so it can never start one itself.
+    const opening =
+      !event.isMainFrame && ARTIFACT_URL.test(event.url) && isAppPage(event.initiator);
+    if (!opening) event.preventDefault();
+  });
+  // App windows and previews only (see the proxy below); the browser panel's profiles keep WebRTC.
+  if (contents.session === session.defaultSession)
+    contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   contents.on('will-redirect', (event) => event.preventDefault());
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 });
@@ -884,20 +947,50 @@ app.on('second-instance', () => {
 Menu.setApplicationMenu(null);
 
 void app.whenReady().then(async () => {
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
-    callback(false),
+  // Everything is refused but writing to the clipboard from the app's own page (copy buttons);
+  // never from a frame inside it (an artifact) or any other origin.
+  const appClipboard = (permission: string, url: string | undefined, mainFrame: boolean) =>
+    permission === 'clipboard-sanitized-write' && mainFrame && isAppUrl(url);
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) =>
+    callback(appClipboard(permission, details.requestingUrl, details.isMainFrame)),
   );
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, _origin, details) =>
+    appClipboard(permission, details.requestingUrl, details.isMainFrame),
+  );
   // No spellchecker: with any language set, Chromium downloads its dictionary from Google at the
   // first start even when spellchecking is off (found by the M4 robustness pass).
   session.defaultSession.setSpellCheckerEnabled(false);
   session.defaultSession.setSpellCheckerLanguages([]);
+  // The app's own pages never use the network, but WebRTC ignores CSP: a preview's ICE (STUN/TURN)
+  // could reach any host. Non-proxied UDP is off (each window) and the proxy leads nowhere, so it can't.
+  // Only the dev server (never packaged) is let through.
+  await session.defaultSession.setProxy({
+    proxyRules: 'http://0.0.0.0:9',
+    proxyBypassRules: devUrl ? `${new URL(devUrl).host};<-loopback>` : '<-loopback>',
+  });
   protocol.handle('app', (request) => {
     const file = resolveAppPath(RENDERER_ROOT, new URL(request.url).pathname);
     // Missing files answer 404 like path escapes do, instead of a generic network error.
     return file
       ? net.fetch(pathToFileURL(file).toString()).catch(() => new Response(null, { status: 404 }))
       : new Response(null, { status: 404 });
+  });
+
+  protocol.handle('artifact', async (request) => {
+    const m = ARTIFACT_URL.exec(request.url);
+    const ref = m && ArtifactRef.safeParse({ messageId: m[1], index: Number(m[2]) }).data;
+    const artifact = ref
+      ? await core.request({ cmd: 'artifact.get', ...ref }).catch(() => null)
+      : null;
+    if (artifact?.kind !== 'html') return new Response(null, { status: 404 });
+    return new Response(artifact.source, {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'content-security-policy': ARTIFACT_CSP,
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'no-store',
+      },
+    });
   });
 
   settings = loadSettings(await readJson(settingsFile()), pickLanguage(app.getLocale()));

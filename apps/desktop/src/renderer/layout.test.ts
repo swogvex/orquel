@@ -151,3 +151,21 @@ describe('compare tabs', () => {
     expect(l.tabs[1]).toMatchObject({ conversationId: conv(1), choice: B, compare: undefined });
   });
 });
+
+describe('artifact tabs', () => {
+  it('open once per block, survive a restart, and never take a conversation over', () => {
+    let l = initialLayout(C, conv(1));
+    const ref = { messageId: conv(9), index: 1 };
+    l = reduce(l, { type: 'openArtifact', artifact: ref });
+    expect(l.tabs[1]?.artifact).toEqual(ref);
+    expect(l.panels).toEqual([l.tabs[1]?.id]);
+    // The same block again shows its tab instead of opening another.
+    expect(reduce(l, { type: 'openArtifact', artifact: { ...ref } }).tabs).toHaveLength(2);
+    // A conversation opened while the artifact has the focus gets its own tab.
+    expect(reduce(l, { type: 'open', conversationId: conv(2) }).tabs).toHaveLength(3);
+    expect(parseSession(JSON.parse(JSON.stringify(l)))?.tabs[1]?.artifact).toEqual(ref);
+    const bad = JSON.parse(JSON.stringify(l)) as { tabs: { artifact?: unknown }[] };
+    if (bad.tabs[1]) bad.tabs[1].artifact = { messageId: 'x', index: 99 };
+    expect(parseSession(bad)?.tabs[1]?.artifact).toBeUndefined();
+  });
+});

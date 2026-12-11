@@ -1,4 +1,5 @@
 import type {
+  ArtifactRef,
   AnswerContext,
   AccountInfo,
   ConversationDetail,
@@ -9,7 +10,7 @@ import type {
   ToolStep,
   UndoResult,
 } from '@orquel/ipc-contract';
-import { visibleText, titleFrom } from '@orquel/ipc-contract';
+import { findArtifacts, visibleText, titleFrom } from '@orquel/ipc-contract';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -117,6 +118,8 @@ type Props = {
   compact?: boolean;
   /** Extra buttons for the header (close panel). */
   actions?: ReactNode;
+  /** Opens an answer's HTML or Markdown block in a tab of its own; no previews without it. */
+  onArtifact?: ((ref: ArtifactRef) => void) | undefined;
 };
 
 /** One panel: messages, streaming answers, stop, retry, slash commands and the composer. */
@@ -137,6 +140,7 @@ export function ChatPanel({
   hidden = false,
   compact = false,
   actions,
+  onArtifact,
 }: Props) {
   const { t } = useTranslation();
   const id = useId();
@@ -732,7 +736,10 @@ export function ChatPanel({
                     </span>
                   )}
                 </p>
-                {turn.context && <AnswerSkills context={turn.context} />}
+                {turn.context && turn.context.skills.length > 0 && (
+                  <AnswerSkills context={turn.context} />
+                )}
+                {turn.context?.memory && <AnswerMemory memory={turn.context.memory} />}
                 {turn.reasoning && (
                   <details className="reasoning">
                     <summary className="mute">{t('chat.reasoning')}</summary>
@@ -744,6 +751,9 @@ export function ChatPanel({
                 )}
                 {turn.undoable && turn.id && !turn.streamId && <UndoChanges answerId={turn.id} />}
                 {turn.content && <p className="turn-text">{turn.content}</p>}
+                {onArtifact && turn.id && turn.state === 'done' && !turn.streamId && (
+                  <Artifacts text={turn.content} messageId={turn.id} onOpen={onArtifact} />
+                )}
                 {turn.state === 'cancelled' && <p className="mute small">{t('chat.stopped')}</p>}
                 {turn.state === 'max_tokens' && (
                   <p className="attention small">{t('chat.cutShort')}</p>
@@ -1166,6 +1176,61 @@ function AnswerSkills({ context }: { context: AnswerContext }) {
       </ul>
       {context.system === 'prompt' && <p className="mute small">{t('skills.inChat.inPrompt')}</p>}
     </details>
+  );
+}
+
+/** The memory as it reached this answer: the facts sent then, or that this provider never gets it. */
+function AnswerMemory({ memory }: { memory: NonNullable<AnswerContext['memory']> }) {
+  const { t } = useTranslation();
+  if (memory.state === 'excluded')
+    return <p className="mute small answer-memory">{t('memory.inChat.excluded')}</p>;
+  return (
+    <details className="reasoning answer-skills answer-memory">
+      <summary className="mute">
+        {t('memory.inChat.summary', { count: memory.facts.length })}
+      </summary>
+      <ul className="answer-skill-list">
+        {memory.facts.map((fact, i) => (
+          <li key={i}>{fact}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** One button per HTML or Markdown block of a finished answer; each opens in a tab of its own. */
+function Artifacts({
+  text,
+  messageId,
+  onOpen,
+}: {
+  text: string;
+  messageId: string;
+  onOpen: (ref: ArtifactRef) => void;
+}) {
+  const { t } = useTranslation();
+  const found = findArtifacts(text);
+  if (!found.length) return null;
+  return (
+    <ul className="answer-artifacts" aria-label={t('artifact.listLabel')}>
+      {found.map((a, index) => {
+        const name = a.title || t(`artifact.kind.${a.kind}`, { n: index + 1 });
+        return (
+          <li key={index}>
+            <button
+              type="button"
+              className="button button-small artifact-open"
+              aria-label={t('artifact.openLabel', { name })}
+              title={name}
+              onClick={() => onOpen({ messageId, index })}
+            >
+              <span aria-hidden="true">▸ </span>
+              <span className="truncate">{name}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

@@ -274,6 +274,18 @@ export function titleFrom(text: string): string {
 }
 
 /** From a detached conversation window to the main window. */
+export const MAX_ARTIFACTS = 20;
+/** One artifact: fenced block `index` of a saved answer. */
+export const ArtifactRef = z.strictObject({
+  messageId: z.uuid(),
+  index: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_ARTIFACTS - 1),
+});
+export type ArtifactRef = z.infer<typeof ArtifactRef>;
+
 export const ToMain = z.discriminatedUnion('type', [
   /** Back to the main window as a tab (the detached window closes). */
   z.strictObject({ type: z.literal('attach'), conversationId: ConversationId }),
@@ -282,6 +294,8 @@ export const ToMain = z.discriminatedUnion('type', [
     type: z.literal('action'),
     action: z.enum(['providers', 'settings', 'connect', 'compare']),
   }),
+  /** An answer's preview, opened as a tab of the main window (a detached window has no tabs). */
+  z.strictObject({ type: z.literal('artifact'), ...ArtifactRef.shape }),
 ]);
 export type ToMain = z.infer<typeof ToMain>;
 
@@ -693,10 +707,47 @@ export const ContextSkill = z.strictObject({
   by: z.string().nullable(),
 });
 export type ContextSkill = z.infer<typeof ContextSkill>;
+// ── Memory ──────────────────────────────────────────────────────────────────────────────────────
+
+export const MAX_MEMORY_FACTS = 200;
+export const MAX_MEMORY_FACT = 500;
+/** All the facts of one answer together; the memory section never grows past this. */
+export const MAX_MEMORY_CHARS = 8192;
+export const MemoryFactId = z.uuid();
+export const MemoryFactText = z.string().trim().min(1).max(MAX_MEMORY_FACT);
+export const MemoryFact = z.strictObject({
+  id: MemoryFactId,
+  text: z.string(),
+  createdAt: z.number().int(),
+  updatedAt: z.number().int(),
+});
+export type MemoryFact = z.infer<typeof MemoryFact>;
+/** The facts, newest first, and the providers that never get them. */
+export const MemoryView = z.strictObject({
+  facts: z.array(MemoryFact).max(MAX_MEMORY_FACTS),
+  excluded: z.array(ProviderId),
+});
+export type MemoryView = z.infer<typeof MemoryView>;
+/** No id: a new fact. */
+export const MemorySaveInput = z.strictObject({
+  id: MemoryFactId.optional(),
+  text: MemoryFactText,
+});
+export type MemorySaveInput = z.infer<typeof MemorySaveInput>;
+export const MemoryExcludeInput = z.strictObject({ provider: ProviderId, excluded: z.boolean() });
+export type MemoryExcludeInput = z.infer<typeof MemoryExcludeInput>;
+/** Memory as it reached an answer: the facts sent (as they were then), or not sent to this provider. */
+export const ContextMemory = z.strictObject({
+  state: z.enum(['sent', 'excluded']),
+  facts: z.array(z.string().max(MAX_MEMORY_FACT)).max(MAX_MEMORY_FACTS),
+});
+export type ContextMemory = z.infer<typeof ContextMemory>;
+
 /** What shaped an answer, shown with it. `system`: how the instructions reached the model. */
 export const AnswerContext = z.strictObject({
   skills: z.array(ContextSkill).max(500),
   system: z.enum(['field', 'prompt']),
+  memory: ContextMemory.nullable().default(null),
 });
 export type AnswerContext = z.infer<typeof AnswerContext>;
 
@@ -913,9 +964,44 @@ export const Project = z.strictObject({
   createdAt: z.number().int(),
   /** In a git repo, each chat writes in its own worktree and the user reviews before applying. */
   isolate: z.boolean(),
+  /** Its chats send the user's memory (off by default). */
+  memory: z.boolean(),
 });
 export type Project = z.infer<typeof Project>;
 export const ProjectIsolateInput = z.strictObject({ id: ProjectId, isolate: z.boolean() });
+export const ProjectMemoryInput = z.strictObject({ id: ProjectId, memory: z.boolean() });
+
+// ── Artifacts ───────────────────────────────────────────────────────────────────────────────────
+
+export const ArtifactKind = z.enum(['html', 'markdown']);
+export type ArtifactKind = z.infer<typeof ArtifactKind>;
+export const Artifact = z.strictObject({
+  kind: ArtifactKind,
+  title: z.string(),
+  source: z.string(),
+});
+export type Artifact = z.infer<typeof Artifact>;
+
+const FENCE = /^(`{3,}|~{3,})[ \t]*(html|markdown|md)[ \t]*\r?\n([\s\S]*?)\r?\n\1[ \t]*$/gim;
+/**
+ * The HTML and Markdown fenced blocks of an answer, in order (at most MAX_ARTIFACTS). The title is
+ * the HTML <title> or the first Markdown heading, else empty. Shared by the page and the core.
+ */
+export function findArtifacts(text: string): Artifact[] {
+  const out: Artifact[] = [];
+  for (const m of text.matchAll(FENCE)) {
+    const kind = m[2]?.toLowerCase() === 'html' ? 'html' : 'markdown';
+    const source = m[3] ?? '';
+    if (!source.trim()) continue;
+    const title =
+      kind === 'html'
+        ? (/<title[^>]*>([^<]{1,200})<\/title>/i.exec(source)?.[1] ?? '')
+        : (/^#{1,6}[ \t]+(.{1,200})$/m.exec(source)?.[1] ?? '');
+    out.push({ kind, title: title.trim(), source });
+    if (out.length >= MAX_ARTIFACTS) break;
+  }
+  return out;
+}
 
 /** askAll: everything asks; askSensitive: the defaults below; autonomous: writes in projects free. */
 export const PermissionMode = z.enum(['askAll', 'askSensitive', 'autonomous']);
@@ -1292,6 +1378,12 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('projects.add'), path: z.string().min(1).max(1024) }),
   z.strictObject({ cmd: z.literal('projects.remove'), id: ProjectId }),
   z.strictObject({ cmd: z.literal('projects.setIsolate'), ...ProjectIsolateInput.shape }),
+  z.strictObject({ cmd: z.literal('projects.setMemory'), ...ProjectMemoryInput.shape }),
+  z.strictObject({ cmd: z.literal('memory.list') }),
+  z.strictObject({ cmd: z.literal('memory.save'), ...MemorySaveInput.shape }),
+  z.strictObject({ cmd: z.literal('memory.delete'), id: MemoryFactId }),
+  z.strictObject({ cmd: z.literal('memory.setExcluded'), ...MemoryExcludeInput.shape }),
+  z.strictObject({ cmd: z.literal('artifact.get'), ...ArtifactRef.shape }),
   z.strictObject({ cmd: z.literal('permissions.get'), scope: PermissionScope }),
   z.strictObject({ cmd: z.literal('permissions.set'), input: PermissionSetInput }),
   z.strictObject({ cmd: z.literal('permissions.setMode'), mode: PermissionMode }),
@@ -1368,6 +1460,12 @@ export const CoreResult = {
   'projects.add': Project,
   'projects.remove': z.null(),
   'projects.setIsolate': Project,
+  'projects.setMemory': Project,
+  'memory.list': MemoryView,
+  'memory.save': MemoryFact,
+  'memory.delete': z.null(),
+  'memory.setExcluded': MemoryView,
+  'artifact.get': Artifact,
   'permissions.get': PermissionView,
   'permissions.set': PermissionView,
   'permissions.setMode': z.null(),

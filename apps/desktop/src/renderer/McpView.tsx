@@ -9,6 +9,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from './ConfirmDialog';
 import { arrowFocus } from './keyboard';
+import { MemoryView } from './MemoryView';
 import { Modal, SkillsView } from './SkillsView';
 
 type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: T };
@@ -21,11 +22,14 @@ export const commandLine = (command: string, args: readonly string[]) =>
     .map((a) => (/[\s"]/.test(a) || a === '' ? `"${a.replaceAll('"', '\\"')}"` : a))
     .join(' ');
 
-/** [s] skills and MCP, as tabs of one section (memory joins them later). */
+const EXTENSION_TABS = ['skills', 'mcp', 'memory'] as const;
+type ExtensionTab = (typeof EXTENSION_TABS)[number];
+
+/** [s] skills, MCP and memory, as tabs of one section. */
 export function ExtensionsPage({ accounts }: { accounts: AccountInfo[] }) {
   const { t } = useTranslation();
   const id = useId();
-  const [tab, setTab] = useState<'skills' | 'mcp'>('skills');
+  const [tab, setTab] = useState<ExtensionTab>('skills');
   return (
     <>
       <div
@@ -33,16 +37,17 @@ export function ExtensionsPage({ accounts }: { accounts: AccountInfo[] }) {
         role="tablist"
         aria-label={t('section.skills')}
         onKeyDown={(e) => {
-          const next = { ArrowRight: 'mcp', ArrowLeft: 'skills', Home: 'skills', End: 'mcp' }[
-            e.key
-          ] as 'skills' | 'mcp' | undefined;
-          if (!next) return;
+          const at = EXTENSION_TABS.indexOf(tab);
+          const last = EXTENSION_TABS.length - 1;
+          const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: last }[e.key];
+          if (to === undefined) return;
           e.preventDefault();
+          const next = EXTENSION_TABS[(to + EXTENSION_TABS.length) % EXTENSION_TABS.length] ?? tab;
           setTab(next);
           e.currentTarget.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
         }}
       >
-        {(['skills', 'mcp'] as const).map((name) => (
+        {EXTENSION_TABS.map((name) => (
           <button
             key={name}
             type="button"
@@ -60,7 +65,13 @@ export function ExtensionsPage({ accounts }: { accounts: AccountInfo[] }) {
         ))}
       </div>
       <div role="tabpanel" id={`${id}-${tab}`} aria-labelledby={`${id}-tab-${tab}`}>
-        {tab === 'skills' ? <SkillsView accounts={accounts} /> : <McpView />}
+        {tab === 'skills' ? (
+          <SkillsView accounts={accounts} />
+        ) : tab === 'mcp' ? (
+          <McpView />
+        ) : (
+          <MemoryView />
+        )}
       </div>
     </>
   );

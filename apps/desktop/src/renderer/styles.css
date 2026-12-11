@@ -969,7 +969,7 @@ h1 {
    it wraps), the path takes the rest and wraps at its backslashes; date and buttons line up. */
 .project-list {
   display: grid;
-  grid-template-columns: fit-content(24ch) minmax(0, 1fr) max-content max-content auto;
+  grid-template-columns: fit-content(24ch) minmax(0, 1fr) max-content max-content max-content auto;
   align-content: start;
   column-gap: var(--space-4);
   max-block-size: min(32rem, 60vh);
@@ -1008,7 +1008,7 @@ h1 {
     grid-column: 1;
   }
   .project-actions {
-    grid-row: 1 / span 4;
+    grid-row: 1 / span 5;
     grid-column: 2;
   }
 }
@@ -4226,4 +4226,249 @@ abbr.palette-cap {
   .mcp-will-run {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* ── memory ────────────────────────────────────────────── */
+
+.memory-editor {
+  display: grid;
+  gap: var(--space-1);
+}
+/* Grows with the fact up to a few lines, then scrolls; never jumps the list below by more than that. */
+.memory-field {
+  min-block-size: 36px;
+  max-block-size: 8lh;
+  field-sizing: content;
+  resize: none;
+}
+.memory-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.memory-editor-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.memory-full {
+  margin: 0;
+}
+/* Text, when and actions share their columns across rows (subgrid); the text wraps, never overlaps. */
+.memory-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content;
+  align-content: start;
+  column-gap: var(--space-4);
+  max-block-size: min(32rem, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--line);
+}
+.memory-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--line);
+}
+.memory-row-editing {
+  display: block;
+  background: var(--panel);
+  box-shadow: inset 2px 0 0 var(--live);
+}
+.memory-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.memory-actions {
+  display: flex;
+  justify-content: end;
+  gap: var(--space-2);
+}
+.memory-providers {
+  margin: 0;
+  min-inline-size: 0;
+}
+.memory-providers legend {
+  float: left;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+}
+.memory-providers legend + * {
+  clear: both;
+}
+.memory-providers p {
+  margin: 0;
+}
+.memory-provider-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--space-1) var(--space-4);
+}
+.memory-provider {
+  align-items: center;
+  min-block-size: 32px;
+  min-inline-size: 0;
+  color: var(--mute);
+  cursor: pointer;
+}
+.memory-provider input {
+  margin: 0;
+}
+.memory-provider:hover,
+.memory-provider:has(:checked) {
+  color: var(--ink);
+}
+.memory-quote {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--line-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.answer-memory {
+  margin-block: 0 var(--space-2);
+}
+@container (inline-size < 520px) {
+  .memory-list {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+  .memory-text {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ── artifacts ─────────────────────────────────────────── */
+
+.answer-artifacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.answer-artifacts li {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.artifact-open {
+  display: inline-flex;
+  max-inline-size: 40ch;
+}
+/* Same width whatever it says (copy source · copied · not copied): nothing beside it moves. */
+.artifact-copy {
+  min-inline-size: 15ch;
+}
+.artifact-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-block-size: 0;
+  padding: var(--space-3) max(var(--space-6), calc((100% - var(--lane)) / 2)) var(--space-4);
+}
+.artifact {
+  --lane: 1200px;
+}
+.artifact-note {
+  margin: 0;
+}
+/* A web page draws on the browser's light canvas unless it sets its own colours. */
+.artifact-frame {
+  flex: 1 1 0;
+  min-block-size: 12rem;
+  inline-size: 100%;
+  border: 1px solid var(--line-strong);
+  background: Canvas;
+  color-scheme: light;
+}
+.artifact-markdown {
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.md {
+  max-inline-size: 72ch;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.md > :first-child {
+  margin-block-start: 0;
+}
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: var(--space-6) 0 var(--space-2);
+  font-size: var(--text-13);
+  font-weight: 700;
+}
+.md h1 {
+  font-size: var(--text-16);
+}
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md .md-code,
+.md .md-table {
+  margin: 0 0 var(--space-3);
+}
+.md ul,
+.md ol {
+  padding-inline-start: var(--space-6);
+}
+.md blockquote {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--line-strong);
+  color: var(--mute);
+}
+.md code {
+  padding: 0 var(--space-1);
+  background: var(--panel);
+}
+.md-code {
+  padding: var(--space-3);
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font: inherit;
+  font-size: var(--text-11);
+}
+.md-code code {
+  padding: 0;
+  background: none;
+}
+.md-table {
+  overflow-x: auto;
+}
+.md table {
+  border-collapse: collapse;
+}
+.md th,
+.md td {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.md hr {
+  margin: var(--space-6) 0;
+  border: 0;
+  border-block-start: 1px solid var(--line);
+}
+.md-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

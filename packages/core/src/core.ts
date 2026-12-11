@@ -56,7 +56,16 @@ import { ProviderService, type Adapters, type AgentHost } from './providers/serv
 import { deleteRecipe, listRecipes, parsePlan, planPrompt, saveRecipe } from './tasks/coordinator';
 import { TaskEngine } from './tasks/engine';
 import { addServer, getServer, listServers, McpManager } from './mcp/manager';
-import { addProject, getProject, listProjects, removeProject, setIsolate } from './projects';
+import {
+  addProject,
+  getProject,
+  listProjects,
+  removeProject,
+  setIsolate,
+  setMemory,
+} from './projects';
+import { deleteFact, listMemory, saveFact, setExcluded } from './memory';
+import { findArtifacts } from '@orquel/ipc-contract';
 import { undoRun } from './agent/snapshots';
 import {
   activeWorkspace,
@@ -327,6 +336,25 @@ export class Core {
         return null;
       case 'projects.setIsolate':
         return setIsolate(this.requireDb(), request.id, request.isolate);
+      case 'projects.setMemory':
+        return setMemory(this.requireDb(), request.id, request.memory);
+      case 'memory.list':
+        return listMemory(this.requireDb());
+      case 'memory.save':
+        return saveFact(this.requireDb(), request);
+      case 'memory.delete':
+        deleteFact(this.requireDb(), request.id);
+        return null;
+      case 'memory.setExcluded':
+        return setExcluded(this.requireDb(), request.provider, request.excluded);
+      case 'artifact.get': {
+        const row = this.requireDb()
+          .prepare("SELECT content FROM messages WHERE id = ? AND role = 'assistant'")
+          .get(request.messageId) as { content: string } | undefined;
+        const artifact = row && findArtifacts(row.content)[request.index];
+        if (!artifact) throw new CoreError('not-found');
+        return artifact;
+      }
       case 'review.status':
         return reviewStatus(this.requireDb(), this.dataDir, request.conversationId);
       case 'review.diff':
