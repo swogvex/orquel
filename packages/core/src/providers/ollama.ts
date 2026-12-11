@@ -103,7 +103,7 @@ export function ollamaAdapter(fetchImpl: typeof fetch, base = OLLAMA_URL): Provi
       return { models: models.filter((m): m is ModelInfo => m !== null), limits: null };
     },
 
-    async *send({ model, info, messages, effort, signal, tools }) {
+    async *send({ model, info, messages, effort, signal, tools, system }) {
       const level = effort !== null && info?.efforts.includes(effort) ? effort : undefined;
       const think = level === 'off' ? false : level === 'on' ? true : level;
       const res = await post(
@@ -111,13 +111,16 @@ export function ollamaAdapter(fetchImpl: typeof fetch, base = OLLAMA_URL): Provi
         {
           model,
           // Tool calls go back as the model's own message, each result as a `tool` message.
-          messages: messages.map((m) =>
-            m.role === 'calls'
-              ? m.raw
-              : m.role === 'result'
-                ? { role: 'tool', content: m.content, tool_name: m.call.name }
-                : m,
-          ),
+          messages: [
+            ...(system ? [{ role: 'system', content: system }] : []),
+            ...messages.map((m) =>
+              m.role === 'calls'
+                ? m.raw
+                : m.role === 'result'
+                  ? { role: 'tool', content: m.content, tool_name: m.call.name }
+                  : m,
+            ),
+          ],
           stream: true,
           think,
           ...(tools?.length

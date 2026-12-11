@@ -346,7 +346,7 @@ export function acpAdapter(
       }
     },
 
-    async *send({ model, effort, messages, signal }) {
+    async *send({ model, effort, messages, signal, system }) {
       if (!SAFE_MODEL.test(model)) throw ProviderError.of('not_found');
       const turn = queue.then(() => undefined);
       let release = () => {};
@@ -354,7 +354,7 @@ export function acpAdapter(
       try {
         await turn;
         if (signal.aborted) return;
-        yield* answer(agent, spawner, cwd(), model, effort, toPrompt(messages), signal);
+        yield* answer(agent, spawner, cwd(), model, effort, toPrompt(messages, system), signal);
       } finally {
         release();
       }

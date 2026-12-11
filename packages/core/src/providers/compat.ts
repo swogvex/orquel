@@ -163,7 +163,7 @@ export function compatAdapter(fetchImpl: typeof fetch, cfg: CompatConfig): Provi
       }
     },
 
-    async *send({ key, baseUrl, model, info, messages, effort, signal, tools }) {
+    async *send({ key, baseUrl, model, info, messages, effort, signal, tools, system }) {
       const useEffort =
         effort !== null && cfg.effort !== undefined && (info?.efforts.includes(effort) ?? false);
       let stream;
@@ -171,7 +171,10 @@ export function compatAdapter(fetchImpl: typeof fetch, cfg: CompatConfig): Provi
         stream = await client(key, baseUrl, 2).chat.completions.create(
           {
             model,
-            messages: toChat(messages),
+            messages: [
+              ...(system ? [{ role: 'system' as const, content: system }] : []),
+              ...toChat(messages),
+            ],
             stream: true,
             ...(tools?.length
               ? {

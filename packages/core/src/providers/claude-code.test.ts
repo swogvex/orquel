@@ -220,4 +220,10 @@ describe('cli environment and prompt', () => {
     ]);
     expect(p).toContain('User: I am Ana\n\nAssistant: Hi Ana\n\nUser: name?');
   });
+
+  it('puts the skills first, as a CLI has no system field of ours', () => {
+    const p = toPrompt([{ role: 'user', content: 'hi' }], 'Be brief.');
+    expect(p.startsWith("Instructions from the user's Orquel skills:\n\nBe brief.")).toBe(true);
+    expect(p.endsWith('hi')).toBe(true);
+  });
 });

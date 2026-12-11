@@ -92,7 +92,7 @@ export function googleAdapter(fetchImpl: typeof fetch): ProviderAdapter {
       }
     },
 
-    async *send({ key, model, info, messages, effort, signal, tools }) {
+    async *send({ key, model, info, messages, effort, signal, tools, system }) {
       const level = effort !== null && info?.efforts.includes(effort) ? effort : null;
       let stream;
       try {
@@ -101,6 +101,7 @@ export function googleAdapter(fetchImpl: typeof fetch): ProviderAdapter {
           contents: toContents(messages),
           config: {
             abortSignal: signal,
+            ...(system ? { systemInstruction: system } : {}),
             ...(tools?.length
               ? {
                   tools: [

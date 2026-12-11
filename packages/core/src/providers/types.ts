@@ -59,6 +59,8 @@ export interface SendRequest {
   signal: AbortSignal;
   /** Offered only when the model reports tool use and the chat works in a project. */
   tools?: ToolSpec[];
+  /** Instructions from the user's skills (and memory); a CLI gets them at the top of its prompt. */
+  system?: string | undefined;
 }
 
 /**

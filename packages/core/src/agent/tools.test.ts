@@ -389,7 +389,9 @@ describe('file tools in a chat', () => {
   });
 });
 
-describe('worktrees', () => {
+// Each case runs a dozen real git processes; on Windows (antivirus, busy CI runners) one can take
+// half a second, so the 5 s default is too tight for them.
+describe('worktrees', { timeout: 30_000 }, () => {
   const work = (core: Core) =>
     (core['requireDb']().prepare('SELECT path FROM worktrees').get() as { path: string }).path;
 

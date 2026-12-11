@@ -1,4 +1,5 @@
 import {
+  AnswerContext,
   ProviderErrorInfo,
   ProviderId,
   type ChatMessage,
@@ -53,6 +54,7 @@ type MessageRow = {
   error: string | null;
   /** Missing in rows read through older schemas (tests). */
   steps?: string | null;
+  context?: string | null;
 };
 
 const SUMMARY = `
@@ -79,6 +81,13 @@ const stepsOf = (value: string | null | undefined): ToolStep[] => {
     );
   } catch {
     return [];
+  }
+};
+const contextOf = (value: string | null | undefined) => {
+  try {
+    return AnswerContext.safeParse(JSON.parse(value ?? 'null')).data ?? null;
+  } catch {
+    return null;
   }
 };
 const errorOf = (value: string | null) => {
@@ -172,6 +181,7 @@ const toTurn = (m: MessageRow, all: MessageRow[], undoable: Set<string>): Stored
     branches: siblings.length > 1 ? siblings : [],
     steps: stepsOf(m.steps),
     undoable: undoable.has(m.id),
+    context: contextOf(m.context),
   };
 };
 
@@ -403,6 +413,7 @@ export type Answer = {
   state: Exclude<StoredTurn['state'], 'streaming'>;
   error: ProviderErrorInfo | null;
   steps?: ToolStep[];
+  context?: AnswerContext | null;
 };
 
 /** What a compare column asked, of which model: enough to save it as a turn. */
@@ -476,13 +487,14 @@ export function appendTurn(
 /** Saves a finished answer (also stopped or failed ones). A deleted conversation is ignored. */
 export function finishTurn(db: Db, answerId: string, answer: Answer): void {
   db.prepare(
-    'UPDATE messages SET content = ?, reasoning = ?, state = ?, error = ?, steps = ? WHERE id = ?',
+    'UPDATE messages SET content = ?, reasoning = ?, state = ?, error = ?, steps = ?, context = ? WHERE id = ?',
   ).run(
     answer.content,
     answer.reasoning,
     answer.state,
     answer.error ? JSON.stringify(answer.error) : null,
     answer.steps?.length ? JSON.stringify(answer.steps) : null,
+    answer.context ? JSON.stringify(answer.context) : null,
     answerId,
   );
 }

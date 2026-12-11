@@ -73,6 +73,13 @@ import {
   TestInput,
   type ChatEvent,
   type TestResult,
+  GithubUrl,
+  SkillCreateInput,
+  SkillId,
+  SkillInstallInput,
+  SkillPick,
+  SkillUpdateInput,
+  SkillVersionInput,
 } from '@orquel/ipc-contract';
 import { randomUUID } from 'node:crypto';
 import { CH } from '../shared/ipc';
@@ -554,6 +561,76 @@ function registerProviderIpc(
   );
   onCore(CH.allowlistRemove, async (input) =>
     core.request({ cmd: 'allowlist.remove', ...parse(AllowlistEntryInput, input) }),
+  );
+  // Skills. Files are picked in the native dialog and downloads go to GitHub only (the core
+  // builds the address): the page never names a path or a host.
+  onCore(CH.skillsList, async (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    return core.request({ cmd: 'skills.list' });
+  });
+  onCore(CH.skillsGet, async (input) =>
+    core.request({ cmd: 'skills.get', id: parse(SkillId, input) }),
+  );
+  onCore(CH.skillsVersion, async (input) =>
+    core.request({ cmd: 'skills.version', ...parse(SkillVersionInput, input) }),
+  );
+  onCore(CH.skillsCreate, async (input) =>
+    core.request({ cmd: 'skills.create', ...parse(SkillCreateInput, input) }),
+  );
+  onCore(CH.skillsUpdate, async (input) =>
+    core.request({ cmd: 'skills.update', ...parse(SkillUpdateInput, input) }),
+  );
+  onCore(CH.skillsRestore, async (input) =>
+    core.request({ cmd: 'skills.restore', ...parse(SkillVersionInput, input) }),
+  );
+  onCore(CH.skillsDelete, async (input) => {
+    await core.request({ cmd: 'skills.delete', id: parse(SkillId, input) });
+  });
+  onCore(CH.skillsExport, async (input, sender) => {
+    const { filename, content } = await core.request({
+      cmd: 'skills.export',
+      id: parse(SkillId, input),
+    });
+    const win = BrowserWindow.fromWebContents(sender);
+    const options = {
+      defaultPath: join(app.getPath('documents'), filename),
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    };
+    const choice = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options);
+    if (choice.canceled || !choice.filePath) return false;
+    await writeFile(choice.filePath, content, 'utf8');
+    return true;
+  });
+  onCore(CH.skillsChoose, async (input, sender) => {
+    const kind = parse(SkillPick, input);
+    const win = BrowserWindow.fromWebContents(sender);
+    const options: Electron.OpenDialogOptions =
+      kind === 'folder'
+        ? { properties: ['openDirectory'] }
+        : {
+            properties: ['openFile'],
+            filters:
+              kind === 'zip'
+                ? [{ name: 'Zip', extensions: ['zip'] }]
+                : [{ name: 'SKILL.md', extensions: ['md'] }],
+          };
+    const choice = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    const path = choice.filePaths[0];
+    if (choice.canceled || !path) return null;
+    return core.request({ cmd: 'skills.preview', source: { kind: 'path', path } });
+  });
+  onCore(CH.skillsFromGithub, async (input) =>
+    core.request({
+      cmd: 'skills.preview',
+      source: { kind: 'github', url: parse(GithubUrl, input) },
+    }),
+  );
+  onCore(CH.skillsInstall, async (input) =>
+    core.request({ cmd: 'skills.install', ...parse(SkillInstallInput, input) }),
   );
   onCore(CH.runsUndo, async (input) =>
     core.request({ cmd: 'runs.undo', id: parse(UndoInput, input).id }),

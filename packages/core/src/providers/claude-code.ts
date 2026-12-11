@@ -113,7 +113,7 @@ export function claudeCodeAdapter(
       return { models, limits: null };
     },
 
-    async *send({ model, effort, messages, signal }) {
+    async *send({ model, effort, messages, signal, system }) {
       // Never let a value from the page become a flag: only the documented aliases and levels pass.
       if (!isAlias(model)) throw ProviderError.of('not_found');
       const args = [...CHAT_ARGS, '--model', model];
@@ -125,7 +125,7 @@ export function claudeCodeAdapter(
       try {
         await turn;
         if (signal.aborted) return;
-        yield* stream(spawner, args, cwd(), toPrompt(messages), signal);
+        yield* stream(spawner, args, cwd(), toPrompt(messages, system), signal);
       } finally {
         release();
       }

@@ -1,4 +1,5 @@
 import type {
+  AnswerContext,
   AccountInfo,
   ConversationDetail,
   Project,
@@ -40,6 +41,8 @@ type AssistantTurn = {
   /** Once saved: its id, and whether its file changes can still be put back. */
   id?: string | undefined;
   undoable?: boolean | undefined;
+  /** The skills that shaped it, and how they reached the model. */
+  context?: AnswerContext | null | undefined;
 };
 /** `id` once saved; `branches` lists every version of an edited message (this one included). */
 type UserTurn = { role: 'user'; content: string; id?: string; branches?: string[] };
@@ -80,6 +83,7 @@ const fromStored = (s: StoredTurn): Turn =>
         steps: s.steps,
         id: s.id,
         undoable: s.undoable,
+        context: s.context,
       };
 
 /** An answer being written, kept while its conversation is not on screen. */
@@ -362,6 +366,7 @@ export function ChatPanel({
         if (event.type === 'text') next.content += event.delta;
         else if (event.type === 'reasoning') next.reasoning += event.delta;
         else if (event.type === 'error') next.error = event.error;
+        else if (event.type === 'context') next.context = event.context;
         else if (event.type === 'tool') {
           const others = (next.steps ?? []).filter((st) => st.id !== event.step.id);
           const at = (next.steps ?? []).findIndex((st) => st.id === event.step.id);
@@ -727,6 +732,7 @@ export function ChatPanel({
                     </span>
                   )}
                 </p>
+                {turn.context && <AnswerSkills context={turn.context} />}
                 {turn.reasoning && (
                   <details className="reasoning">
                     <summary className="mute">{t('chat.reasoning')}</summary>
@@ -1134,6 +1140,34 @@ const whyStep = (step: ToolStep, t: TFunction) => {
 
 const shownPath = (step: ToolStep) =>
   visibleText(step.command ?? step.path) || (step.tool === 'read_page' ? '' : '.');
+
+/** Which skills reached this answer and why (applied, replaced by a more specific one, text only). */
+function AnswerSkills({ context }: { context: AnswerContext }) {
+  const { t } = useTranslation();
+  const used = context.skills.filter((s) => s.state === 'applied' || s.state === 'text-only');
+  return (
+    <details className="reasoning answer-skills">
+      <summary className="mute">
+        {t('skills.inChat.summary', {
+          count: used.length,
+          names: used.map((s) => s.name).join(', '),
+        })}
+      </summary>
+      <ul className="answer-skill-list">
+        {context.skills.map((s) => (
+          <li key={s.id} className={used.includes(s) ? undefined : 'mute'}>
+            <span>{s.name}</span>
+            <span className="mute">
+              {' · '}
+              {t(`skills.scope.${s.scope}`)} · {t(`skills.inChat.${s.state}`, { by: s.by ?? '' })}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {context.system === 'prompt' && <p className="mute small">{t('skills.inChat.inPrompt')}</p>}
+    </details>
+  );
+}
 
 function ToolSteps({ steps, projectName }: { steps: ToolStep[]; projectName: string | null }) {
   const { t } = useTranslation();

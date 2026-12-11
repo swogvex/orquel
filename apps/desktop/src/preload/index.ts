@@ -151,6 +151,19 @@ const api: OrquelApi = {
   activity: {
     list: (query) => ipcRenderer.invoke(CH.activityList, query),
   },
+  skills: {
+    list: () => ipcRenderer.invoke(CH.skillsList),
+    get: (id) => ipcRenderer.invoke(CH.skillsGet, id),
+    version: (id, version) => ipcRenderer.invoke(CH.skillsVersion, { id, version }),
+    create: (input) => ipcRenderer.invoke(CH.skillsCreate, input),
+    update: (input) => ipcRenderer.invoke(CH.skillsUpdate, input),
+    restore: (id, version) => ipcRenderer.invoke(CH.skillsRestore, { id, version }),
+    remove: (id) => ipcRenderer.invoke(CH.skillsDelete, id),
+    export: (id) => ipcRenderer.invoke(CH.skillsExport, id),
+    choose: (kind) => ipcRenderer.invoke(CH.skillsChoose, kind),
+    fromGithub: (url) => ipcRenderer.invoke(CH.skillsFromGithub, url),
+    install: (input) => ipcRenderer.invoke(CH.skillsInstall, input),
+  },
   allowlist: {
     list: () => ipcRenderer.invoke(CH.allowlistList),
     add: (entry) => ipcRenderer.invoke(CH.allowlistAdd, { entry }),

@@ -430,6 +430,203 @@ export const ToolStep = z.strictObject({
 });
 export type ToolStep = z.infer<typeof ToolStep>;
 
+// ── Skills ─────────────────────────────────────────────────────────────────────────────────────
+
+export const SkillScope = z.enum([
+  'global',
+  'provider',
+  'account',
+  'model',
+  'project',
+  'conversation',
+]);
+export type SkillScope = z.infer<typeof SkillScope>;
+/** When two skills of the same name apply, the first scope here wins (Orquel's safety rules are above all). */
+export const SKILL_PRECEDENCE: readonly SkillScope[] = [
+  'conversation',
+  'project',
+  'model',
+  'account',
+  'provider',
+  'global',
+];
+export const SkillKind = z.enum(['instruction', 'tool', 'workflow']);
+export type SkillKind = z.infer<typeof SkillKind>;
+export const SkillSource = z.enum(['new', 'file', 'folder', 'zip', 'github']);
+export type SkillSource = z.infer<typeof SkillSource>;
+export const SkillId = z.uuid();
+/** A whole SKILL.md, frontmatter included. */
+export const MAX_SKILL_CHARS = 100_000;
+export const SkillBody = z.string().min(1).max(MAX_SKILL_CHARS);
+/** Where a skill applies: `target` is '' for global, else the provider, account, model, project or conversation id. */
+export const SkillPlace = z.strictObject({
+  scope: SkillScope,
+  target: z.string().max(200),
+});
+export type SkillPlace = z.infer<typeof SkillPlace>;
+export const SkillInfo = z.strictObject({
+  id: SkillId,
+  name: z.string(),
+  description: z.string(),
+  ...SkillPlace.shape,
+  /** What `target` is called now (account alias, project or chat title); null when it is gone. */
+  targetName: z.string().nullable(),
+  kind: SkillKind,
+  enabled: z.boolean(),
+  version: z.number().int(),
+  source: SkillSource,
+  /** The GitHub address or file name it came from. */
+  origin: z.string().nullable(),
+  updatedAt: z.number().int(),
+  /** Files it came with besides SKILL.md, and how many of them are scripts. */
+  files: z.array(z.string()),
+  scripts: z.number().int(),
+});
+export type SkillInfo = z.infer<typeof SkillInfo>;
+export const SkillDetail = z.strictObject({
+  ...SkillInfo.shape,
+  body: z.string(),
+  versions: z.array(z.strictObject({ version: z.number().int(), createdAt: z.number().int() })),
+});
+export type SkillDetail = z.infer<typeof SkillDetail>;
+export const SkillCreateInput = z.strictObject({ body: SkillBody, ...SkillPlace.shape });
+export type SkillCreateInput = z.infer<typeof SkillCreateInput>;
+export const SkillUpdateInput = z.strictObject({
+  id: SkillId,
+  body: SkillBody.optional(),
+  place: SkillPlace.optional(),
+  enabled: z.boolean().optional(),
+});
+export type SkillUpdateInput = z.infer<typeof SkillUpdateInput>;
+export const SkillVersionInput = z.strictObject({ id: SkillId, version: z.number().int().min(1) });
+/** Why a SKILL.md cannot be used. */
+export const SkillProblem = z.enum([
+  'no-frontmatter',
+  'no-name',
+  'long-name',
+  'no-description',
+  'long-description',
+  'bad-scope',
+  'bad-kind',
+  'too-big',
+]);
+export type SkillProblem = z.infer<typeof SkillProblem>;
+export interface ParsedSkill {
+  name: string;
+  description: string;
+  kind: SkillKind;
+  scope: SkillScope | null;
+  /** The text after the frontmatter: what the model reads. */
+  instructions: string;
+  problem: SkillProblem | null;
+}
+
+/**
+ * Reads the frontmatter of a SKILL.md: `key: value` lines, quoted or not, and `>` / `|` blocks.
+ * shortcut: a YAML subset (no nested maps or lists), enough for Agent Skills; a YAML parser if needed.
+ */
+export function parseSkill(text: string): ParsedSkill {
+  const empty = { name: '', description: '', kind: 'instruction' as const, scope: null };
+  if (text.length > MAX_SKILL_CHARS) return { ...empty, instructions: '', problem: 'too-big' };
+  const match = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!match) return { ...empty, instructions: text.trim(), problem: 'no-frontmatter' };
+  const fields = new Map<string, string>();
+  const lines = (match[1] ?? '').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const field = /^([A-Za-z_][\w-]*):[ \t]*(.*)$/.exec(lines[i] ?? '');
+    if (!field) continue;
+    let value = (field[2] ?? '').trim();
+    if (/^[>|][+-]?$/.test(value)) {
+      const block: string[] = [];
+      while (i + 1 < lines.length && /^(\s|$)/.test(lines[i + 1] ?? ''))
+        block.push((lines[++i] ?? '').trim());
+      value = block.join(value.startsWith('>') ? ' ' : '\n').trim();
+    } else if (/^(['"]).*\1$/.test(value)) value = value.slice(1, -1);
+    fields.set((field[1] ?? '').toLowerCase(), value);
+  }
+  const name = (fields.get('name') ?? '').replace(/\s+/g, ' ').trim();
+  const description = (fields.get('description') ?? '').trim();
+  const kind = SkillKind.safeParse(fields.get('kind') ?? 'instruction');
+  const scope = fields.has('scope') ? SkillScope.safeParse(fields.get('scope')) : null;
+  const instructions = text.slice(match[0].length).trim();
+  const problem: SkillProblem | null = !name
+    ? 'no-name'
+    : name.length > 64
+      ? 'long-name'
+      : !description
+        ? 'no-description'
+        : description.length > 1024
+          ? 'long-description'
+          : !kind.success
+            ? 'bad-kind'
+            : scope && !scope.success
+              ? 'bad-scope'
+              : null;
+  return {
+    name: name.slice(0, 64),
+    description: description.slice(0, 1024),
+    kind: kind.data ?? 'instruction',
+    scope: scope?.data ?? null,
+    instructions,
+    problem,
+  };
+}
+
+export const SkillCandidate = z.strictObject({
+  /** Folder inside the source ('' at its top). */
+  dir: z.string(),
+  name: z.string(),
+  description: z.string(),
+  kind: SkillKind,
+  /** The scope its frontmatter suggests. */
+  scope: SkillScope.nullable(),
+  body: z.string(),
+  files: z.array(z.string()),
+  scripts: z.array(z.string()),
+  problem: SkillProblem.nullable(),
+});
+export type SkillCandidate = z.infer<typeof SkillCandidate>;
+export const SkillPreview = z.strictObject({
+  id: z.uuid(),
+  source: SkillSource,
+  origin: z.string(),
+  candidates: z.array(SkillCandidate),
+});
+export type SkillPreview = z.infer<typeof SkillPreview>;
+/** A public repository, or a folder of one (`/tree/<branch>/<path>`). */
+export const GithubUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(\/tree\/[^\s?#]+)?\/?$/);
+/** What the native picker opens to install skills. */
+export const SkillPick = z.enum(['file', 'folder', 'zip']);
+export type SkillPick = z.infer<typeof SkillPick>;
+export const SkillInstallInput = z.strictObject({
+  id: z.uuid(),
+  index: z.number().int().min(0).max(49),
+  ...SkillPlace.shape,
+  enabled: z.boolean(),
+});
+export type SkillInstallInput = z.infer<typeof SkillInstallInput>;
+/** One skill as it reached an answer: applied, set aside by a more specific one, or text only. */
+export const ContextSkill = z.strictObject({
+  id: SkillId,
+  name: z.string(),
+  scope: SkillScope,
+  /** left-out: past the size cap for one answer (the broadest skills go first). */
+  state: z.enum(['applied', 'overridden', 'text-only', 'left-out']),
+  /** The skill that won, when this one was overridden. */
+  by: z.string().nullable(),
+});
+export type ContextSkill = z.infer<typeof ContextSkill>;
+/** What shaped an answer, shown with it. `system`: how the instructions reached the model. */
+export const AnswerContext = z.strictObject({
+  skills: z.array(ContextSkill).max(500),
+  system: z.enum(['field', 'prompt']),
+});
+export type AnswerContext = z.infer<typeof AnswerContext>;
+
 export const StoredTurn = z.strictObject({
   id: z.uuid(),
   role: z.enum(['user', 'assistant']),
@@ -447,6 +644,8 @@ export const StoredTurn = z.strictObject({
   steps: z.array(ToolStep).max(500),
   /** Its file changes can still be put back (a copy of each original is kept). */
   undoable: z.boolean(),
+  /** Skills that shaped the answer (null: none, or saved before skills existed). */
+  context: AnswerContext.nullable().default(null),
 });
 export type StoredTurn = z.infer<typeof StoredTurn>;
 
@@ -488,6 +687,7 @@ export const ChatEvent = z.discriminatedUnion('type', [
   }),
   z.strictObject({ streamId: StreamId, type: z.literal('error'), error: ProviderErrorInfo }),
   z.strictObject({ streamId: StreamId, type: z.literal('tool'), step: ToolStep }),
+  z.strictObject({ streamId: StreamId, type: z.literal('context'), context: AnswerContext }),
   z.strictObject({
     streamId: StreamId,
     type: z.literal('done'),
@@ -1033,6 +1233,22 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('review.diff'), ...ReviewDiffInput.shape }),
   z.strictObject({ cmd: z.literal('review.apply'), ...ReviewApplyInput.shape }),
   z.strictObject({ cmd: z.literal('review.discard'), ...ReviewInput.shape }),
+  z.strictObject({ cmd: z.literal('skills.list') }),
+  z.strictObject({ cmd: z.literal('skills.get'), id: SkillId }),
+  z.strictObject({ cmd: z.literal('skills.version'), ...SkillVersionInput.shape }),
+  z.strictObject({ cmd: z.literal('skills.create'), ...SkillCreateInput.shape }),
+  z.strictObject({ cmd: z.literal('skills.update'), ...SkillUpdateInput.shape }),
+  z.strictObject({ cmd: z.literal('skills.restore'), ...SkillVersionInput.shape }),
+  z.strictObject({ cmd: z.literal('skills.delete'), id: SkillId }),
+  z.strictObject({ cmd: z.literal('skills.export'), id: SkillId }),
+  z.strictObject({
+    cmd: z.literal('skills.preview'),
+    source: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('path'), path: z.string().min(1).max(1024) }),
+      z.strictObject({ kind: z.literal('github'), url: GithubUrl }),
+    ]),
+  }),
+  z.strictObject({ cmd: z.literal('skills.install'), ...SkillInstallInput.shape }),
   z.strictObject({ cmd: z.literal('shutdown') }),
 ]);
 export type CoreRequest = z.infer<typeof CoreRequest>;
@@ -1103,6 +1319,16 @@ export const CoreResult = {
   'app.recoveryStatus': RecoveryStatus,
   'app.startFresh': z.null(),
   'storage.summary': StorageSummary,
+  'skills.list': z.array(SkillInfo),
+  'skills.get': SkillDetail,
+  'skills.version': z.string(),
+  'skills.create': SkillInfo,
+  'skills.update': SkillInfo,
+  'skills.restore': SkillInfo,
+  'skills.delete': z.null(),
+  'skills.export': ExportResult,
+  'skills.preview': SkillPreview,
+  'skills.install': SkillInfo,
   shutdown: z.null(),
 } satisfies Record<CoreRequest['cmd'], z.ZodType>;
 export type CoreResult<C extends CoreRequest['cmd']> = z.infer<(typeof CoreResult)[C]>;

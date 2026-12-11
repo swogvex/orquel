@@ -14,6 +14,7 @@ import conversationProject from './0013_conversation_project.sql?raw';
 import commandAllowlist from './0014_command_allowlist.sql?raw';
 import worktrees from './0015_worktrees.sql?raw';
 import browser from './0016_browser.sql?raw';
+import skillsMcpMemory from './0017_skills_mcp_memory.sql?raw';
 
 export interface Migration {
   version: number;
@@ -39,4 +40,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 14, name: 'command_allowlist', sql: commandAllowlist },
   { version: 15, name: 'worktrees', sql: worktrees },
   { version: 16, name: 'browser', sql: browser },
+  { version: 17, name: 'skills_mcp_memory', sql: skillsMcpMemory },
 ];

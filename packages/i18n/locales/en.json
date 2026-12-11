@@ -1199,5 +1199,175 @@
       "tabHint": "an agent works in this tab · you can take control",
       "close": "close"
     }
+  },
+  "skills": {
+    "title": "skills",
+    "subtitle": "reusable instructions, tools and workflows · SKILL.md format",
+    "new": "new skill",
+    "listTitle": "your skills",
+    "filter": "show skills that apply to",
+    "all": "all",
+    "scope": {
+      "global": "global",
+      "provider": "provider",
+      "account": "account",
+      "model": "model",
+      "project": "project",
+      "conversation": "conversation"
+    },
+    "precedence": "when two skills share a name, the more specific one wins: safety › conversation › project › model › account › provider › global.",
+    "loading": "reading your skills…",
+    "error": "your skills could not be read.",
+    "empty": "no skills yet. write one or install one from a file, a folder, a zip or GitHub.",
+    "emptyFilter": "no skills apply at this level.",
+    "on": "on",
+    "off": "off",
+    "kind": {
+      "instruction": "instruction",
+      "tool": "tool",
+      "workflow": "workflow"
+    },
+    "turnOn": "turn on",
+    "turnOff": "turn off",
+    "turnedOn": "{name} is on",
+    "turnedOff": "{name} is off",
+    "edit": "edit",
+    "export": "export",
+    "exported": "{name} exported as SKILL.md",
+    "remove": "remove",
+    "removed": "{name} removed",
+    "created": "{name} created",
+    "savedVersion": "{name} saved as a new version",
+    "installed": "{name} installed",
+    "restored": "{name}: the older version is now the newest",
+    "versionShort": "v{version}",
+    "targetGone": "no longer exists",
+    "start": {
+      "title": "what a skill does",
+      "body": "a skill is a SKILL.md file: a name, a description and instructions. orquel adds them to the model's instructions wherever the skill applies: everywhere, one provider, one account, one model, one project or one conversation."
+    },
+    "fact": {
+      "state": "state",
+      "appliesTo": "applies to",
+      "kind": "kind",
+      "source": "source",
+      "changed": "changed"
+    },
+    "source": {
+      "new": "written here",
+      "file": "file",
+      "folder": "folder",
+      "zip": "zip",
+      "github": "github"
+    },
+    "why": {
+      "global": "used in every chat and task, unless a more specific skill with the same name replaces it.",
+      "provider": "used with every model of this provider; a skill with the same name for an account, model, project or conversation replaces it.",
+      "account": "used with every model of this account; a skill with the same name for a model, project or conversation replaces it.",
+      "model": "used whenever this model answers; a skill with the same name for a project or conversation replaces it.",
+      "project": "used in chats that work in this project; only a conversation skill with the same name replaces it.",
+      "conversation": "used in this conversation only. nothing replaces it; only orquel's safety rules come first."
+    },
+    "toolsNote": "tool skill: models without tool use (some local ones) get only its text, and the chat says so.",
+    "files": "{count, plural, one {# file} other {# files}}",
+    "scripts": "{count, plural, one {# script} other {# scripts}}",
+    "scriptsNote": "scripts never run by themselves: a model can only start one as a command, and commands ask you first, as always.",
+    "detailError": "this skill could not be read.",
+    "bodyLabel": "SKILL.md",
+    "place": {
+      "scope": "applies to",
+      "target": {
+        "provider": "which provider",
+        "account": "which account",
+        "model": "which model",
+        "project": "which project",
+        "conversation": "which conversation"
+      },
+      "everywhere": "every chat and task",
+      "modelHint": "model id, e.g. gpt-5",
+      "loading": "reading…",
+      "pick": "choose…",
+      "none": {
+        "provider": "connect a provider first",
+        "account": "connect an account first",
+        "project": "add a project first",
+        "conversation": "no conversations yet"
+      }
+    },
+    "editor": {
+      "newTitle": "new skill",
+      "editTitle": "edit {name}",
+      "body": "SKILL.md",
+      "reads": "reads as “{name}” · {kind}",
+      "save": "save new version",
+      "create": "create skill"
+    },
+    "parse": {
+      "no-frontmatter": "it needs a frontmatter block between two --- lines at the top.",
+      "no-name": "the frontmatter needs a name.",
+      "long-name": "the name is longer than 64 characters.",
+      "no-description": "the frontmatter needs a description.",
+      "long-description": "the description is longer than 1024 characters.",
+      "bad-scope": "scope must be global, provider, account, model, project or conversation.",
+      "bad-kind": "kind must be instruction, tool or workflow.",
+      "too-big": "it is too big (SKILL.md up to 100,000 characters, up to 200 files)."
+    },
+    "problem": {
+      "failed": "that did not work. try again.",
+      "bad-skill": "this SKILL.md cannot be used yet: see the note under it.",
+      "duplicate": "a skill with that name already applies there. rename one of them.",
+      "not-found": "what it applies to no longer exists, or the source was not found.",
+      "too-big": "the source is too big (up to 20 MB and 1,000 files).",
+      "too-many": "you have reached the limit of 500 skills.",
+      "outside": "the zip has paths that leave its folder, so nothing was read.",
+      "no-skill": "there is no SKILL.md in it.",
+      "bad-url": "use the address of a public github repository or a folder in one."
+    },
+    "removeDialog": {
+      "title": "remove {name}?",
+      "confirm": "remove",
+      "body": "the skill, its versions and its files are deleted. chats keep the answers it shaped."
+    },
+    "history": {
+      "button": "history",
+      "title": "history of {name}",
+      "versions": "versions",
+      "current": "current",
+      "restore": "use v{version} again"
+    },
+    "install": {
+      "button": "install",
+      "title": "install a skill",
+      "from": "install from",
+      "source": {
+        "file": "SKILL.md file",
+        "folder": "folder",
+        "zip": "zip",
+        "github": "github"
+      },
+      "hint": {
+        "file": "one SKILL.md file.",
+        "folder": "a folder with a SKILL.md, and any files it uses.",
+        "zip": "a zip with one or more skills."
+      },
+      "urlLabel": "github address",
+      "choose": "choose…",
+      "download": "read",
+      "reading": "reading…",
+      "which": "{count} skills found · which one",
+      "unnamed": "(no name)",
+      "cannot": "cannot be used",
+      "previewLabel": "what will be installed",
+      "turnOn": "turn it on now",
+      "confirm": "install"
+    },
+    "inChat": {
+      "summary": "{count, plural, =0 {skills: none used} one {skill: {names}} other {skills: {names}}}",
+      "applied": "applied",
+      "overridden": "replaced by {by}, which is more specific",
+      "text-only": "text only: this chat gives the model no tools",
+      "inPrompt": "this agent has no instructions field, so the skills went at the start of the message.",
+      "left-out": "left out: the skills for this answer were already too long"
+    }
   }
 }
