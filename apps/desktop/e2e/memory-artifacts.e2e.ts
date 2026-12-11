@@ -341,15 +341,13 @@ test('memory and artifacts: facts reach only where allowed, previews run without
     await page.getByRole('button', { name: 'open in its own window' }).click();
     const own = await opened;
     await own.locator('.shell-detached').waitFor();
-    await own
-      .getByRole('list', { name: 'previews in this answer' })
-      .last()
-      .getByRole('button', { name: 'open preview: Counter' })
-      .click();
-    await expect(page.getByRole('tab', { name: /Counter/ })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    // Both answers on screen first, so "last" is the same answer the main window opened.
+    const ownPreviews = own.getByRole('list', { name: 'previews in this answer' });
+    await expect(ownPreviews).toHaveCount(2);
+    await ownPreviews.last().getByRole('button', { name: 'open preview: Counter' }).click();
+    // The tab already open for that block comes forward; no second one is made.
+    await expect(page.getByRole('tab', { name: /Counter/, selected: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /Counter/ })).toHaveCount(1);
     await expect(page.locator('iframe.artifact-frame')).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
