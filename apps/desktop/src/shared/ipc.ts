@@ -1,4 +1,6 @@
 import type {
+  McpAddInput,
+  McpServerInfo,
   SkillCreateInput,
   SkillDetail,
   SkillInfo,
@@ -150,6 +152,11 @@ export const CH = {
   skillsChoose: 'skills:choose',
   skillsFromGithub: 'skills:from-github',
   skillsInstall: 'skills:install',
+  mcpList: 'mcp:list',
+  mcpAdd: 'mcp:add',
+  mcpRemove: 'mcp:remove',
+  mcpToggle: 'mcp:toggle',
+  mcpTest: 'mcp:test',
   detach: 'window:detach',
   toMain: 'window:to-main',
   fromWindow: 'window:from-window',
@@ -342,6 +349,15 @@ export interface OrquelApi {
     fromGithub(url: string): Promise<SkillPreview>;
     /** Installs one skill of the last preview. */
     install(input: SkillInstallInput): Promise<SkillInfo>;
+  };
+  mcp: {
+    list(): Promise<McpServerInfo[]>;
+    /** Secret values stay in main's encrypted store; the page never reads them back. */
+    add(input: McpAddInput): Promise<McpServerInfo>;
+    remove(id: string): Promise<void>;
+    toggle(id: string, enabled: boolean): Promise<McpServerInfo>;
+    /** Starts the server (if it is not up) and lists its tools; a failure is in the status. */
+    test(id: string): Promise<McpServerInfo>;
   };
   runs: {
     /** Puts back the files one answer changed (by the answer's id). */

@@ -74,6 +74,9 @@ import {
   type ChatEvent,
   type TestResult,
   GithubUrl,
+  McpAddInput,
+  McpServerId,
+  McpToggleInput,
   SkillCreateInput,
   SkillId,
   SkillInstallInput,
@@ -305,6 +308,24 @@ const isLocal = (provider: ProviderId) => LOCAL_PROVIDERS.includes(provider);
 const keyFits = (provider: ProviderId, key: string | null) =>
   isLocal(provider) ? key === null : OPTIONAL_KEY.includes(provider) || key !== null;
 
+/** Values of an MCP server's secrets live in the store under their position, never in the core. */
+const mcpSecretId = (serverId: string, i: number) => `mcp:${serverId}:${i}`;
+async function mcpSecrets(serverId: string, names: readonly string[]) {
+  const found = await Promise.all(
+    names.map(async (name, i) => ({ name, value: await secrets.get(mcpSecretId(serverId, i)) })),
+  );
+  return found.filter((s): s is { name: string; value: string } => Boolean(s.value));
+}
+/** What an answer may need to start the enabled servers that are not running yet. */
+async function mcpSecretsToSend() {
+  const servers = await core.request({ cmd: 'mcp.list' });
+  return Promise.all(
+    servers
+      .filter((s) => s.enabled && s.status !== 'running' && s.secrets.length)
+      .map(async (s) => ({ id: s.id, secrets: await mcpSecrets(s.id, s.secrets) })),
+  );
+}
+
 /** The saved key of an account; null for local providers. Keys never go to the renderer. */
 async function keyFor(accountId: string): Promise<string | null> {
   const account = (await core.request({ cmd: 'accounts.list' })).find((a) => a.id === accountId);
@@ -399,9 +420,10 @@ function registerProviderIpc(
   onCore(CH.chatSend, async (input, sender) => {
     const req = parse(ChatSendInput, input);
     const key = await keyFor(req.accountId);
+    const mcp = await mcpSecretsToSend();
     streamOwners.set(req.streamId, sender);
     try {
-      await core.request({ cmd: 'chat.send', ...req, key });
+      await core.request({ cmd: 'chat.send', ...req, key, mcp });
     } catch (error) {
       streamOwners.delete(req.streamId);
       throw error;
@@ -632,6 +654,41 @@ function registerProviderIpc(
   onCore(CH.skillsInstall, async (input) =>
     core.request({ cmd: 'skills.install', ...parse(SkillInstallInput, input) }),
   );
+  onCore(CH.mcpList, async (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    return core.request({ cmd: 'mcp.list' });
+  });
+  onCore(CH.mcpAdd, async (input) => {
+    const { server, secrets: values } = parse(McpAddInput, input);
+    const names = [...new Set(values.map((s) => s.name))];
+    const added = await core.request({ cmd: 'mcp.add', server, secrets: names });
+    try {
+      for (const [i, name] of added.secrets.entries()) {
+        const value = values.find((s) => s.name === name)?.value;
+        if (value) await secrets.set(mcpSecretId(added.id, i), value);
+      }
+    } catch (error) {
+      // No server whose secrets could not be kept safely.
+      await core.request({ cmd: 'mcp.remove', id: added.id });
+      throw error;
+    }
+    return added;
+  });
+  onCore(CH.mcpRemove, async (input) => {
+    const id = parse(McpServerId, input);
+    const server = (await core.request({ cmd: 'mcp.list' })).find((s) => s.id === id);
+    await core.request({ cmd: 'mcp.remove', id });
+    for (const i of server?.secrets.keys() ?? []) await secrets.delete(mcpSecretId(id, i));
+  });
+  onCore(CH.mcpToggle, async (input) =>
+    core.request({ cmd: 'mcp.toggle', ...parse(McpToggleInput, input) }),
+  );
+  onCore(CH.mcpTest, async (input) => {
+    const id = parse(McpServerId, input);
+    const server = (await core.request({ cmd: 'mcp.list' })).find((s) => s.id === id);
+    if (!server) throw new Error('not-found');
+    return core.request({ cmd: 'mcp.test', id, secrets: await mcpSecrets(id, server.secrets) });
+  });
   onCore(CH.runsUndo, async (input) =>
     core.request({ cmd: 'runs.undo', id: parse(UndoInput, input).id }),
   );

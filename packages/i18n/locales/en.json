@@ -826,6 +826,10 @@
       "act": {
         "label": "act on pages",
         "hint": "click and type in pages · sending forms and downloads always ask · never passwords or cards"
+      },
+      "mcp": {
+        "label": "MCP tools",
+        "hint": "tools from MCP servers · each call shows its server, tool and arguments · never free after untrusted content"
       }
     },
     "value": {
@@ -905,7 +909,8 @@
       "open_page": "open",
       "read_page": "read page",
       "click": "click",
-      "type_text": "type into"
+      "type_text": "type into",
+      "mcp_tool": "use"
     },
     "state": {
       "asking": "waiting for your yes",
@@ -927,7 +932,12 @@
       "timeout": "the page did not answer",
       "no-element": "not on the page any more",
       "not-editable": "not a text field",
-      "changed": "it changed after it was checked"
+      "changed": "it changed after it was checked",
+      "server-down": "the server is not running",
+      "tool-error": "the tool reported a failure",
+      "exited": "the server stopped",
+      "auth": "key or token refused",
+      "unreachable": "server unreachable"
     }
   },
   "approval": {
@@ -951,6 +961,7 @@
     "failed": "your answer did not arrive. try again.",
     "commandNote": "a command can change any file in the folder, and \"undo\" cannot put those changes back.",
     "alwaysCommand": "always allow this command",
+    "arguments": "the arguments it would send",
     "typed": "the text it would type"
   },
   "approvals": {
@@ -1368,6 +1379,106 @@
       "text-only": "text only: this chat gives the model no tools",
       "inPrompt": "this agent has no instructions field, so the skills went at the start of the message.",
       "left-out": "left out: the skills for this answer were already too long"
+    }
+  },
+  "extensions": {
+    "tab": {
+      "skills": "skills",
+      "mcp": "MCP servers"
+    }
+  },
+  "mcp": {
+    "title": "MCP servers",
+    "subtitle": "tools from programs on this PC or from services, for every chat whose model can use tools",
+    "add": "add server",
+    "listTitle": "servers",
+    "loading": "loading servers…",
+    "error": {
+      "not-found": "the program was not found on this PC",
+      "exited": "the program stopped",
+      "timeout": "it did not answer in time",
+      "protocol": "it does not answer as an MCP server",
+      "auth": "the address refused the key or token",
+      "unreachable": "the address could not be reached",
+      "too-big": "it sent more than Orquel accepts at once",
+      "tool-error": "it answered with an error",
+      "failed": "it could not start"
+    },
+    "empty": "no MCP servers yet.",
+    "permissionNote": "each tool call asks you first · change it in settings › permissions › MCP tools",
+    "starting": "starting {name}…",
+    "started": "{name} is running · {count, plural, one {# tool} other {# tools}}",
+    "down": "{name} did not start: {why}",
+    "turnedOn": "{name} is on",
+    "turnedOff": "{name} is off and stopped",
+    "added": "{name} added · it starts when a chat needs it",
+    "removed": "{name} removed",
+    "problem": {
+      "duplicate": "a server with that name already exists",
+      "too-many": "50 servers is the most Orquel keeps",
+      "not-found": "that server no longer exists",
+      "encryption": "Windows cannot encrypt secrets right now, so nothing was saved",
+      "failed": "that did not work. try again"
+    },
+    "start": {
+      "title": "what an MCP server does",
+      "body": "an MCP server gives models tools: reading a service, searching your notes, working with an app. add one with the command its documentation gives, or its address.",
+      "safety": "nothing runs when you add it: a program starts the first time a chat needs it, with only the basic environment and the variables you give it."
+    },
+    "removeDialog": {
+      "title": "remove {name}?",
+      "confirm": "remove server",
+      "body": "it stops now and its saved secrets are deleted. chats keep what it already answered."
+    },
+    "status": {
+      "running": "running",
+      "starting": "starting",
+      "stopped": "not started",
+      "failed": "down",
+      "off": "off"
+    },
+    "transport": {
+      "stdio": "program on this PC",
+      "http": "remote address"
+    },
+    "toolCount": "{count, plural, one {# tool} other {# tools}}",
+    "testing": "starting…",
+    "test": "start and list tools",
+    "check": "list tools again",
+    "turnOn": "turn on",
+    "turnOff": "turn off",
+    "remove": "remove",
+    "downBecause": "down: {why}",
+    "fact": {
+      "runs": "runs as",
+      "secrets": "secrets",
+      "noSecrets": "none",
+      "stdio": "command",
+      "http": "address"
+    },
+    "secretsKept": "secret values are kept encrypted on this PC and never shown again.",
+    "toolsTitle": "{count, plural, one {# tool} other {# tools}}",
+    "toolsUnknown": "tools: known once it runs",
+    "toolsUntrusted": "names and descriptions as the server gives them: models read them as untrusted text.",
+    "addDialog": {
+      "title": "add an MCP server",
+      "name": "name",
+      "namePlaceholder": "github",
+      "how": "how it runs",
+      "command": "program",
+      "args": "arguments · one per line, never through a shell",
+      "willRun": "it will run",
+      "url": "address",
+      "urlHint": "https, or http only on this PC (localhost)",
+      "variables": "environment variables",
+      "headers": "headers",
+      "secretName": "name {n}",
+      "secretValue": "value {n}",
+      "secretRemove": "remove {n}",
+      "addVariable": "variable",
+      "addHeader": "header",
+      "secretsNote": "values are kept encrypted",
+      "confirm": "add server"
     }
   }
 }

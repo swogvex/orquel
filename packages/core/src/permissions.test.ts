@@ -151,6 +151,7 @@ describe('permission rules', () => {
       network: 'blocked/mode',
       browse: 'free/mode',
       act: 'ask/mode',
+      mcp: 'ask/mode',
     });
   });
 

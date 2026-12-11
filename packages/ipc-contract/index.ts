@@ -403,6 +403,7 @@ export const ToolName = z.enum([
   'read_page',
   'click',
   'type_text',
+  'mcp_tool',
 ]);
 export type ToolName = z.infer<typeof ToolName>;
 /** One tool call as the chat shows it, from asking to its end. */
@@ -410,9 +411,9 @@ export const ToolStep = z.strictObject({
   id: z.string().min(1).max(200),
   tool: ToolName,
   /** Inside the project, as the model gave it (already checked when it is not 'refused'); for the
-   *  browser, the page address or the element acted on. */
+   *  browser, the page address or the element acted on; for MCP, "server › tool". */
   path: z.string().max(1000),
-  category: z.enum(['read', 'write', 'delete', 'execute', 'network', 'browse', 'act']),
+  category: z.enum(['read', 'write', 'delete', 'execute', 'network', 'browse', 'act', 'mcp']),
   state: z.enum(['asking', 'running', 'done', 'refused', 'failed']),
   /** Commands: the line as the user reads it, its output (end kept) and exit code. */
   command: z.string().max(5000).nullable().default(null),
@@ -429,6 +430,78 @@ export const ToolStep = z.strictObject({
   error: z.string().max(64).nullable(),
 });
 export type ToolStep = z.infer<typeof ToolStep>;
+
+// ── MCP servers ────────────────────────────────────────────────────────────────────────────────
+
+export const McpServerId = z.uuid();
+/** An environment variable (stdio) or header (http) name; its value lives in main's secret store. */
+export const McpSecretName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/);
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+/** https anywhere; plain http only to this PC. No user:password in the address. */
+export const McpUrl = z
+  .string()
+  .max(2000)
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return (
+        !url.username &&
+        !url.password &&
+        (url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK.has(url.hostname)))
+      );
+    } catch {
+      return false;
+    }
+  });
+export const McpServerInput = z.discriminatedUnion('transport', [
+  z.strictObject({
+    transport: z.literal('stdio'),
+    name: z.string().trim().min(1).max(64),
+    /** A program name on PATH or a full path; arguments go one by one, never through a shell. */
+    command: z.string().trim().min(1).max(1000),
+    args: z.array(z.string().max(4000)).max(64),
+  }),
+  z.strictObject({
+    transport: z.literal('http'),
+    name: z.string().trim().min(1).max(64),
+    url: McpUrl,
+  }),
+]);
+export type McpServerInput = z.infer<typeof McpServerInput>;
+export const McpSecret = z.strictObject({
+  name: McpSecretName,
+  value: z.string().min(1).max(10_000),
+});
+/** From the page: the server and its secret values, which main keeps and the core never stores. */
+export const McpAddInput = z.strictObject({
+  server: McpServerInput,
+  secrets: z.array(McpSecret).max(16),
+});
+export type McpAddInput = z.infer<typeof McpAddInput>;
+export const McpToggleInput = z.strictObject({ id: McpServerId, enabled: z.boolean() });
+export const McpStatus = z.enum(['stopped', 'starting', 'running', 'failed']);
+export const McpServerInfo = z.strictObject({
+  id: McpServerId,
+  name: z.string(),
+  transport: z.enum(['stdio', 'http']),
+  command: z.string().nullable(),
+  args: z.array(z.string()),
+  url: z.string().nullable(),
+  secrets: z.array(z.string()),
+  enabled: z.boolean(),
+  status: McpStatus,
+  /** Why it is down: a short code the page explains. */
+  error: z.string().max(64).nullable(),
+  /** As the server describes them: untrusted text, shown as text only. */
+  tools: z
+    .array(z.strictObject({ name: z.string().max(200), description: z.string().max(1000) }))
+    .max(200),
+});
+export type McpServerInfo = z.infer<typeof McpServerInfo>;
+/** Main to core: the secret values of the servers an answer may start. */
+const McpSecrets = z.array(
+  z.strictObject({ id: McpServerId, secrets: z.array(McpSecret).max(16) }),
+);
 
 // ── Skills ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -856,6 +929,7 @@ export const PermissionCategory = z.enum([
   'network',
   'browse',
   'act',
+  'mcp',
 ]);
 export type PermissionCategory = z.infer<typeof PermissionCategory>;
 /** allowlist: commands on the allow list run free, the rest ask (execute only). */
@@ -873,6 +947,7 @@ export const PERMISSION_CHOICES: Record<PermissionCategory, readonly PermissionV
   network: ['ask', 'blocked'],
   browse: ['free', 'ask', 'blocked'],
   act: ['free', 'ask', 'blocked'],
+  mcp: ['free', 'ask', 'blocked'],
 };
 export const PermissionScope = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('global') }),
@@ -1150,6 +1225,7 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
     cmd: z.literal('chat.send'),
     ...ChatSendInput.shape,
     key: ApiKey.nullable(),
+    mcp: McpSecrets.optional(),
   }),
   z.strictObject({ cmd: z.literal('chat.cancel'), streamId: StreamId }),
   z.strictObject({ cmd: z.literal('chat.compare'), ...CompareInput.shape, key: ApiKey.nullable() }),
@@ -1249,6 +1325,19 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
     ]),
   }),
   z.strictObject({ cmd: z.literal('skills.install'), ...SkillInstallInput.shape }),
+  z.strictObject({ cmd: z.literal('mcp.list') }),
+  z.strictObject({
+    cmd: z.literal('mcp.add'),
+    server: McpServerInput,
+    secrets: z.array(McpSecretName).max(16),
+  }),
+  z.strictObject({ cmd: z.literal('mcp.remove'), id: McpServerId }),
+  z.strictObject({ cmd: z.literal('mcp.toggle'), ...McpToggleInput.shape }),
+  z.strictObject({
+    cmd: z.literal('mcp.test'),
+    id: McpServerId,
+    secrets: z.array(McpSecret).max(16),
+  }),
   z.strictObject({ cmd: z.literal('shutdown') }),
 ]);
 export type CoreRequest = z.infer<typeof CoreRequest>;
@@ -1329,6 +1418,11 @@ export const CoreResult = {
   'skills.export': ExportResult,
   'skills.preview': SkillPreview,
   'skills.install': SkillInfo,
+  'mcp.list': z.array(McpServerInfo),
+  'mcp.add': McpServerInfo,
+  'mcp.remove': z.null(),
+  'mcp.toggle': McpServerInfo,
+  'mcp.test': McpServerInfo,
   shutdown: z.null(),
 } satisfies Record<CoreRequest['cmd'], z.ZodType>;
 export type CoreResult<C extends CoreRequest['cmd']> = z.infer<(typeof CoreResult)[C]>;
