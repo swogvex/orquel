@@ -157,6 +157,26 @@ describe('memory in a chat', () => {
     expect(systems.at(-1)).toContain('Secret plan');
   });
 
+  it('comes after the skills, under the same safety rules, and both show with the answer', async () => {
+    const { core, send, inProject, systems, contextOf } = setup();
+    core.handle({ cmd: 'memory.save', text: 'I prefer short answers' });
+    core.handle({
+      cmd: 'skills.create',
+      body: '---\nname: style\ndescription: style rules\n---\nAnswer in English.\n',
+      scope: 'global',
+      target: '',
+    });
+    const project = await inProject();
+    core.handle({ cmd: 'projects.setMemory', id: project.id, memory: true });
+    const both = await send();
+    const system = systems.at(-1) ?? '';
+    expect(system.indexOf("Orquel's safety rules come first")).toBe(0);
+    expect(system.indexOf('Answer in English.')).toBeLessThan(system.indexOf('## Memory'));
+    expect(contextOf(both)).toMatchObject({
+      context: { skills: [{ name: 'style', state: 'applied' }], memory: { state: 'sent' } },
+    });
+  });
+
   it('reads answers saved before memory existed', () => {
     expect(AnswerContext.parse({ skills: [], system: 'field' }).memory).toBeNull();
   });
