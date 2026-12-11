@@ -45,13 +45,16 @@ import { ProviderError, type LoopMessage, type ProviderAdapter, type StreamPart 
 import { FILE_TOOLS, FILE_TOOL_NAMES, runTool, type ToolRun } from '../agent/tools';
 import { runWebTool, WEB_TOOL_NAMES, WEB_TOOLS, type WebRun } from '../agent/web-tools';
 import { activeWorkspace, ensureWorkspace } from '../agent/worktrees';
+import { listServers, type McpManager, type Secrets } from '../mcp/manager';
+import { runMcpTool, type McpRun } from '../mcp/tools';
 import { getProject } from '../projects';
 import { resolveSkills } from '../skills';
 import type { AnswerContext } from '@orquel/ipc-contract';
 
 /** What agent tools need from the core: approvals, where originals are kept, the recycle bin, and
  *  main's browser tabs. */
-export type AgentHost = Pick<ToolRun, 'approvals' | 'dataDir' | 'trash'> & Pick<WebRun, 'browse'>;
+export type AgentHost = Pick<ToolRun, 'approvals' | 'dataDir' | 'trash'> &
+  Pick<WebRun, 'browse'> & { mcp?: McpManager | undefined };
 /** Tool rounds in one answer; a model that keeps calling tools past this is stopped. */
 const MAX_TOOL_STEPS = 25;
 
@@ -447,6 +450,8 @@ export class ProviderService {
     editOf?: string | null | undefined;
     projectId?: string | null | undefined;
     browser?: boolean | undefined;
+    /** Secret values of MCP servers, from main's store. */
+    mcp?: { id: string; secrets: Secrets }[] | undefined;
   }): void {
     const { provider, baseUrl } = this.account(input.accountId);
     if (this.streams.has(input.streamId) || this.streams.size >= MAX_STREAMS)
@@ -517,17 +522,45 @@ export class ProviderService {
             },
           }
         : undefined;
+    // MCP: the shared registry, in any chat whose model reports tool use; servers start on first use.
+    const servers = agent?.mcp && info?.tools === 'supported' ? listServers(this.db()) : [];
+    const mcp =
+      agent?.mcp && servers.some((s) => s.enabled)
+        ? {
+            manager: agent.mcp,
+            servers: servers.map((row) => ({
+              row,
+              secrets: input.mcp?.find((m) => m.id === row.id)?.secrets ?? [],
+            })),
+            run: {
+              db: this.db(),
+              approvals: agent.approvals,
+              manager: agent.mcp,
+              provider,
+              model: input.model,
+              projectId: project?.id ?? null,
+              conversationId: input.conversationId,
+              runId: answerId,
+              signal: controller.signal,
+              flags: tools ?? web?.flags ?? { untrusted: false },
+              onStep: (step: ToolStep) => {
+                steps.set(step.id, step);
+                this.emit({ streamId: input.streamId, type: 'tool', step });
+              },
+            },
+          }
+        : undefined;
     const skills = this.skills({
       provider,
       accountId: input.accountId,
       model: input.model,
       projectId: project?.id ?? null,
       conversationId: input.conversationId,
-      tools: Boolean(tools || web),
+      tools: Boolean(tools || web || mcp),
     });
     void this.run(
       provider,
-      { ...input, baseUrl, history, finish, tools, web, ...skills },
+      { ...input, baseUrl, history, finish, tools, web, mcp, ...skills },
       info,
       controller.signal,
     ).finally(() => this.streams.delete(input.streamId));
@@ -652,6 +685,13 @@ export class ProviderService {
       finish: (answer: Answer) => void;
       tools?: ToolRun | undefined;
       web?: WebRun | undefined;
+      mcp?:
+        | {
+            manager: McpManager;
+            servers: Parameters<McpManager['offer']>[0];
+            run: Omit<McpRun, 'offer'>;
+          }
+        | undefined;
       system?: string | undefined;
       context?: AnswerContext | null | undefined;
     },
@@ -666,6 +706,20 @@ export class ProviderService {
     let failure: ProviderErrorInfo | null = null;
     let history: LoopMessage[] = input.history;
     try {
+      // Servers start here, off the send path; one that fails simply offers no tools.
+      const offered = input.mcp
+        ? await input.mcp.manager.offer(
+            input.mcp.servers,
+            new Set([...FILE_TOOL_NAMES, ...WEB_TOOL_NAMES]),
+          )
+        : undefined;
+      const mcp: McpRun | undefined =
+        input.mcp && offered?.specs.length ? { ...input.mcp.run, offer: offered } : undefined;
+      const specs = [
+        ...(input.tools ? FILE_TOOLS : []),
+        ...(input.web ? WEB_TOOLS : []),
+        ...(mcp ? mcp.offer.specs : []),
+      ];
       // One request per step: when the model stops to call tools, they run and it is asked again.
       for (let step = 0; ; step++) {
         let asked: Extract<StreamPart, { type: 'calls' }> | null = null;
@@ -678,9 +732,7 @@ export class ProviderService {
           effort: input.effort,
           signal,
           system: input.system,
-          ...(input.tools || input.web
-            ? { tools: [...(input.tools ? FILE_TOOLS : []), ...(input.web ? WEB_TOOLS : [])] }
-            : {}),
+          ...(specs.length ? { tools: specs } : {}),
         });
         for await (const part of parts) {
           if (signal.aborted) break;
@@ -697,8 +749,7 @@ export class ProviderService {
           else if (part.type === 'calls') asked = part;
           else this.emit({ streamId, ...part });
         }
-        if (signal.aborted || !asked || (!input.tools && !input.web) || stopReason === 'max_tokens')
-          break;
+        if (signal.aborted || !asked || !specs.length || stopReason === 'max_tokens') break;
         if (step >= MAX_TOOL_STEPS) {
           stopReason = 'max_tokens';
           break;
@@ -711,9 +762,11 @@ export class ProviderService {
           const content =
             web && input.web
               ? await runWebTool(input.web, call)
-              : input.tools && (file || !web)
-                ? await runTool(input.tools, call)
-                : 'error: that tool is not available in this chat';
+              : mcp?.offer.tools.has(call.name)
+                ? await runMcpTool(mcp, call)
+                : input.tools && (file || !web)
+                  ? await runTool(input.tools, call)
+                  : 'error: that tool is not available in this chat';
           history.push({ role: 'result', call, content });
         }
         // Words after the tools start a new paragraph.

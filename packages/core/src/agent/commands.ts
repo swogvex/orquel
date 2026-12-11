@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { delimiter, extname, isAbsolute, join, relative } from 'node:path';
 import { CoreError } from '../errors';
@@ -197,9 +197,13 @@ export function checkCommand(command: string, args: readonly string[]): void {
 
 /**
  * Finds a bare program name on PATH, as Windows would (PATHEXT), skipping folders inside the project:
- * a program the model wrote there never runs as a trusted name.
+ * a program the model wrote there never runs as a trusted name. null: no project (MCP servers).
  */
-export function findProgram(command: string, projectRoot: string, env = process.env): string {
+export function findProgram(
+  command: string,
+  projectRoot: string | null,
+  env = process.env,
+): string {
   const dirs = (env['PATH'] ?? env['Path'] ?? '').split(delimiter).filter((d) => isAbsolute(d));
   const exts =
     process.platform === 'win32'
@@ -216,7 +220,7 @@ export function findProgram(command: string, projectRoot: string, env = process.
     throw new CoreError('not-found');
   const named = extname(command) ? [''] : exts;
   for (const dir of dirs) {
-    const rel = relative(projectRoot, dir);
+    const rel = projectRoot === null ? '..' : relative(projectRoot, dir);
     if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) continue;
     for (const ext of named) {
       const file = join(dir, command + ext.toLowerCase());
@@ -241,6 +245,27 @@ export interface CommandResult {
 }
 
 /**
+ * Starts one program without a shell. A .cmd or .bat shim (pnpm, npm, npx) can only run through
+ * cmd.exe: its arguments must hold no character cmd reads as a command, or it throws.
+ */
+export function spawnProgram(
+  program: string,
+  args: readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): ChildProcess {
+  const shim = /\.(cmd|bat)$/i.test(program);
+  if (shim && [program, ...args].some((a) => CMD_UNSAFE.test(a))) throw new CoreError('failed');
+  return shim
+    ? spawn(
+        process.env['ComSpec'] ?? 'cmd.exe',
+        ['/d', '/s', '/c', `"${[program, ...args].map((a) => `"${a}"`).join(' ')}"`],
+        { cwd, env, windowsHide: true, windowsVerbatimArguments: true },
+      )
+    : spawn(program, [...args], { cwd, env, windowsHide: true });
+}
+
+/**
  * Runs one program without a shell, in `cwd`, with the core's own environment minus secrets. A .cmd
  * or .bat shim (pnpm, npm) can only run through cmd.exe: its arguments must hold no character cmd
  * reads as a command. Output keeps its start and end; the whole tree is killed on timeout or stop.
@@ -252,16 +277,12 @@ export function runProgram(
   signal: AbortSignal,
   timeoutMs = COMMAND_TIMEOUT_MS,
 ): Promise<CommandResult> {
-  const shim = /\.(cmd|bat)$/i.test(program);
-  if (shim && [program, ...args].some((a) => CMD_UNSAFE.test(a)))
-    return Promise.reject(new CoreError('failed'));
-  const child = shim
-    ? spawn(
-        process.env['ComSpec'] ?? 'cmd.exe',
-        ['/d', '/s', '/c', `"${[program, ...args].map((a) => `"${a}"`).join(' ')}"`],
-        { cwd, env: cliEnv(), windowsHide: true, windowsVerbatimArguments: true },
-      )
-    : spawn(program, [...args], { cwd, env: cliEnv(), windowsHide: true });
+  let child: ChildProcess;
+  try {
+    child = spawnProgram(program, args, cwd, cliEnv());
+  } catch (error) {
+    return Promise.reject(error as Error);
+  }
   child.stdin?.end();
   return new Promise((resolve, reject) => {
     let head = '';

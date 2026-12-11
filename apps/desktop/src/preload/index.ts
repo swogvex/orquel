@@ -164,6 +164,13 @@ const api: OrquelApi = {
     fromGithub: (url) => ipcRenderer.invoke(CH.skillsFromGithub, url),
     install: (input) => ipcRenderer.invoke(CH.skillsInstall, input),
   },
+  mcp: {
+    list: () => ipcRenderer.invoke(CH.mcpList),
+    add: (input) => ipcRenderer.invoke(CH.mcpAdd, input),
+    remove: (id) => ipcRenderer.invoke(CH.mcpRemove, id),
+    toggle: (id, enabled) => ipcRenderer.invoke(CH.mcpToggle, { id, enabled }),
+    test: (id) => ipcRenderer.invoke(CH.mcpTest, id),
+  },
   allowlist: {
     list: () => ipcRenderer.invoke(CH.allowlistList),
     add: (entry) => ipcRenderer.invoke(CH.allowlistAdd, { entry }),

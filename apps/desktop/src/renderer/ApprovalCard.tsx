@@ -6,6 +6,13 @@ import { useTranslation } from 'react-i18next';
  * The yes the model waits for. Focus lands on the card, never on "allow", so Enter cannot approve by
  * accident; "always" is offered only where a rule may let it run free (read, write).
  */
+const previewLabel = (action: string) =>
+  action === 'type_text'
+    ? 'approval.typed'
+    : action === 'mcp_tool'
+      ? 'approval.arguments'
+      : 'approval.preview';
+
 export function ApprovalCard({
   approvalId,
   action,
@@ -68,15 +75,13 @@ export function ApprovalCard({
         {t(`approval.rule.${rule}`, { defaultValue: t('approval.rule.mode') })}
       </p>
       {preview !== null && (
-        // What would be typed into a page is shown at once: it is the whole action.
-        <details className="approval-preview" open={action === 'type_text'}>
-          <summary className="mute small">
-            {t(action === 'type_text' ? 'approval.typed' : 'approval.preview')}
-          </summary>
-          <pre
-            tabIndex={0}
-            aria-label={t(action === 'type_text' ? 'approval.typed' : 'approval.preview')}
-          >
+        // Text typed into a page and an MCP tool's arguments show at once: they are the whole action.
+        <details
+          className="approval-preview"
+          open={action === 'type_text' || action === 'mcp_tool'}
+        >
+          <summary className="mute small">{t(previewLabel(action))}</summary>
+          <pre tabIndex={0} aria-label={t(previewLabel(action))}>
             {preview}
           </pre>
         </details>

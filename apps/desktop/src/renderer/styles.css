@@ -4116,3 +4116,114 @@ abbr.palette-cap {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── skills · MCP tabs, MCP servers ────────────────────── */
+
+/* The section's tabs line up with the page column below them; the chosen one carries --live. */
+.page-tabs {
+  display: flex;
+  max-inline-size: 1200px;
+  margin: 0 auto var(--space-6);
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.page-tab {
+  flex: none;
+  min-block-size: 36px;
+  padding-inline: var(--space-3);
+  color: var(--mute);
+  white-space: nowrap;
+}
+.page-tab:hover {
+  color: var(--ink);
+}
+.page-tab[aria-selected='true'] {
+  box-shadow: inset 0 -2px 0 var(--live);
+  color: var(--live);
+}
+.mcp-command {
+  max-block-size: 8rem;
+}
+.mcp-tools-title {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 700;
+}
+.mcp-tools {
+  display: grid;
+  gap: var(--space-2);
+  max-block-size: 16rem;
+  margin: 0;
+  padding: 0 var(--space-1) 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.mcp-tools li {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.mcp-tool-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* Name first, as its own short field; the label sits beside it. */
+.mcp-name-row {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 20rem);
+  align-items: center;
+  gap: var(--space-3);
+}
+.mcp-args {
+  min-block-size: 4lh;
+  max-block-size: 10lh;
+  field-sizing: content;
+  resize: vertical;
+}
+/* The exact line that will run, before anything runs. */
+.mcp-will-run {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.mcp-will-run code {
+  font: inherit;
+  font-size: var(--text-11);
+}
+.mcp-secrets {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mcp-secrets legend {
+  margin-block-end: var(--space-1);
+  padding: 0;
+}
+.mcp-secret-row {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mcp-secret-add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+@container (inline-size < 520px) {
+  .mcp-name-row,
+  .mcp-will-run {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

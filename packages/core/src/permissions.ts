@@ -24,6 +24,7 @@ export const MODE_DEFAULTS: Record<PermissionMode, Record<PermissionCategory, Pe
     network: 'blocked',
     browse: 'ask',
     act: 'ask',
+    mcp: 'ask',
   },
   askSensitive: {
     read: 'free',
@@ -33,6 +34,7 @@ export const MODE_DEFAULTS: Record<PermissionMode, Record<PermissionCategory, Pe
     network: 'blocked',
     browse: 'free',
     act: 'ask',
+    mcp: 'ask',
   },
   autonomous: {
     read: 'free',
@@ -42,6 +44,7 @@ export const MODE_DEFAULTS: Record<PermissionMode, Record<PermissionCategory, Pe
     network: 'blocked',
     browse: 'free',
     act: 'free',
+    mcp: 'ask',
   },
 };
 
@@ -119,7 +122,7 @@ export function setMode(db: Db, mode: PermissionMode, now = Date.now()): void {
 }
 
 /** "Sensitive" (owner, 2026-12-05): after untrusted content, these always ask. */
-const SENSITIVE: readonly PermissionCategory[] = ['delete', 'execute', 'network'];
+const SENSITIVE: readonly PermissionCategory[] = ['delete', 'execute', 'network', 'mcp'];
 
 export interface DecideInput {
   provider: ProviderId;

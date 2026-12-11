@@ -826,6 +826,10 @@
       "act": {
         "label": "actuar en páginas",
         "hint": "pulsar y escribir en páginas · enviar formularios y descargar siempre preguntan · nunca contraseñas ni tarjetas"
+      },
+      "mcp": {
+        "label": "herramientas MCP",
+        "hint": "herramientas de servidores MCP · cada uso muestra servidor, herramienta y argumentos · nunca libre tras contenido no fiable"
       }
     },
     "value": {
@@ -905,7 +909,8 @@
       "open_page": "abrir",
       "read_page": "leer la página",
       "click": "pulsar",
-      "type_text": "escribir en"
+      "type_text": "escribir en",
+      "mcp_tool": "usar"
     },
     "state": {
       "asking": "espera tu sí",
@@ -927,7 +932,12 @@
       "timeout": "la página no respondió",
       "no-element": "ya no está en la página",
       "not-editable": "no es un campo de texto",
-      "changed": "cambió después de comprobarlo"
+      "changed": "cambió después de comprobarlo",
+      "server-down": "el servidor no está en marcha",
+      "tool-error": "la herramienta informó de un fallo",
+      "exited": "el servidor se detuvo",
+      "auth": "clave o token rechazados",
+      "unreachable": "servidor inalcanzable"
     }
   },
   "approval": {
@@ -951,6 +961,7 @@
     "failed": "tu respuesta no llegó. inténtalo de nuevo.",
     "commandNote": "un comando puede cambiar cualquier archivo de la carpeta, y \"deshacer\" no puede devolver esos cambios.",
     "alwaysCommand": "permitir siempre este comando",
+    "arguments": "los argumentos que enviaría",
     "typed": "el texto que escribiría"
   },
   "approvals": {
@@ -1368,6 +1379,106 @@
       "text-only": "solo texto: en este chat el modelo no tiene herramientas",
       "inPrompt": "este agente no tiene campo de instrucciones, así que las skills fueron al principio del mensaje.",
       "left-out": "fuera: las skills de esta respuesta ya eran demasiado largas"
+    }
+  },
+  "extensions": {
+    "tab": {
+      "skills": "skills",
+      "mcp": "servidores MCP"
+    }
+  },
+  "mcp": {
+    "title": "servidores MCP",
+    "subtitle": "herramientas de programas de este PC o de servicios, para cada chat cuyo modelo pueda usar herramientas",
+    "add": "añadir servidor",
+    "listTitle": "servidores",
+    "loading": "cargando servidores…",
+    "error": {
+      "not-found": "el programa no está en este PC",
+      "exited": "el programa se detuvo",
+      "timeout": "no respondió a tiempo",
+      "protocol": "no responde como un servidor MCP",
+      "auth": "la dirección rechazó la clave o el token",
+      "unreachable": "no se pudo llegar a la dirección",
+      "too-big": "envió más de lo que Orquel acepta de una vez",
+      "tool-error": "respondió con un error",
+      "failed": "no pudo arrancar"
+    },
+    "empty": "aún no hay servidores MCP.",
+    "permissionNote": "cada uso de una herramienta te pregunta antes · cámbialo en ajustes › permisos › herramientas MCP",
+    "starting": "iniciando {name}…",
+    "started": "{name} está en marcha · {count, plural, one {# herramienta} other {# herramientas}}",
+    "down": "{name} no arrancó: {why}",
+    "turnedOn": "{name} activado",
+    "turnedOff": "{name} desactivado y detenido",
+    "added": "{name} añadido · arranca cuando un chat lo necesite",
+    "removed": "{name} eliminado",
+    "problem": {
+      "duplicate": "ya hay un servidor con ese nombre",
+      "too-many": "Orquel guarda como máximo 50 servidores",
+      "not-found": "ese servidor ya no existe",
+      "encryption": "Windows no puede cifrar secretos ahora mismo, así que no se guardó nada",
+      "failed": "no funcionó. inténtalo de nuevo"
+    },
+    "start": {
+      "title": "qué hace un servidor MCP",
+      "body": "un servidor MCP da herramientas a los modelos: consultar un servicio, buscar en tus notas, trabajar con una app. añádelo con el comando que indica su documentación, o con su dirección.",
+      "safety": "al añadirlo no se ejecuta nada: un programa arranca la primera vez que un chat lo necesita, solo con el entorno básico y las variables que le des."
+    },
+    "removeDialog": {
+      "title": "¿eliminar {name}?",
+      "confirm": "eliminar servidor",
+      "body": "se detiene ahora y se borran sus secretos guardados. los chats conservan lo que ya respondió."
+    },
+    "status": {
+      "running": "en marcha",
+      "starting": "arrancando",
+      "stopped": "sin iniciar",
+      "failed": "caído",
+      "off": "desactivado"
+    },
+    "transport": {
+      "stdio": "programa en este PC",
+      "http": "dirección remota"
+    },
+    "toolCount": "{count, plural, one {# herramienta} other {# herramientas}}",
+    "testing": "arrancando…",
+    "test": "arrancar y ver herramientas",
+    "check": "ver herramientas de nuevo",
+    "turnOn": "activar",
+    "turnOff": "desactivar",
+    "remove": "eliminar",
+    "downBecause": "caído: {why}",
+    "fact": {
+      "runs": "funciona como",
+      "secrets": "secretos",
+      "noSecrets": "ninguno",
+      "stdio": "comando",
+      "http": "dirección"
+    },
+    "secretsKept": "los valores secretos se guardan cifrados en este PC y no se vuelven a mostrar.",
+    "toolsTitle": "{count, plural, one {# herramienta} other {# herramientas}}",
+    "toolsUnknown": "herramientas: se conocen cuando arranca",
+    "toolsUntrusted": "nombres y descripciones tal como los da el servidor: los modelos los leen como texto no fiable.",
+    "addDialog": {
+      "title": "añadir un servidor MCP",
+      "name": "nombre",
+      "namePlaceholder": "github",
+      "how": "cómo funciona",
+      "command": "programa",
+      "args": "argumentos · uno por línea, nunca a través de una shell",
+      "willRun": "ejecutará",
+      "url": "dirección",
+      "urlHint": "https, o http solo en este PC (localhost)",
+      "variables": "variables de entorno",
+      "headers": "cabeceras",
+      "secretName": "nombre {n}",
+      "secretValue": "valor {n}",
+      "secretRemove": "quitar {n}",
+      "addVariable": "variable",
+      "addHeader": "cabecera",
+      "secretsNote": "los valores se guardan cifrados",
+      "confirm": "añadir servidor"
     }
   }
 }

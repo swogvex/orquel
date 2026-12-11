@@ -382,7 +382,7 @@ function SkillCard({
 }
 
 /** A modal that closes with Esc, × and a click outside (not while busy or with unsaved typing). */
-function Modal({
+export function Modal({
   title,
   className,
   guard,

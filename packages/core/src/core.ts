@@ -55,6 +55,7 @@ import {
 import { ProviderService, type Adapters, type AgentHost } from './providers/service';
 import { deleteRecipe, listRecipes, parsePlan, planPrompt, saveRecipe } from './tasks/coordinator';
 import { TaskEngine } from './tasks/engine';
+import { addServer, getServer, listServers, McpManager } from './mcp/manager';
 import { addProject, getProject, listProjects, removeProject, setIsolate } from './projects';
 import { undoRun } from './agent/snapshots';
 import {
@@ -82,7 +83,8 @@ import {
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Commands that talk to a provider and so answer with a promise. */
-type AsyncCommand = 'accounts.test' | 'models.list' | 'tasks.plan' | 'runs.undo' | 'skills.preview';
+type AsyncCommand =
+  'accounts.test' | 'models.list' | 'tasks.plan' | 'runs.undo' | 'skills.preview' | 'mcp.test';
 /** Manual backups are full copies that are never pruned, so a burst of clicks (or a script) is capped. */
 export const MANUAL_BACKUP_INTERVAL_MS = 10_000;
 /** Present while the core runs; still there at the next start means the last session crashed. */
@@ -103,6 +105,8 @@ export class Core {
   private readonly tasks: TaskEngine;
   readonly approvals: Approvals;
   private readonly skillInstaller = new SkillInstaller();
+  /** Running MCP servers; all stopped when the core closes. */
+  readonly mcp: McpManager;
 
   constructor(
     private readonly dataDir: string,
@@ -117,7 +121,9 @@ export class Core {
       Promise.reject(new CoreError('failed')),
     /** An agent's browser action; only main has the pages, so the host asks it. */
     browse: AgentHost['browse'] = () => Promise.reject(new CoreError('failed')),
+    mcp = new McpManager(),
   ) {
+    this.mcp = mcp;
     this.approvals = new Approvals(
       () => this.requireDb(),
       () => onChanged('approvals'),
@@ -127,6 +133,7 @@ export class Core {
       dataDir,
       trash,
       browse,
+      mcp,
     });
     this.tasks = new TaskEngine(
       () => this.requireDb(),
@@ -457,6 +464,34 @@ export class Core {
         return this.skillInstaller.preview(request.source);
       case 'skills.install':
         return this.skillInstaller.install(this.requireDb(), this.dataDir, request);
+      case 'mcp.list':
+        return listServers(this.requireDb()).map((row) => this.mcp.info(row));
+      case 'mcp.add':
+        return this.mcp.info(addServer(this.requireDb(), request.server, request.secrets));
+      case 'mcp.remove': {
+        const db = this.requireDb();
+        const row = getServer(db, request.id);
+        this.mcp.stop(row.id);
+        db.prepare('DELETE FROM mcp_servers WHERE id = ?').run(row.id);
+        logActivity(db, { kind: 'mcp.removed', actor: 'user', summary: row.name });
+        return null;
+      }
+      case 'mcp.toggle': {
+        const db = this.requireDb();
+        const row = getServer(db, request.id);
+        db.prepare('UPDATE mcp_servers SET enabled = ? WHERE id = ?').run(
+          request.enabled ? 1 : 0,
+          row.id,
+        );
+        if (!request.enabled) this.mcp.stop(row.id);
+        return this.mcp.info({ ...row, enabled: request.enabled });
+      }
+      case 'mcp.test': {
+        // Started by the user's click; a failure is a status to show, not an error.
+        const row = getServer(this.requireDb(), request.id);
+        if (!row.enabled) throw new CoreError('failed');
+        return this.mcp.start(row, request.secrets).then(() => this.mcp.info(row));
+      }
       case 'shutdown':
         this.close();
         return null;
@@ -467,6 +502,7 @@ export class Core {
   close(): void {
     this.tasks.stop();
     this.providers.cancelAll();
+    this.mcp.stopAll();
     this.db?.close();
     this.db = undefined;
     rmSync(this.marker, { force: true });

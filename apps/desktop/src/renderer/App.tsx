@@ -11,7 +11,7 @@ import { TasksView } from './TasksView';
 import { PermissionsView } from './PermissionsView';
 import { ApprovalsView } from './ApprovalsView';
 import { ProjectsView } from './ProjectsView';
-import { SkillsView } from './SkillsView';
+import { ExtensionsPage } from './McpView';
 import { UsageView } from './UsageView';
 import { BrowserPage, BrowserTabs, useBrowser } from './Browser';
 import { arrowFocus } from './keyboard';
@@ -568,7 +568,7 @@ export function App({ initial }: { initial: Settings }) {
           </div>
         ) : section === 'skills' && !damaged ? (
           <div className="settings-page">
-            <SkillsView accounts={accountList} />
+            <ExtensionsPage accounts={accountList} />
           </div>
         ) : section === 'tasks' && !damaged ? (
           <div className="settings-page">
