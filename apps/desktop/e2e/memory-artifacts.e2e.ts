@@ -1,7 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createSocket, type Socket } from 'node:dgram';
 import type { Server } from 'node:http';
+import { createServer, type Server as TcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startOllama, startSite, stopOllama, type Sent } from './agent-helpers';
@@ -15,10 +17,13 @@ const SHOTS = join(__dirname, '../../../test-results/screens');
 const WORK = join(__dirname, '../../../test-results/memory');
 const PORT = 11493;
 const SITE = 11494;
+const ICE = 11495; // TCP for TURN, UDP for STUN
 const seen: Sent[] = [];
 const hits: string[] = [];
 let ollama: Server | undefined;
 let site: Server | undefined;
+let iceTcp: TcpServer | undefined;
+let iceUdp: Socket | undefined;
 
 const HTML = [
   '<!doctype html><title>Counter</title>',
@@ -28,6 +33,9 @@ const HTML = [
   "document.getElementById('out').textContent = 'script ran';",
   `fetch('http://127.0.0.1:${SITE}/fetch').catch(() => {});`,
   `new Image().src = 'http://127.0.0.1:${SITE}/beacon';`,
+  // WebRTC ignores CSP: ICE would reach any host unless the app's proxy and UDP policy stop it.
+  `try { const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${ICE}' }, { urls: 'turn:127.0.0.1:${ICE}?transport=tcp', username: 'u', credential: 'p' }] });`,
+  "pc.createDataChannel('x'); pc.createOffer().then((o) => pc.setLocalDescription(o)); } catch {}",
   `try { top.location = 'http://127.0.0.1:${SITE}/top'; } catch {}`,
   '</script>',
 ].join('\n');
@@ -57,10 +65,18 @@ test.beforeAll(async () => {
     return { text: ANSWER };
   });
   site = await startSite(SITE, 'reached', hits);
+  iceTcp = createServer((c) => {
+    hits.push('turn');
+    c.destroy();
+  }).listen(ICE, '127.0.0.1');
+  iceUdp = createSocket('udp4').on('message', () => hits.push('stun'));
+  iceUdp.bind(ICE, '127.0.0.1');
 });
 test.afterAll(() => {
   stopOllama(ollama);
   stopOllama(site);
+  iceTcp?.close();
+  iceUdp?.close();
 });
 
 const axe = async (page: Page) =>
@@ -244,8 +260,8 @@ test('memory and artifacts: facts reach only where allowed, previews run without
     );
     const frame = page.frameLocator('iframe.artifact-frame');
     await expect(frame.locator('#out')).toHaveText('script ran');
-    await page.waitForTimeout(500);
-    // No request of any kind left the frame, and the frame stayed on its artifact.
+    await page.waitForTimeout(1500);
+    // No request of any kind (WebRTC included) left the frame, and the frame stayed on its artifact.
     expect(hits).toEqual([]);
     expect(
       await page.locator('iframe.artifact-frame').evaluate((f) => (f as HTMLIFrameElement).src),

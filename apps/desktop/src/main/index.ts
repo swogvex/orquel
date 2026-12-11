@@ -921,6 +921,9 @@ app.on('web-contents-created', (_event, contents) => {
       !event.isMainFrame && ARTIFACT_URL.test(event.url) && isAppPage(event.initiator);
     if (!opening) event.preventDefault();
   });
+  // App windows and previews only (see the proxy below); the browser panel's profiles keep WebRTC.
+  if (contents.session === session.defaultSession)
+    contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   contents.on('will-redirect', (event) => event.preventDefault());
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 });
@@ -958,6 +961,13 @@ void app.whenReady().then(async () => {
   // first start even when spellchecking is off (found by the M4 robustness pass).
   session.defaultSession.setSpellCheckerEnabled(false);
   session.defaultSession.setSpellCheckerLanguages([]);
+  // The app's own pages never use the network, but WebRTC ignores CSP: a preview's ICE (STUN/TURN)
+  // could reach any host. Non-proxied UDP is off (each window) and the proxy leads nowhere, so it can't.
+  // Only the dev server (never packaged) is let through.
+  await session.defaultSession.setProxy({
+    proxyRules: 'http://0.0.0.0:9',
+    proxyBypassRules: devUrl ? `${new URL(devUrl).host};<-loopback>` : '<-loopback>',
+  });
   protocol.handle('app', (request) => {
     const file = resolveAppPath(RENDERER_ROOT, new URL(request.url).pathname);
     // Missing files answer 404 like path escapes do, instead of a generic network error.
