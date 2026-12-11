@@ -48,6 +48,7 @@ import { activeWorkspace, ensureWorkspace } from '../agent/worktrees';
 import { listServers, type McpManager, type Secrets } from '../mcp/manager';
 import { runMcpTool, type McpRun } from '../mcp/tools';
 import { getProject } from '../projects';
+import { memoryFor } from '../memory';
 import { resolveSkills } from '../skills';
 import type { AnswerContext } from '@orquel/ipc-contract';
 
@@ -566,7 +567,10 @@ export class ProviderService {
     ).finally(() => this.streams.delete(input.streamId));
   }
 
-  /** The user's skills for one answer; none without the agent host (it knows the data folder). */
+  /**
+   * The user's skills for one answer (none without the agent host: it knows the data folder), then
+   * the memory when the chat's project turned it on.
+   */
   private skills(ctx: {
     provider: ProviderId;
     accountId: string;
@@ -575,9 +579,15 @@ export class ProviderService {
     conversationId: string | null;
     tools: boolean;
   }): { system?: string | undefined; context?: AnswerContext | null } {
-    if (!this.agent) return {};
     const inPrompt = (CliProvider.options as readonly string[]).includes(ctx.provider);
-    return resolveSkills(this.db(), this.agent.dataDir, { ...ctx, inPrompt });
+    const skills = this.agent
+      ? resolveSkills(this.db(), this.agent.dataDir, { ...ctx, inPrompt })
+      : { system: undefined, context: null };
+    const memory = memoryFor(this.db(), ctx.projectId, ctx.provider);
+    if (!memory.context) return skills;
+    const system = [skills.system, memory.section].filter(Boolean).join('\n\n') || undefined;
+    const context = skills.context ?? { skills: [], system: inPrompt ? 'prompt' : 'field' };
+    return { system, context: { ...context, memory: memory.context } };
   }
 
   /**

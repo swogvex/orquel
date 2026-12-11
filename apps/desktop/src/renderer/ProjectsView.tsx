@@ -63,17 +63,23 @@ export function ProjectsView({ onPermissions }: { onPermissions: (project: Proje
         : all,
     );
   // The box follows the click at once; a save that fails puts it back.
-  const setIsolate = (project: Project, isolate: boolean) => {
-    put({ ...project, isolate });
-    window.orquel.projects.setIsolate(project.id, isolate).then(
+  const setSwitch = (project: Project, key: 'isolate' | 'memory', on: boolean) => {
+    put({ ...project, [key]: on });
+    const saving =
+      key === 'isolate'
+        ? window.orquel.projects.setIsolate(project.id, on)
+        : window.orquel.projects.setMemory(project.id, on);
+    saving.then(
       (saved) => {
         put(saved);
-        const key = saved.isolate ? 'projects.isolateOn' : 'projects.isolateOff';
-        setMessage({ text: t(key, { name: saved.name }), error: false });
+        setMessage({
+          text: t(`projects.${key}${on ? 'On' : 'Off'}`, { name: saved.name }),
+          error: false,
+        });
       },
       () => {
         put(project);
-        setMessage({ text: t('projects.isolateFailed'), error: true });
+        setMessage({ text: t(`projects.${key}Failed`), error: true });
       },
     );
   };
@@ -138,9 +144,18 @@ export function ProjectsView({ onPermissions }: { onPermissions: (project: Proje
                     type="checkbox"
                     checked={p.isolate}
                     aria-label={t('projects.isolateLabel', { name: p.name })}
-                    onChange={(e) => setIsolate(p, e.target.checked)}
+                    onChange={(e) => setSwitch(p, 'isolate', e.target.checked)}
                   />
                   {t('projects.isolate')}
+                </label>
+                <label className="check project-isolate nowrap">
+                  <input
+                    type="checkbox"
+                    checked={p.memory}
+                    aria-label={t('projects.memoryLabel', { name: p.name })}
+                    onChange={(e) => setSwitch(p, 'memory', e.target.checked)}
+                  />
+                  {t('projects.memory')}
                 </label>
                 <span className="project-actions">
                   <button
@@ -171,6 +186,7 @@ export function ProjectsView({ onPermissions }: { onPermissions: (project: Proje
           </p>
           <p className="mute">{t('projects.note.body')}</p>
           <p className="mute">{t('projects.noteIsolate')}</p>
+          <p className="mute">{t('projects.noteMemory')}</p>
         </div>
       </section>
 

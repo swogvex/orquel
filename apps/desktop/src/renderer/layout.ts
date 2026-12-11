@@ -1,3 +1,4 @@
+import { ArtifactRef } from '@orquel/ipc-contract';
 import type { ModelChoice } from './ModelPalette';
 
 /** One open conversation in the title bar. A tab with no conversation is a new one, not saved yet. */
@@ -11,6 +12,8 @@ export type Tab = {
   choice: ModelChoice | null;
   /** A compare tab: the models side by side (2–4), blind mode, and where it started from. */
   compare?: Compare | undefined;
+  /** An artifact tab: an HTML or Markdown block of a saved answer. */
+  artifact?: ArtifactRef | undefined;
 };
 
 export type Compare = { models: ModelChoice[]; blind: boolean; source: string | null };
@@ -87,7 +90,8 @@ export type LayoutAction =
   | { type: 'applyTemplate'; template: Template }
   | { type: 'openCompare'; source: string | null; choice: ModelChoice | null }
   | { type: 'setCompare'; tabId: string; compare: Compare }
-  | { type: 'kept'; tabId: string; conversationId: string; choice: ModelChoice };
+  | { type: 'kept'; tabId: string; conversationId: string; choice: ModelChoice }
+  | { type: 'openArtifact'; artifact: ArtifactRef };
 
 const patchTab = (l: Layout, id: string, patch: Partial<Tab>): Layout => ({
   ...l,
@@ -107,7 +111,8 @@ export function layoutReducer(l: Layout, a: LayoutAction): Layout {
       const existing = l.tabs.find((t) => t.conversationId === a.conversationId);
       if (existing) return show(l, existing.id);
       const focusedTab = l.panels[l.focused];
-      const comparing = l.tabs.some((t) => t.id === focusedTab && t.compare);
+      // A compare or artifact tab is not a conversation: the conversation opens beside it.
+      const comparing = l.tabs.some((t) => t.id === focusedTab && (t.compare || t.artifact));
       if (!a.inNewTab && !comparing && focusedTab)
         return patchTab(l, focusedTab, { conversationId: a.conversationId, title: null });
       const choice = l.tabs.find((t) => t.id === focusedTab)?.choice ?? null;
@@ -207,6 +212,15 @@ export function layoutReducer(l: Layout, a: LayoutAction): Layout {
       };
       return show({ ...l, tabs: [...l.tabs, tab] }, tab.id);
     }
+    case 'openArtifact': {
+      const { messageId, index } = a.artifact;
+      const existing = l.tabs.find(
+        (t) => t.artifact?.messageId === messageId && t.artifact.index === index,
+      );
+      if (existing) return show(l, existing.id);
+      const tab: Tab = { ...newTab(null), artifact: { messageId, index } };
+      return show({ ...l, tabs: [...l.tabs, tab] }, tab.id);
+    }
     case 'setCompare':
       return patchTab(l, a.tabId, { compare: a.compare });
     case 'kept':
@@ -248,6 +262,8 @@ const toChoice = (v: unknown): ModelChoice | null => {
     : null;
 };
 
+const toArtifact = (v: unknown) => ArtifactRef.safeParse(v).data;
+
 const toCompare = (v: unknown): Compare | undefined => {
   const c = v as Partial<Record<keyof Compare, unknown>> | null | undefined;
   if (!c || !Array.isArray(c.models)) return undefined;
@@ -276,6 +292,7 @@ export function parseSession(raw: unknown): Layout | null {
       title: null,
       choice: toChoice(t.choice),
       compare: toCompare(t.compare),
+      artifact: toArtifact(t.artifact),
     });
   }
   const ids = new Set(tabs.map((t) => t.id));
@@ -312,6 +329,7 @@ export function saveSession(l: Layout): void {
           draftKey: t.draftKey,
           choice: t.choice,
           compare: t.compare,
+          artifact: t.artifact,
         })),
       }),
     );

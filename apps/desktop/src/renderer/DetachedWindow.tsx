@@ -97,6 +97,7 @@ export function DetachedWindow({ initial, id }: { initial: Settings; id: string 
                 draftKey={draftKey}
                 title={title}
                 onAction={onAction}
+                onArtifact={(ref) => void window.orquel.window.toMain({ type: 'artifact', ...ref })}
                 onActivity={(provider, a) =>
                   setActivity((all) => {
                     const others = Object.entries(all).filter(([p]) => p !== provider);

@@ -1,4 +1,10 @@
 import type {
+  Artifact,
+  ArtifactRef,
+  MemoryFact,
+  MemorySaveInput,
+  MemoryView,
+  ProviderId,
   McpAddInput,
   McpServerInfo,
   SkillCreateInput,
@@ -134,6 +140,12 @@ export const CH = {
   activityList: 'activity:list',
   runsUndo: 'runs:undo',
   projectsSetIsolate: 'projects:set-isolate',
+  projectsSetMemory: 'projects:set-memory',
+  memoryList: 'memory:list',
+  memorySave: 'memory:save',
+  memoryDelete: 'memory:delete',
+  memorySetExcluded: 'memory:set-excluded',
+  artifactGet: 'artifact:get',
   reviewStatus: 'review:status',
   reviewDiff: 'review:diff',
   reviewApply: 'review:apply',
@@ -304,6 +316,20 @@ export interface OrquelApi {
     remove(id: string): Promise<void>;
     /** In a git repo, each chat changes its own worktree first (on by default). */
     setIsolate(id: string, isolate: boolean): Promise<Project>;
+    /** Its chats send the user's memory (off by default). */
+    setMemory(id: string, memory: boolean): Promise<Project>;
+  };
+  memory: {
+    list(): Promise<MemoryView>;
+    /** Rejects with too-many or too-big past the limits; nothing is trimmed. */
+    save(input: MemorySaveInput): Promise<MemoryFact>;
+    remove(id: string): Promise<void>;
+    /** An excluded provider never gets the memory, even where a project turned it on. */
+    setExcluded(provider: ProviderId, excluded: boolean): Promise<MemoryView>;
+  };
+  artifacts: {
+    /** Fenced block `index` of a saved answer (HTML shows from artifact://, never from the page). */
+    get(ref: ArtifactRef): Promise<Artifact>;
   };
   permissions: {
     /** The rules of one scope, each with where it comes from. */
