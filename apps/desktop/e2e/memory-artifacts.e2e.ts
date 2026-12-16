@@ -251,6 +251,8 @@ test('memory and artifacts: facts reach only where allowed, previews run without
     expect(JSON.stringify(seen.at(-1)?.messages)).not.toContain('Europe/Madrid');
 
     // Artifacts: the answer lists its HTML and Markdown; each opens in a tab of its own.
+    // The memory note shows while streaming, previews only once saved: wait for both answers.
+    await expect(page.getByRole('list', { name: 'previews in this answer' })).toHaveCount(2);
     const previews = page.getByRole('list', { name: 'previews in this answer' }).last();
     await expect(previews.getByRole('button')).toHaveText(['▸ Counter', '▸ Release notes']);
     await previews.getByRole('button', { name: 'open preview: Counter' }).click();
