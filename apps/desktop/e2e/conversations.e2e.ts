@@ -621,7 +621,8 @@ test('editing a message makes a new version; ‹ › moves between them; export 
         .first()
         .click();
       await page.getByRole('menuitem', { name }).click();
-      await expect.poll(() => existsSync(file)).toBe(true);
+      // The file exists before writeFile fills it: wait for content, not existence.
+      await expect.poll(() => existsSync(file) && readFileSync(file, 'utf8')).toBeTruthy();
       const text = readFileSync(file, 'utf8');
       if (ext === 'md') {
         expect(text).toContain('**you**\n\nONE');
