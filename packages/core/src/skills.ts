@@ -386,7 +386,7 @@ export function resolveSkills(
   }
   return {
     system: `${SAFETY}\n\n${sections.join('\n\n')}`,
-    context: { skills, system: ctx.inPrompt ? 'prompt' : 'field' },
+    context: { skills, system: ctx.inPrompt ? 'prompt' : 'field', memory: null },
   };
 }
 

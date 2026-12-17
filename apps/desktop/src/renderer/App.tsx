@@ -17,6 +17,7 @@ import { BrowserPage, BrowserTabs, useBrowser } from './Browser';
 import { arrowFocus } from './keyboard';
 import type { ProviderId } from '@orquel/ipc-contract';
 import { ChatPanel, type Activity, type ChatAction } from './ChatPanel';
+import { ArtifactPanel } from './ArtifactPanel';
 import { ComparePanel } from './ComparePanel';
 import { ConversationList } from './ConversationList';
 import { StatusBar } from './StatusBar';
@@ -341,6 +342,9 @@ export function App({ initial }: { initial: Settings }) {
       if (m.type === 'attach') {
         update({ section: 'conversations' });
         dispatch({ type: 'open', conversationId: m.conversationId, inNewTab: true });
+      } else if (m.type === 'artifact') {
+        update({ section: 'conversations' });
+        dispatch({ type: 'openArtifact', artifact: { messageId: m.messageId, index: m.index } });
       } else onChatAction(m.action);
     };
   });
@@ -399,7 +403,16 @@ export function App({ initial }: { initial: Settings }) {
       return { ...all, [tabId]: Object.fromEntries(a ? [...others, [provider, a]] : others) };
     });
   const chat = (tab: Tab, shown: boolean, index: number) =>
-    tab.compare ? (
+    tab.artifact ? (
+      <ArtifactPanel
+        artifact={tab.artifact}
+        hidden={section !== 'conversations' || !shown}
+        actions={closePanel(index)}
+        onTitle={(title) =>
+          tab.title !== title && dispatch({ type: 'setTitle', tabId: tab.id, title })
+        }
+      />
+    ) : tab.compare ? (
       <ComparePanel
         compare={tab.compare}
         accounts={accountList}
@@ -438,6 +451,7 @@ export function App({ initial }: { initial: Settings }) {
         noProviders={accountList.length ? undefined : <NoProviders onConnect={openConnect} />}
         hidden={section !== 'conversations' || !shown}
         compact={several}
+        onArtifact={(artifact) => dispatch({ type: 'openArtifact', artifact })}
         actions={
           <>
             {tab.conversationId && (

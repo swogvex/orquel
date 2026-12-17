@@ -17,6 +17,10 @@ const PORT = 11499;
 const CONTENT = 'hola\n'.repeat(40) + 'a very long line '.repeat(20);
 let ollama: Server | undefined;
 
+// Each test runs git, worktrees and several model turns: 16–35 s alone, up to ~46 s while the PC is
+// busy (measured), too close to the 60 s default; a run past it was a slow machine, not a hang.
+test.describe.configure({ timeout: 120_000 });
+
 // "run the script": a command off the list, so it waits for a yes; anything else writes the notes.
 const turn = ({ messages, tools }: Sent): Turn => {
   if (!tools.length || messages.some((m) => m.role === 'tool')) return { text: 'saved' };

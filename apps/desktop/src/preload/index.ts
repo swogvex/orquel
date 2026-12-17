@@ -130,6 +130,17 @@ const api: OrquelApi = {
     choose: () => ipcRenderer.invoke(CH.projectsChoose),
     remove: (id) => ipcRenderer.invoke(CH.projectsRemove, id),
     setIsolate: (id, isolate) => ipcRenderer.invoke(CH.projectsSetIsolate, { id, isolate }),
+    setMemory: (id, memory) => ipcRenderer.invoke(CH.projectsSetMemory, { id, memory }),
+  },
+  memory: {
+    list: () => ipcRenderer.invoke(CH.memoryList),
+    save: (input) => ipcRenderer.invoke(CH.memorySave, input),
+    remove: (id) => ipcRenderer.invoke(CH.memoryDelete, id),
+    setExcluded: (provider, excluded) =>
+      ipcRenderer.invoke(CH.memorySetExcluded, { provider, excluded }),
+  },
+  artifacts: {
+    get: (ref) => ipcRenderer.invoke(CH.artifactGet, ref),
   },
   permissions: {
     get: (scope) => ipcRenderer.invoke(CH.permissionsGet, scope),

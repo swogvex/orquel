@@ -44,13 +44,21 @@ export function protectedFolders(dataDir: string): { around: string[]; inside: s
   return { around: [home, ...system], inside: system };
 }
 
-type ProjectRow = { id: string; name: string; path: string; created_at: number; isolate: number };
+type ProjectRow = {
+  id: string;
+  name: string;
+  path: string;
+  created_at: number;
+  isolate: number;
+  memory: number;
+};
 const toProject = (r: ProjectRow): Project => ({
   id: r.id,
   name: r.name,
   path: r.path,
   createdAt: r.created_at,
   isolate: r.isolate === 1,
+  memory: r.memory === 1,
 });
 
 export function listProjects(db: Db): Project[] {
@@ -99,6 +107,7 @@ export function addProject(db: Db, picked: string, dataDir: string, now = Date.n
     path,
     createdAt: now,
     isolate: true,
+    memory: false,
   };
   db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, ?)').run(
     project.id,
@@ -113,6 +122,13 @@ export function addProject(db: Db, picked: string, dataDir: string, now = Date.n
 /** The switch for worktrees; a worktree already made stays until it is applied or discarded. */
 export function setIsolate(db: Db, id: string, isolate: boolean): Project {
   if (!db.prepare('UPDATE projects SET isolate = ? WHERE id = ?').run(isolate ? 1 : 0, id).changes)
+    throw new CoreError('not-found');
+  return getProject(db, id) as Project;
+}
+
+/** Whether this project's chats send the user's memory. */
+export function setMemory(db: Db, id: string, memory: boolean): Project {
+  if (!db.prepare('UPDATE projects SET memory = ? WHERE id = ?').run(memory ? 1 : 0, id).changes)
     throw new CoreError('not-found');
   return getProject(db, id) as Project;
 }

@@ -41,9 +41,11 @@ export function Tabs({ layout, dispatch, live, onNew, onClose }: TabsProps) {
   const strip = useRef<HTMLDivElement>(null);
   const focusedTab = layout.panels[layout.focused];
   const title = (tab: Tab) =>
-    tab.compare
-      ? t('compare.title')
-      : (tab.title ?? (tab.conversationId ? t('tabs.loading') : t('chat.newConversation')));
+    tab.artifact
+      ? (tab.title ?? t('artifact.title'))
+      : tab.compare
+        ? t('compare.title')
+        : (tab.title ?? (tab.conversationId ? t('tabs.loading') : t('chat.newConversation')));
 
   // The selected tab is always in view: when it changes and when the strip gets narrower.
   useEffect(() => {

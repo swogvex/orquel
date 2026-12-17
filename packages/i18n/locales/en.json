@@ -885,7 +885,13 @@
     "isolateOn": "{name}: each chat changes its own copy first, for review.",
     "isolateOff": "{name}: chats change the folder directly, with undo.",
     "isolateFailed": "the setting could not be saved. try again.",
-    "noteIsolate": "own copy: in a git repository each chat first changes its own copy of the folder (a worktree); you review and apply the changes. without git, or with it off, changes go straight to the folder, with undo."
+    "noteIsolate": "own copy: in a git repository each chat first changes its own copy of the folder (a worktree); you review and apply the changes. without git, or with it off, changes go straight to the folder, with undo.",
+    "memory": "memory",
+    "memoryLabel": "chats in {name} send your memory",
+    "memoryOn": "{name}: its chats now send your memory.",
+    "memoryOff": "{name}: its chats no longer send your memory.",
+    "memoryFailed": "the setting could not be saved. try again.",
+    "noteMemory": "memory: the facts you keep in skills › memory go with every message of this project's chats, except to providers you untick there. off by default."
   },
   "mascot": {
     "state": {
@@ -1384,7 +1390,8 @@
   "extensions": {
     "tab": {
       "skills": "skills",
-      "mcp": "MCP servers"
+      "mcp": "MCP servers",
+      "memory": "memory"
     }
   },
   "mcp": {
@@ -1480,5 +1487,72 @@
       "secretsNote": "values are kept encrypted",
       "confirm": "add server"
     }
+  },
+  "memory": {
+    "title": "memory",
+    "subtitle": "facts about you and your work, written once. they stay on this PC and only go out where you turn them on.",
+    "listTitle": "facts",
+    "usage": "{count, plural, one {# of {max} facts} other {# of {max} facts}} · {used} of {total} characters",
+    "newLabel": "new fact",
+    "newPlaceholder": "write a fact and press enter",
+    "editLabel": "edit fact",
+    "add": "add",
+    "save": "save",
+    "edit": "edit",
+    "remove": "remove",
+    "editFact": "edit fact: {text}",
+    "removeFact": "remove fact: {text}",
+    "count": "{length} of {max}",
+    "added": "fact added.",
+    "saved": "fact saved.",
+    "removed": "fact removed.",
+    "full": "memory is full: remove or shorten a fact to add another.",
+    "loading": "loading memory…",
+    "error": "memory could not be loaded.",
+    "empty": "no facts yet.",
+    "emptyExample": "for example: “I write TypeScript and prefer short answers with the code first.”",
+    "problem": {
+      "too-many": "there are already 200 facts. remove one first.",
+      "too-big": "that does not fit: memory holds 8,192 characters in all, 500 per fact.",
+      "not-found": "that fact no longer exists.",
+      "failed": "that could not be saved. try again."
+    },
+    "where": {
+      "title": "where it goes",
+      "body": "only to chats in projects that turn memory on (projects, the memory box). everywhere else nothing is sent.",
+      "shown": "every answer that used it says so, with the facts as they were sent."
+    },
+    "providers": {
+      "title": "providers that get it",
+      "body": "untick a provider and it never gets your memory, even in a project with memory on."
+    },
+    "removeDialog": {
+      "title": "remove this fact?",
+      "body": "answers that already used it keep showing it.",
+      "confirm": "remove"
+    },
+    "inChat": {
+      "summary": "{count, plural, one {memory: # fact} other {memory: # facts}}",
+      "excluded": "memory: not sent, this provider is unticked in skills › memory."
+    }
+  },
+  "artifact": {
+    "title": "preview",
+    "listLabel": "previews in this answer",
+    "openLabel": "open preview: {name}",
+    "kind": {
+      "html": "HTML page {n}",
+      "markdown": "document {n}"
+    },
+    "kindShort": {
+      "html": "HTML",
+      "markdown": "markdown"
+    },
+    "loading": "loading preview…",
+    "error": "this preview is no longer available: its answer was deleted or changed.",
+    "noNetwork": "no network: it runs on its own here, and anything it loads from the internet stays blank.",
+    "copy": "copy source",
+    "copied": "copied",
+    "failed": "not copied"
   }
 }

@@ -885,7 +885,13 @@
     "isolateOn": "{name}: cada chat cambia primero su propia copia, para revisarla.",
     "isolateOff": "{name}: los chats cambian la carpeta directamente, con deshacer.",
     "isolateFailed": "no se pudo guardar el ajuste. inténtalo de nuevo.",
-    "noteIsolate": "copia propia: en un repositorio git cada chat cambia primero su propia copia de la carpeta (un worktree); tú revisas y aplicas los cambios. sin git, o con esto apagado, los cambios van directos a la carpeta, con deshacer."
+    "noteIsolate": "copia propia: en un repositorio git cada chat cambia primero su propia copia de la carpeta (un worktree); tú revisas y aplicas los cambios. sin git, o con esto apagado, los cambios van directos a la carpeta, con deshacer.",
+    "memory": "memoria",
+    "memoryLabel": "los chats de {name} envían tu memoria",
+    "memoryOn": "{name}: sus chats ahora envían tu memoria.",
+    "memoryOff": "{name}: sus chats ya no envían tu memoria.",
+    "memoryFailed": "no se pudo guardar el ajuste. inténtalo de nuevo.",
+    "noteMemory": "memoria: los datos que guardas en skills › memoria van con cada mensaje de los chats de este proyecto, salvo a los proveedores que desmarques allí. apagada por defecto."
   },
   "mascot": {
     "state": {
@@ -1384,7 +1390,8 @@
   "extensions": {
     "tab": {
       "skills": "skills",
-      "mcp": "servidores MCP"
+      "mcp": "servidores MCP",
+      "memory": "memoria"
     }
   },
   "mcp": {
@@ -1480,5 +1487,72 @@
       "secretsNote": "los valores se guardan cifrados",
       "confirm": "añadir servidor"
     }
+  },
+  "memory": {
+    "title": "memoria",
+    "subtitle": "datos sobre ti y tu trabajo, escritos una vez. se quedan en este PC y solo salen donde tú los activas.",
+    "listTitle": "datos",
+    "usage": "{count, plural, one {# de {max} datos} other {# de {max} datos}} · {used} de {total} caracteres",
+    "newLabel": "dato nuevo",
+    "newPlaceholder": "escribe un dato y pulsa intro",
+    "editLabel": "editar dato",
+    "add": "añadir",
+    "save": "guardar",
+    "edit": "editar",
+    "remove": "quitar",
+    "editFact": "editar dato: {text}",
+    "removeFact": "quitar dato: {text}",
+    "count": "{length} de {max}",
+    "added": "dato añadido.",
+    "saved": "dato guardado.",
+    "removed": "dato quitado.",
+    "full": "la memoria está llena: quita o acorta un dato para añadir otro.",
+    "loading": "cargando la memoria…",
+    "error": "no se pudo cargar la memoria.",
+    "empty": "aún no hay datos.",
+    "emptyExample": "por ejemplo: «escribo TypeScript y prefiero respuestas cortas con el código primero».",
+    "problem": {
+      "too-many": "ya hay 200 datos. quita uno primero.",
+      "too-big": "no cabe: la memoria admite 8.192 caracteres en total y 500 por dato.",
+      "not-found": "ese dato ya no existe.",
+      "failed": "no se pudo guardar. inténtalo de nuevo."
+    },
+    "where": {
+      "title": "adónde va",
+      "body": "solo a los chats de proyectos con la memoria activada (proyectos, casilla memoria). en el resto no se envía nada.",
+      "shown": "cada respuesta que la usó lo indica, con los datos tal como se enviaron."
+    },
+    "providers": {
+      "title": "proveedores que la reciben",
+      "body": "desmarca un proveedor y nunca recibirá tu memoria, ni siquiera en un proyecto con la memoria activada."
+    },
+    "removeDialog": {
+      "title": "¿quitar este dato?",
+      "body": "las respuestas que ya lo usaron lo siguen mostrando.",
+      "confirm": "quitar"
+    },
+    "inChat": {
+      "summary": "{count, plural, one {memoria: # dato} other {memoria: # datos}}",
+      "excluded": "memoria: no enviada, este proveedor está desmarcado en skills › memoria."
+    }
+  },
+  "artifact": {
+    "title": "vista previa",
+    "listLabel": "vistas previas de esta respuesta",
+    "openLabel": "abrir vista previa: {name}",
+    "kind": {
+      "html": "página HTML {n}",
+      "markdown": "documento {n}"
+    },
+    "kindShort": {
+      "html": "HTML",
+      "markdown": "markdown"
+    },
+    "loading": "cargando la vista previa…",
+    "error": "esta vista previa ya no está disponible: su respuesta se borró o cambió.",
+    "noNetwork": "sin red: aquí funciona aislada, y lo que intente cargar de internet queda en blanco.",
+    "copy": "copiar código",
+    "copied": "copiado",
+    "failed": "no se copió"
   }
 }
