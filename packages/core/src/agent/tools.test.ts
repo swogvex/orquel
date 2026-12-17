@@ -121,7 +121,9 @@ function setup(
   const ended = (streamId: string) =>
     events.some((e) => e.streamId === streamId && e.type === 'done');
   const until = async (ok: () => boolean) => {
-    for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
+    // By clock, not by count: with the whole suite running, git worktree steps take seconds.
+    const end = Date.now() + 15_000; // under the 20 s test timeout, so this message wins
+    while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 5));
     if (!ok()) throw new Error('timed out');
   };
   /** Sends one message; `answer` replies to each approval as it comes. */
