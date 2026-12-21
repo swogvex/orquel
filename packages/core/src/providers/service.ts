@@ -39,6 +39,8 @@ import { claudeCodeAdapter } from './claude-code';
 import { codexAdapter } from './codex';
 import { ollamaAdapter } from './ollama';
 import { compatAdapter, mistralModels, openRouterModels } from './compat';
+import { costOf, listPrice } from './prices';
+import { capBlock, recordUsage } from '../usage';
 import { googleAdapter } from './google';
 import { openaiAdapter, responsesAdapter } from './openai';
 import { ProviderError, type LoopMessage, type ProviderAdapter, type StreamPart } from './types';
@@ -235,6 +237,8 @@ interface AccountRow {
   created_at: number;
   limits: string | null;
   base_url: string | null;
+  cap: number | null;
+  cap_warn: number;
 }
 
 const parseJson = <T>(schema: z.ZodType<T>, raw: string | null): T | null => {
@@ -287,6 +291,8 @@ export class ProviderService {
         limits: parseJson(ApiLimits, r.limits),
         keyState: this.keyStates.get(r.id) ?? 'unknown',
         baseUrl: r.base_url,
+        cap: r.cap,
+        capWarn: r.cap_warn,
       });
       return parsed.success ? [parsed.data] : [];
     });
@@ -422,14 +428,18 @@ export class ProviderService {
     // A CLI (the user's plan) takes seconds to start and its list rarely changes: cached like the cloud.
     const cli = (CliProvider.options as readonly string[]).includes(provider);
     const live = refresh || (LOCAL_PROVIDERS.includes(provider) && !cli);
-    if (cached && !live && Date.now() - cached.fetchedAt < MODELS_TTL_MS) return cached.models;
+    // Prices from our table are added on the way out, so a newer table applies to cached lists too.
+    const priced = (models: ModelInfo[]) =>
+      models.map((m) => ({ ...m, price: listPrice(provider, m) }));
+    if (cached && !live && Date.now() - cached.fetchedAt < MODELS_TTL_MS)
+      return priced(cached.models);
     try {
       const { models, limits } = await this.adapters[provider].listModels(key, undefined, baseUrl);
       this.saveModels(accountId, models);
       if (limits) this.saveLimits(accountId, limits);
-      return models;
+      return priced(models);
     } catch (error) {
-      if (cached) return cached.models;
+      if (cached) return priced(cached.models);
       throw error;
     }
   }
@@ -716,6 +726,9 @@ export class ProviderService {
     let failure: ProviderErrorInfo | null = null;
     let history: LoopMessage[] = input.history;
     try {
+      // The account's own monthly cap, checked before anything is sent (policy in usage settings).
+      const capped = capBlock(this.db(), input.accountId);
+      if (capped) throw ProviderError.of(capped);
       // Servers start here, off the send path; one that fails simply offers no tools.
       const offered = input.mcp
         ? await input.mcp.manager.offer(
@@ -757,7 +770,11 @@ export class ProviderService {
           if (part.type === 'limits') this.saveLimits(input.accountId, part.limits);
           else if (part.type === 'done') stopReason = part.stopReason;
           else if (part.type === 'calls') asked = part;
-          else this.emit({ streamId, ...part });
+          else {
+            if (part.type === 'usage')
+              this.saveUsage(provider, input.accountId, input.model, info, part);
+            this.emit({ streamId, ...part });
+          }
         }
         if (signal.aborted || !asked || !specs.length || stopReason === 'max_tokens') break;
         if (step >= MAX_TOOL_STEPS) {
@@ -848,6 +865,8 @@ export class ProviderService {
     let content = '';
     let usage = { input: 0, output: 0 };
     let stopReason = 'end';
+    const capped = capBlock(this.db(), input.accountId);
+    if (capped) throw ProviderError.of(capped);
     try {
       for await (const part of this.adapters[provider].send({ ...input, baseUrl, info, system })) {
         if (input.signal.aborted) break;
@@ -857,8 +876,10 @@ export class ProviderService {
             break;
           }
           content += part.delta;
-        } else if (part.type === 'usage') usage = { input: part.input, output: part.output };
-        else if (part.type === 'limits') this.saveLimits(input.accountId, part.limits);
+        } else if (part.type === 'usage') {
+          usage = { input: part.input, output: part.output };
+          this.saveUsage(provider, input.accountId, input.model, info, part);
+        } else if (part.type === 'limits') this.saveLimits(input.accountId, part.limits);
         else if (part.type === 'done') stopReason = part.stopReason;
       }
     } catch (error) {
@@ -905,6 +926,22 @@ export class ProviderService {
         'INSERT OR REPLACE INTO models_cache (account_id, fetched_at, models) VALUES (?, ?, ?)',
       )
       .run(accountId, Date.now(), JSON.stringify(models));
+  }
+
+  /** One request's tokens and list-price cost; a failure to write never breaks the answer. */
+  private saveUsage(
+    provider: ProviderId,
+    accountId: string,
+    model: string,
+    info: ModelInfo | undefined,
+    tokens: { input: number; output: number },
+  ) {
+    try {
+      const cost = costOf(provider, model, tokens, info?.price);
+      recordUsage(this.db(), { accountId, model, ...tokens, cost });
+    } catch (error) {
+      console.error('usage not saved', error);
+    }
   }
 
   private saveLimits(accountId: string, limits: ApiLimits) {

@@ -168,6 +168,7 @@ export function staticModels(provider: ProviderId): ModelInfo[] {
       tier: 'main',
       params: null,
       free: null,
+      price: null,
     }),
   );
 }

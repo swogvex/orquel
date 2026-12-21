@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isBackdropClick } from './dialog';
 import { wrap } from './keyboard';
+import { formatUsd, priceFact } from './format';
 import { CAP_COLUMNS, Cap, Legend } from './ProvidersView';
 import { formatTokens, mainModels, providerOf } from './providers';
 
@@ -26,7 +27,7 @@ type Props = {
  * highlights, the effort bar keeps its place, and the list scrolls only when the keyboard moves.
  */
 export function ModelPalette({ openRequest, accounts, current, onChoose }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -36,6 +37,8 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
   // null = follow the current model (or the first row) until the user selects one.
   const [active, setActive] = useState<number | null>(null);
   const [effort, setEffort] = useState<string | null>(current?.effort ?? null);
+  // How the selected model's list price compares with the one in use (setting in usage › spend).
+  const [priceHints, setPriceHints] = useState(true);
 
   const setGroup = (accountId: string, models: Group['models']) =>
     setGroups((gs) => gs.map((g) => (g.account.id === accountId ? { ...g, models } : g)));
@@ -47,6 +50,10 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
       setActive(null);
       setEffort(current?.effort ?? null);
       dialog?.showModal();
+      window.orquel.settings.get().then(
+        (s) => setPriceHints(s.priceHints),
+        () => undefined,
+      );
       setGroups(accounts.map((account) => ({ account, models: 'loading' })));
       for (const account of accounts)
         window.orquel.models.list(account.id).then(
@@ -83,6 +90,15 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
   const cur = Math.min(active ?? (q || currentRow < 0 ? 0 : currentRow), rows.length - 1);
   const selected = rows[cur];
   const efforts = selected?.model.efforts ?? [];
+  const inUse = groups.find((g) => g.account.id === current?.accountId)?.models;
+  const inUseModel = Array.isArray(inUse) ? inUse.find((m) => m.id === current?.model) : undefined;
+  const fact =
+    selected?.model.price &&
+    inUseModel?.price &&
+    selected.model !== inUseModel &&
+    !providerOf(selected.account.provider).cli
+      ? priceFact(selected.model.price, inUseModel.price)
+      : null;
 
   const choose = (row = selected) => {
     if (!row) return;
@@ -116,13 +132,32 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
     }
   };
 
+  /** List price per 1M tokens, "input / output"; plans and unpriced models say so instead. */
+  const priceOf = (a: AccountInfo, m: ModelInfo) => {
+    if (providerOf(a.provider).cli) return t('palette.price.plan');
+    if (!m.price) return t('palette.price.unknown');
+    const n = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 3 });
+    return `${n.format(m.price.input)} / ${n.format(m.price.output)}`;
+  };
+  /** Nothing to compare: what is known about the selected model's price, said plainly. */
+  const priceLine = ({ account, model }: Row) =>
+    providerOf(account.provider).cli
+      ? t('palette.fact.plan', { name: model.name })
+      : model.price
+        ? t('palette.fact.price', {
+            name: model.name,
+            input: formatUsd(model.price.input, i18n.language),
+            output: formatUsd(model.price.output, i18n.language),
+          })
+        : t('palette.fact.unknown', { name: model.name });
   /** "gemma3:270m, 268M · tools, reasoning · 33k context": what a screen reader needs, once. */
-  const optionLabel = (m: ModelInfo) => {
+  const optionLabel = (a: AccountInfo, m: ModelInfo) => {
     const yes = CAP_COLUMNS.filter((c) => m[c] === 'supported').map((c) => t(`providers.col.${c}`));
     return [
       [m.name, m.params, m.free ? t('palette.free') : null].filter(Boolean).join(', '),
       yes.length ? yes.join(', ') : t('palette.noCaps'),
       `${formatTokens(m.contextTokens)} ${t('providers.col.context')}`,
+      `${t('palette.price.label')}: ${priceOf(a, m)}`,
     ].join(' · ');
   };
   const multi = (a: AccountInfo) => accounts.filter((x) => x.provider === a.provider).length > 1;
@@ -193,6 +228,9 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
             </abbr>
           ))}
           <span className="num">{t('providers.col.context')}</span>
+          <span className="num" title={t('palette.price.label')}>
+            {t('palette.price.head')}
+          </span>
         </div>
         {groups.map((g) => {
           const meta = providerOf(g.account.provider);
@@ -227,7 +265,7 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
                     aria-selected={i === cur}
                     className="palette-row"
                     title={m.id}
-                    aria-label={optionLabel(m)}
+                    aria-label={optionLabel(g.account, m)}
                     // Keep the focus in the search box so arrows and Enter keep working.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => setActive(i)}
@@ -247,6 +285,9 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
                       </span>
                     ))}
                     <span className="num">{formatTokens(m.contextTokens)}</span>
+                    <span className={`num truncate${m.price ? '' : ' mute'}`}>
+                      {priceOf(g.account, m)}
+                    </span>
                   </div>
                 );
               })}
@@ -256,6 +297,25 @@ export function ModelPalette({ openRequest, accounts, current, onChoose }: Props
         {q && !rows.length && <p className="palette-note mute">{t('palette.noMatch')}</p>}
       </div>
 
+      {/* One fixed line while the setting is on, filled or not, so the effort bar never moves. */}
+      {priceHints && (
+        <p className="palette-fact small">
+          {fact && inUseModel && selected ? (
+            <>
+              {t(`palette.fact.${fact.key}`, {
+                name: selected.model.name,
+                current: inUseModel.name,
+                n: fact.n,
+              })}
+              <span className="mute"> · {t('palette.fact.note')}</span>
+            </>
+          ) : selected ? (
+            <span className="mute">{priceLine(selected)}</span>
+          ) : (
+            '\u00a0'
+          )}
+        </p>
+      )}
       {/* Always present with one fixed height, so nothing above or below it ever jumps. */}
       <div className="palette-effort">
         <span id={`${id}-effort`} className="palette-effort-label mute">

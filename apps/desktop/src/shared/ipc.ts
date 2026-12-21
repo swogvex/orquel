@@ -27,6 +27,9 @@ import type {
   ReviewDiff,
   ReviewStatus,
   ArenaStats,
+  CapPolicy,
+  UsageCapInput,
+  UsageSummary,
   AccountId,
   AccountInfo,
   BackupId,
@@ -99,6 +102,10 @@ export const CH = {
   keepAnswer: 'conversations:keep',
   arenaStats: 'arena:stats',
   arenaClear: 'arena:clear',
+  usageSummary: 'usage:summary',
+  usageSetCap: 'usage:setCap',
+  usageExportCsv: 'usage:exportCsv',
+  usageSetPolicy: 'usage:setPolicy',
   importChoose: 'import:choose',
   importRun: 'import:run',
   chatEvent: 'chat:event',
@@ -266,6 +273,16 @@ export interface OrquelApi {
     stats(blindOnly: boolean): Promise<ArenaStats>;
     /** Deletes every recorded choice (conversations stay). */
     clear(): Promise<void>;
+  };
+  usage: {
+    /** Spend per account this month, the last 14 days and the pace (USD, local estimate). */
+    summary(): Promise<UsageSummary>;
+    /** Saves an account's monthly cap (null = none) and its warning percentage. */
+    setCap(input: UsageCapInput): Promise<void>;
+    /** Asks where to save, then writes every recorded request as CSV; false when cancelled. */
+    exportCsv(): Promise<boolean>;
+    /** What happens when an account reaches its cap. */
+    setPolicy(policy: CapPolicy): Promise<void>;
   };
   drafts: {
     /** Unsent text kept for a conversation (or a new one, by the id it will get); null if none. */

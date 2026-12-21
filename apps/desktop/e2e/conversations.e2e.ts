@@ -727,14 +727,17 @@ test('compare: the same question to two models, blind mode, and keeping one answ
           return b ? b.y + b.height / 2 : NaN;
         };
         expect(
-          Math.abs((await mid('.segmented-small')) - (await mid('.section-head .section-title'))),
+          Math.abs(
+            (await mid('.segmented-small')) -
+              (await mid('.page-grid .section-head .section-title')),
+          ),
         ).toBeLessThanOrEqual(3);
         expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(
           true,
         );
         // Main and side section titles share one line when side by side.
         const titles = await page
-          .locator('.section-head .section-title')
+          .locator('.page-grid .section-head .section-title')
           .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
         if (width >= 1280)
           expect(Math.abs((titles[0] ?? 0) - (titles[1] ?? 1))).toBeLessThanOrEqual(0.5);

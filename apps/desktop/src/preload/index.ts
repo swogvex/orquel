@@ -82,6 +82,12 @@ const api: OrquelApi = {
     stats: (blindOnly) => ipcRenderer.invoke(CH.arenaStats, { blindOnly }),
     clear: () => ipcRenderer.invoke(CH.arenaClear),
   },
+  usage: {
+    summary: () => ipcRenderer.invoke(CH.usageSummary),
+    setCap: (input) => ipcRenderer.invoke(CH.usageSetCap, input),
+    exportCsv: () => ipcRenderer.invoke(CH.usageExportCsv),
+    setPolicy: (policy) => ipcRenderer.invoke(CH.usageSetPolicy, policy),
+  },
   drafts: {
     get: (key) => ipcRenderer.invoke(CH.getDraft, key),
     save: (input) => ipcRenderer.invoke(CH.saveDraft, input),

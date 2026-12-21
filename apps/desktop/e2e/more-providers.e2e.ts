@@ -35,6 +35,8 @@ test.beforeAll(async () => {
           );
         if (req.url === '/v1/chat/completions') {
           lastBody = JSON.parse(body) as Record<string, unknown>;
+          // A key the server no longer accepts (expired or revoked).
+          if (body.includes('reject me')) return res.writeHead(401).end();
           res.writeHead(200, { 'content-type': 'text/event-stream' });
           const chunk = (delta: Record<string, unknown>, finish: string | null = null) =>
             res.write(
@@ -204,6 +206,226 @@ test('a custom OpenAI-compatible server: connect without a key, chat with reason
       .getByRole('button', { name: 'providers' })
       .click();
     await expect(page.getByText(`http://127.0.0.1:${PORT}/v1`)).toBeVisible();
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('spend: a server without a stated price, a monthly cap and the account link', async () => {
+  test.skip(!server, `port ${PORT} is taken`);
+  const dir = freshDir();
+  const { app, page } = await launch(dir);
+  try {
+    await page.getByRole('button', { name: 'connect openai-compatible' }).click();
+    const dialog = page.getByRole('dialog', { name: 'connect an openai-compatible server' });
+    await dialog.getByLabel('server address').fill(`http://127.0.0.1:${PORT}/v1`);
+    await dialog.getByRole('button', { name: 'test and continue' }).click();
+    const done = page.getByRole('dialog', { name: 'openai-compatible connected' });
+    await done.getByLabel('account name').fill('my server');
+    await done.getByRole('button', { name: 'start' }).click();
+    await expect(done).toBeHidden();
+    await expect(page.getByRole('contentinfo')).toContainText('openai-compatible');
+    await page.keyboard.press('Control+k');
+    const palette = page.getByRole('dialog', { name: 'model' });
+    // Nobody states this server's price: the palette says "unknown", never a number.
+    await expect(palette.locator('.palette-head')).toContainText('$ / 1M in · out');
+    const row = palette.getByRole('option', { name: /local-chat-7b/ });
+    await expect(row).toContainText('unknown');
+    await expect(row).toHaveAccessibleName(
+      /list price, usd per 1M tokens, input \/ output: unknown/,
+    );
+    // With nothing to compare, the line under the list says why instead of staying blank.
+    await expect(palette.locator('.palette-fact')).toHaveText(
+      'local-chat-7b: nobody states its list price, so it is not compared',
+    );
+    expect(await rowsDoNotOverlap(page, '.palette-row')).toEqual([]);
+    await page.screenshot({ path: join(SHOTS, '1280-night-palette-prices.png') });
+    await row.dblclick();
+    const box = page.getByRole('combobox', { name: 'message' });
+    await box.fill('2+2?');
+    await box.press('Enter');
+    await expect(page.getByRole('log', { name: 'messages' })).toContainText('2 + 2 = 4');
+    // The status bar shows this month's real spend, and opens usage.
+    const spend = page.getByRole('contentinfo').getByRole('button', { name: '$0.00 this month' });
+    await expect(spend).toBeVisible();
+
+    await spend.click();
+    await expect(page.getByRole('heading', { name: 'spend by account' })).toBeVisible();
+    const card = page.locator('.spend-card').filter({ hasText: 'my server' });
+    await expect(card).toContainText('no cap');
+    // Nobody states this server's price: the request is counted, its cost is not invented.
+    const requests = card.locator('.spend-item').filter({ hasText: 'requests this month' });
+    await expect(requests).toContainText('1');
+    await expect(requests).toContainText('1 without a stated price, not counted');
+    await expect(page.locator('.spend-totals')).toContainText('$0.00');
+    await expect(page.locator('.spend-totals')).toContainText('8');
+    await expect(card.locator('meter')).toHaveCount(0);
+
+    await card.getByRole('button', { name: 'set cap' }).click();
+    const cap = page.getByRole('dialog', { name: 'monthly spend cap' });
+    const amount = cap.getByLabel('cap per month (usd)');
+    await expect(amount).toBeFocused();
+    await amount.fill('12.345');
+    await expect(cap.getByText('write an amount in dollars')).toBeVisible();
+    await expect(cap.getByRole('button', { name: 'save' })).toBeDisabled();
+    await amount.fill('12,50');
+    await cap.getByLabel('warn at').fill('75');
+    await axe(page);
+    // Both boxes share top, bottom and height; nothing in the dialog spills past its padding.
+    const boxes = await cap.locator('.cap-input').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return [Math.round(r.top), Math.round(r.bottom)];
+      }),
+    );
+    expect(boxes[0]).toEqual(boxes[1]);
+    const inside = await cap.evaluate((d) => {
+      const box = d.getBoundingClientRect();
+      return [...d.querySelectorAll('*')].every((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width === 0 || (r.left >= box.left && r.right <= box.right + 0.5);
+      });
+    });
+    expect(inside).toBe(true);
+    await page.screenshot({ path: join(SHOTS, '1280-night-cap-dialog.png') });
+    await cap.getByRole('button', { name: 'save' }).click();
+    await expect(cap).toBeHidden();
+    await expect(card).toContainText('$0.00 / $12.50');
+    // Spent and cap read as one line.
+    const amountBox = await card.locator('.spend-amount').boundingBox();
+    expect(amountBox?.height).toBeLessThan(30);
+    await expect(card).toContainText('on pace');
+    await expect(card.getByRole('meter')).toHaveAccessibleName('$0.00 spent of a $12.50 cap');
+    // Esc closes it without saving.
+    await card.getByRole('button', { name: 'change cap' }).click();
+    await page.keyboard.press('Escape');
+    await expect(cap).toBeHidden();
+    await axe(page);
+
+    for (const theme of ['night', 'day'] as const) {
+      await page.evaluate(`window.orquel.settings.set({ theme: '${theme}' })`);
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      for (const width of [960, 1280, 1920]) {
+        await app.evaluate(({ BrowserWindow }, w) => {
+          BrowserWindow.getAllWindows()[0]?.setContentSize(w, Math.round((w * 10) / 16));
+        }, width);
+        await page.waitForTimeout(150);
+        expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(
+          true,
+        );
+        expect(await rowsDoNotOverlap(page, '.spend-row, .spend-item')).toEqual([]);
+        // Every value of every card ends on the card's content edge, and labels share one start.
+        const edges = await page.evaluate(() =>
+          [...document.querySelectorAll('.spend-card')].map((c) => {
+            const items = [...c.querySelectorAll('.spend-item:not(.spend-item-wide)')];
+            return {
+              dt: [
+                ...new Set(
+                  items.map((i) =>
+                    Math.round(i.querySelector('dt')?.getBoundingClientRect().left ?? -1),
+                  ),
+                ),
+              ],
+              dd: [
+                ...new Set(
+                  items.map((i) =>
+                    Math.round(i.querySelector('dd')?.getBoundingClientRect().right ?? -1),
+                  ),
+                ),
+              ],
+            };
+          }),
+        );
+        for (const e of edges) {
+          expect(e.dt).toHaveLength(1);
+          expect(e.dd).toHaveLength(1);
+        }
+        // The totals and the cards are separate boxes with a gap, not glued together.
+        const gap = await page.evaluate(() => {
+          const a = document.querySelector('.spend-totals')?.getBoundingClientRect();
+          const b = document.querySelector('.spend-cards')?.getBoundingClientRect();
+          return a && b ? b.top - a.bottom : -1;
+        });
+        expect(gap).toBeGreaterThanOrEqual(12);
+        // The card never spills out of its column.
+        const spill = await page.evaluate(() =>
+          [...document.querySelectorAll('.spend-card *')].some((el) => {
+            const card = el.closest('.spend-card')?.getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            return !!card && r.width > 0 && r.right > card.right + 0.5;
+          }),
+        );
+        expect(spill).toBe(false);
+        await page.screenshot({ path: join(SHOTS, `${width}-${theme}-spend.png`) });
+      }
+    }
+    await page.evaluate("window.orquel.settings.set({ theme: 'night' })");
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'night'));
+    // Spanish is longer: at the narrowest width nothing spills or overlaps either.
+    await page.getByRole('button', { name: 'settings', exact: true }).click();
+    await page.getByRole('radiogroup', { name: 'interface language' }).getByText('español').click();
+    await page.getByRole('button', { name: 'uso y gasto' }).click();
+    await expect(page.getByRole('heading', { name: 'gasto por cuenta' })).toBeVisible();
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(960, 600);
+    });
+    await page.waitForTimeout(150);
+    expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+    expect(await rowsDoNotOverlap(page, '.spend-row, .spend-item, .spend-policy .setting')).toEqual(
+      [],
+    );
+    await page.locator('.spend-policy').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(SHOTS, '960-night-es-spend-policy.png') });
+    await page.getByRole('button', { name: 'ajustes', exact: true }).click();
+    await page
+      .getByRole('radiogroup', { name: 'idioma de la interfaz' })
+      .getByText('english')
+      .click();
+    await page.getByRole('button', { name: 'usage and spend' }).click();
+    await expect(page.getByRole('heading', { name: 'spend by account' })).toBeVisible();
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800);
+    });
+
+    // "account settings" opens this very account in settings › providers, with its cap.
+    await card.getByRole('button', { name: 'account settings' }).click();
+    await expect(page.getByRole('heading', { name: /my server/ })).toBeVisible();
+    await expect(page.getByText('$12.50 / month')).toBeVisible();
+    await expect(page.getByText('warns at 75 %')).toBeVisible();
+
+    // The price comparison is a setting on the usage page, saved with the others.
+    await page.getByRole('button', { name: 'usage and spend' }).click();
+    await page
+      .getByRole('radiogroup', { name: 'price comparison in the model picker' })
+      .getByText('no', { exact: true })
+      .click();
+    expect(await page.evaluate('window.orquel.settings.get().then((s) => s.priceHints)')).toBe(
+      false,
+    );
+
+    // A key the provider rejects: one notice in the workspace, with the way out.
+    await page.getByRole('button', { name: 'conversations', exact: true }).click();
+    await box.fill('reject me');
+    await box.press('Enter');
+    const notice = page.locator('.key-notice');
+    await expect(notice).toContainText(
+      'openai-compatible · my server: the provider rejected the key',
+    );
+    await axe(page);
+    // Message on the left, actions on the right, all on one centred line.
+    const [text, actions] = await Promise.all([
+      notice.locator('.notice-title').boundingBox(),
+      notice.locator('.key-notice-actions').boundingBox(),
+    ]);
+    expect(
+      Math.abs(
+        (text?.y ?? 0) + (text?.height ?? 0) / 2 - (actions?.y ?? 0) - (actions?.height ?? 0) / 2,
+      ),
+    ).toBeLessThan(2);
+    await page.screenshot({ path: join(SHOTS, '1280-night-key-notice.png') });
+    await notice.getByRole('button', { name: 'paste new key' }).click();
+    await expect(page.getByRole('heading', { name: /my server/ })).toBeVisible();
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

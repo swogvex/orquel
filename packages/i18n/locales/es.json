@@ -42,7 +42,9 @@
     "ready": "listo",
     "waiting": "esperando la respuesta",
     "streaming": "escribiendo la respuesta",
-    "keyRejected": "el proveedor rechazó la clave"
+    "keyRejected": "el proveedor rechazó la clave",
+    "spend": "{amount} este mes",
+    "spendHint": "gasto de este mes, estimado en este pc con precios de lista · abrir uso"
   },
   "settings": {
     "navLabel": "secciones de ajustes",
@@ -202,7 +204,9 @@
       "server": "el proveedor tuvo un problema",
       "network": "sin conexión con el proveedor",
       "bad_request": "el proveedor rechazó la petición",
-      "unavailable": "la aplicación local no está en marcha en este pc"
+      "unavailable": "la aplicación local no está en marcha en este pc",
+      "cap": "esta cuenta llegó a su tope de gasto mensual",
+      "cap_other": "esta cuenta llegó a su tope de gasto mensual"
     },
     "hint": {
       "auth": "puede haber caducado, estar revocada o mal copiada. pégala de nuevo o cámbiala en ajustes › proveedores.",
@@ -214,7 +218,9 @@
       "server": "suele ser pasajero. inténtalo en un momento.",
       "network": "comprueba que tienes internet. un proxy de empresa también puede bloquearlo.",
       "bad_request": "puede que el mensaje sea demasiado largo para este modelo.",
-      "unavailable": "instálala o ábrela (y arranca su servidor) y vuelve a intentarlo:"
+      "unavailable": "instálala o ábrela (y arranca su servidor) y vuelve a intentarlo:",
+      "cap": "no se envió nada y tu mensaje está guardado. sube o quita el tope en uso y gasto, o espera al mes que viene.",
+      "cap_other": "no se envió nada y tu mensaje está guardado. otra cuenta de este proveedor aún tiene margen: elígela con ctrl k, o sube el tope en uso y gasto."
     },
     "support": {
       "supported": "soportado",
@@ -406,7 +412,25 @@
     "showMain": "mostrar solo los principales",
     "use": "usar",
     "noCaps": "solo texto",
-    "free": "gratis"
+    "free": "gratis",
+    "price": {
+      "label": "precio de lista, usd por 1M de tokens, entrada / salida",
+      "head": "$ / 1M ent · sal",
+      "unknown": "desconocido",
+      "plan": "por plan"
+    },
+    "fact": {
+      "free": "{name} es gratis; {current} no",
+      "same": "{name}: mismo precio de lista que {current}",
+      "fraction": "{name} cuesta 1/{n} de {current}",
+      "less": "{name} cuesta un {n} % menos que {current}",
+      "times": "{name} cuesta {n}× {current}",
+      "more": "{name} cuesta un {n} % más que {current}",
+      "note": "precio de lista, entrada + salida por 1M de tokens",
+      "plan": "{name}: lo cobra tu plan, no por token",
+      "price": "{name}: {input} entrada · {output} salida por 1M de tokens, precio de lista",
+      "unknown": "{name}: nadie indica su precio de lista, así que no se compara"
+    }
   },
   "conversations": {
     "listLabel": "conversaciones",
@@ -530,7 +554,7 @@
   },
   "usage": {
     "title": "uso y gasto",
-    "subtitle": "medido en este pc · el gasto y los límites por proveedor aún no se muestran",
+    "subtitle": "lo que llevas gastado por cuenta este mes, el ritmo y qué modelo prefieres al comparar",
     "compare": "comparar modelos",
     "arena": {
       "title": "arena personal",
@@ -551,7 +575,7 @@
       "percent": "{value} %"
     },
     "summary": {
-      "title": "resumen",
+      "title": "resumen de la arena",
       "choices": "elecciones",
       "blind": "a ciegas",
       "models": "modelos"
@@ -563,6 +587,76 @@
       "confirmTitle": "¿borrar la arena personal?",
       "confirmBody": "{count, plural, one {se borra # elección} other {se borran # elecciones}} para siempre. las conversaciones y las respuestas elegidas no cambian.",
       "cleared": "arena borrada"
+    },
+    "spend": {
+      "title": "gasto por cuenta",
+      "hint": "local = estimado en este pc con el precio de lista de cada modelo (precios comprobados el {date}; sin descuentos de caché ni impuestos) · api = lo que dicen las respuestas del propio proveedor",
+      "export": "exportar csv",
+      "exported": "csv guardado",
+      "exportFailed": "no se pudo guardar el csv",
+      "month": "este mes · local",
+      "today": "hoy · local",
+      "tokensToday": "tokens hoy",
+      "error": "no se pudo cargar el gasto. inténtalo de nuevo.",
+      "noAccounts": "aún no hay cuentas conectadas. conecta un proveedor en ajustes › proveedores para ver aquí su gasto.",
+      "monthLocal": "gastado este mes · local",
+      "tokensMonth": "tokens este mes",
+      "meter": "{spent} gastados de un tope de {cap}",
+      "cliNote": "se cobra en tu plan de {name}: orquel solo cuenta sus tokens",
+      "freeNote": "funciona en este pc: gratis",
+      "noCapNote": "sin tope mensual: pon uno para que te avise antes de gastar de más",
+      "days": "por día · 14 días",
+      "daysLabel": "últimos 14 días: {total} en total, {top} el día más alto",
+      "projected": "el mes a este ritmo",
+      "noPace": "sin gasto aún",
+      "limits": "límites",
+      "unpriced": "{count, plural, one {# sin precio publicado, no se cuenta} other {# sin precio publicado, no se cuentan}}",
+      "openAccount": "ajustes de la cuenta",
+      "requestsLabel": "peticiones este mes"
+    },
+    "pace": {
+      "cli": "tu plan",
+      "free": "gratis",
+      "none": "sin tope",
+      "reached": "tope alcanzado",
+      "warn": "{percent} % del tope",
+      "fast": "vas más rápido que el mes",
+      "ok": "a buen ritmo"
+    },
+    "cap": {
+      "title": "tope de gasto mensual",
+      "amount": "tope al mes (usd)",
+      "none": "sin tope",
+      "warn": "avisar al",
+      "hint": "deja el importe vacío para no tener tope. el gasto se cuenta aquí con los precios de lista.",
+      "amountBad": "escribe un importe en dólares, con dos decimales como mucho (por ejemplo 20 o 12,50).",
+      "warnBad": "escribe un porcentaje del 1 al 100.",
+      "failed": "no se pudo guardar el tope",
+      "remove": "quitar tope",
+      "save": "guardar",
+      "saved": "tope guardado",
+      "set": "poner tope",
+      "change": "cambiar tope",
+      "card": "tope de gasto · local",
+      "noneShort": "ninguno",
+      "perMonth": "{amount} / mes",
+      "warnAt": "avisa al {percent} %"
+    },
+    "policy": {
+      "label": "cuando una cuenta llega a su tope",
+      "pause": "pausar",
+      "suggest": "proponer otra",
+      "warn": "solo avisar",
+      "hint": {
+        "pause": "sus chats y tareas esperan, y dicen por qué, hasta que subas el tope o cambie el mes.",
+        "suggest": "lo mismo, y además nombra otra cuenta del mismo proveedor que aún tenga margen.",
+        "warn": "no se detiene nada: esta página muestra el tope como alcanzado."
+      },
+      "failed": "no se pudo guardar la opción"
+    },
+    "priceHints": {
+      "label": "comparar precios en el selector de modelos",
+      "hint": "bajo la lista, cómo es el precio de lista del modelo seleccionado frente al que usas. solo datos, nunca calidad."
     }
   },
   "importer": {
@@ -645,7 +739,8 @@
       "hintOff": "navegador apagado · enciéndelo para que el modelo de este chat abra y use páginas web en una pestaña propia",
       "hintOn": "navegador encendido · el modelo abre páginas en una pestaña propia; enviar un formulario o descargar siempre pregunta",
       "name": "navegador en este chat"
-    }
+    },
+    "openUsage": "uso y gasto"
   },
   "app": {
     "preparing": "preparando el almacenamiento cifrado…",
@@ -1554,5 +1649,12 @@
     "copy": "copiar código",
     "copied": "copiado",
     "failed": "no se copió"
+  },
+  "keyNotice": {
+    "title": "{name}: el proveedor rechazó la clave",
+    "others": "puede haber caducado o haberse revocado; los demás proveedores siguen funcionando",
+    "newKey": "pegar clave nueva",
+    "switch": "cambiar de modelo",
+    "dismiss": "ocultar este aviso"
   }
 }

@@ -30,6 +30,7 @@ import { MIGRATIONS, type Migration } from './storage/migrations';
 import { CoreError } from './errors';
 import { exportConversation } from './export';
 import { arenaStats, clearArena } from './arena';
+import { setCap, setCapPolicy, usageCsv, usageSummary } from './usage';
 import {
   parseExports,
   previewImport,
@@ -277,6 +278,17 @@ export class Core {
         return arenaStats(this.requireDb(), request.blindOnly);
       case 'arena.clear':
         clearArena(this.requireDb());
+        return null;
+      case 'usage.summary':
+        return usageSummary(this.requireDb());
+      case 'usage.setCap':
+        if (!setCap(this.requireDb(), request.accountId, request.cap, request.capWarn))
+          throw new CoreError('not-found');
+        return null;
+      case 'usage.exportCsv':
+        return usageCsv(this.requireDb());
+      case 'usage.setPolicy':
+        setCapPolicy(this.requireDb(), request.policy);
         return null;
       case 'tasks.list':
         return this.tasks.list();

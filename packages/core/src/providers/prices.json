@@ -1,0 +1,109 @@
+{
+  "checkedAt": "2026-12-21",
+  "unit": "USD per 1M tokens, standard tier, text; [input, output]",
+  "providers": {
+    "anthropic": {
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "models": {
+        "claude-fable-5-2": [8, 40],
+        "claude-mythos-5-2": [8, 40],
+        "claude-fable-5-1": [10, 50],
+        "claude-mythos-5-1": [10, 50],
+        "claude-fable-5": [10, 50],
+        "claude-mythos-5": [10, 50],
+        "claude-opus-5-6": [4, 20],
+        "claude-opus-5-5": [4, 20],
+        "claude-opus-5": [5, 25],
+        "claude-opus-4-8": [5, 25],
+        "claude-opus-4-7": [5, 25],
+        "claude-opus-4-6": [5, 25],
+        "claude-opus-4-5": [5, 25],
+        "claude-opus-4-1": [15, 75],
+        "claude-opus-4": [15, 75],
+        "claude-sonnet-5-6": [2, 10],
+        "claude-sonnet-5-5": [2, 10],
+        "claude-sonnet-5": [2, 10],
+        "claude-sonnet-4-6": [3, 15],
+        "claude-sonnet-4-5": [3, 15],
+        "claude-sonnet-4": [3, 15],
+        "claude-haiku-5-5": { "rate": [0.1, 0.5], "over": 100000, "long": [0.5, 2.5] },
+        "claude-haiku-4-5": [1, 5]
+      }
+    },
+    "openai": {
+      "source": "https://developers.openai.com/api/docs/pricing",
+      "models": {
+        "gpt-6.3-astra": { "rate": [8, 40], "over": 272000, "long": [16, 60] },
+        "gpt-6.2-astra": { "rate": [8, 40], "over": 272000, "long": [16, 60] },
+        "gpt-6.2-sol": { "rate": [2, 10], "over": 272000, "long": [4, 15] },
+        "gpt-6.1-terra": { "rate": [1, 5], "over": 272000, "long": [2, 7.5] },
+        "gpt-6.1-sol": { "rate": [2, 10], "over": 272000, "long": [4, 15] },
+        "gpt-6-astra": { "rate": [10, 50], "over": 272000, "long": [20, 75] },
+        "gpt-6-sol": { "rate": [2, 10], "over": 272000, "long": [4, 15] },
+        "gpt-6-luna": { "rate": [0.1, 0.5], "over": 272000, "long": [0.2, 0.75] },
+        "gpt-5.6-sol": { "rate": [5, 30], "over": 272000, "long": [10, 45] },
+        "gpt-5.6-terra": { "rate": [2, 12], "over": 272000, "long": [4, 18] },
+        "gpt-5.6-luna": { "rate": [0.2, 1.2], "over": 272000, "long": [0.4, 1.8] },
+        "gpt-5.5": { "rate": [5, 30], "over": 272000, "long": [10, 45] },
+        "gpt-5.5-pro": { "rate": [30, 180], "over": 272000, "long": [60, 270] },
+        "gpt-5.4": { "rate": [2.5, 15], "over": 272000, "long": [5, 22.5] },
+        "gpt-5.4-pro": { "rate": [30, 180], "over": 272000, "long": [60, 270] },
+        "gpt-5.4-mini": [0.75, 4.5],
+        "gpt-5.4-nano": [0.2, 1.25],
+        "gpt-5.2": [1.75, 14],
+        "gpt-5.2-pro": [21, 168],
+        "gpt-5.1": [1.25, 10],
+        "gpt-4.1": [2, 8],
+        "gpt-4.1-mini": [0.4, 1.6],
+        "gpt-4o": [2.5, 10],
+        "gpt-4o-mini": [0.15, 0.6]
+      }
+    },
+    "google": {
+      "source": "https://aistudio.google.com/docs/pricing",
+      "models": {
+        "gemini-4-carbon": [4, 20],
+        "gemini-4-neon": [3, 15],
+        "gemini-helium": [1.5, 7.5],
+        "gemini-4-hydrogen": [1.5, 7.5],
+        "gemini-3.8-flash": {
+          "rate": [0.75, 3.75],
+          "changes": [{ "from": "2027-01-01", "rate": [1.5, 7.5] }]
+        },
+        "gemini-3.6-flash": {
+          "rate": [0.75, 3.75],
+          "changes": [{ "from": "2027-01-01", "rate": [1.5, 7.5] }]
+        },
+        "gemini-3.1-pro-preview": { "rate": [2, 12], "over": 200000, "long": [4, 18] },
+        "gemini-3.1-pro-preview-customtools": { "rate": [2, 12], "over": 200000, "long": [4, 18] },
+        "gemini-3.5-flash-lite": [0.3, 2.5],
+        "gemini-3.1-flash-lite": [0.25, 1.5],
+        "gemini-3-flash-preview": [0.5, 3],
+        "gemini-2.5-flash-lite": [0.1, 0.4]
+      }
+    },
+    "xai": {
+      "source": "https://docs.grok.com/docs/models",
+      "models": {
+        "grok-4.7": { "rate": [2, 6], "over": 199999, "long": [4, 12] },
+        "grok-4.6": { "rate": [2, 6], "over": 199999, "long": [4, 12] },
+        "grok-4.5": { "rate": [2, 6], "over": 199999, "long": [4, 12] },
+        "grok-4.3": { "rate": [1.25, 2.5], "over": 199999, "long": [2.5, 5] },
+        "grok-4.20-multi-agent-0309": { "rate": [1.25, 2.5], "over": 199999, "long": [2.5, 5] },
+        "grok-4.20-0309-reasoning": { "rate": [1.25, 2.5], "over": 199999, "long": [2.5, 5] },
+        "grok-4.20-0309-non-reasoning": { "rate": [1.25, 2.5], "over": 199999, "long": [2.5, 5] }
+      }
+    },
+    "deepseek": {
+      "source": "https://api-docs.deepseek.com/quick_start/pricing",
+      "peakUtc": [
+        [1, 4],
+        [6, 10]
+      ],
+      "models": {
+        "deepseek-flash": { "rate": [0.3, 1.2], "offPeak": [0.15, 0.6] },
+        "deepseek-v4-pro": { "rate": [1.32, 3.96], "offPeak": [0.66, 1.98] }
+      }
+    }
+  }
+}

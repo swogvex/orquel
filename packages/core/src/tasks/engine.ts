@@ -550,8 +550,17 @@ export class TaskEngine {
           });
           return;
         }
-        step('failed');
         const info = toErrorInfo(out.error);
+        // The account's cap: the task waits, paused, until the cap is raised or the month turns.
+        if (info.kind === 'cap' || info.kind === 'cap_other') {
+          step('cancelled');
+          db.prepare(`UPDATE tasks SET state = 'paused', error = ? WHERE id = ?`).run(
+            JSON.stringify(info),
+            row.id,
+          );
+          return;
+        }
+        step('failed');
         const again = RETRYABLE.has(info.kind) && out.attempts < MAX_ATTEMPTS;
         if (again)
           db.prepare(`UPDATE tasks SET state = 'queued', error = ?, retry_at = ? WHERE id = ?`).run(

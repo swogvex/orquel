@@ -50,6 +50,8 @@ import {
   ConversationListInput,
   ConversationUpdate,
   ArenaStatsInput,
+  CapPolicy,
+  UsageCapInput,
   BranchInput,
   DraftSave,
   EXTERNAL_LINKS,
@@ -498,6 +500,32 @@ function registerProviderIpc(
   onCore(CH.arenaClear, async (input) => {
     if (input !== undefined) throw new Error('invalid input');
     await core.request({ cmd: 'arena.clear' });
+  });
+  onCore(CH.usageSummary, async (input) => {
+    if (input !== undefined) throw new Error('invalid input');
+    return core.request({ cmd: 'usage.summary' });
+  });
+  onCore(CH.usageSetPolicy, async (input) => {
+    await core.request({ cmd: 'usage.setPolicy', policy: parse(CapPolicy, input) });
+  });
+  onCore(CH.usageSetCap, async (input) => {
+    await core.request({ cmd: 'usage.setCap', ...parse(UsageCapInput, input) });
+  });
+  // As for conversation exports: the core writes the text, the user picks where it goes.
+  onCore(CH.usageExportCsv, async (input, sender) => {
+    if (input !== undefined) throw new Error('invalid input');
+    const { filename, content } = await core.request({ cmd: 'usage.exportCsv' });
+    const win = BrowserWindow.fromWebContents(sender);
+    const options = {
+      defaultPath: join(app.getPath('documents'), filename),
+      filters: [{ name: 'CSV', extensions: ['csv'] }],
+    };
+    const choice = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options);
+    if (choice.canceled || !choice.filePath) return false;
+    await writeFile(choice.filePath, content, 'utf8');
+    return true;
   });
   onCore(CH.keepAnswer, async (input) => {
     await core.request({ cmd: 'conversations.keep', ...parse(KeepInput, input) });

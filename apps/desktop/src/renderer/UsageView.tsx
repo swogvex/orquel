@@ -3,13 +3,24 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PROVIDERS } from './providers';
+import { SpendSection } from './SpendSection';
 
 /**
- * Usage and spend. For now the personal arena: which model's answer you kept when comparing, out of
- * how many comparisons it took part in, with all choices or the blind ones only. Spend and provider
- * limits are not measured yet, and the page says so instead of showing empty numbers.
+ * Usage and spend: each account's spend this month (local estimate from list prices) against its
+ * cap, then the personal arena: which model's answer you kept when comparing, out of how many
+ * comparisons it took part in, with all choices or the blind ones only.
  */
-export function UsageView({ onCompare }: { onCompare: () => void }) {
+export function UsageView({
+  onCompare,
+  onOpenAccount,
+  priceHints,
+  onPriceHints,
+}: {
+  onCompare: () => void;
+  onOpenAccount: (accountId: string) => void;
+  priceHints: boolean;
+  onPriceHints: (on: boolean) => void;
+}) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const [blindOnly, setBlindOnly] = useState(false);
@@ -48,6 +59,14 @@ export function UsageView({ onCompare }: { onCompare: () => void }) {
           </button>
         </div>
       </header>
+
+      <div className="usage-spend">
+        <SpendSection
+          onOpenAccount={onOpenAccount}
+          priceHints={priceHints}
+          onPriceHints={onPriceHints}
+        />
+      </div>
 
       <div className="page-grid">
         <section aria-labelledby={`${id}-arena`}>

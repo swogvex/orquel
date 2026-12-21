@@ -181,5 +181,6 @@ export function unknownModel(id: string, name = id): ModelInfo {
     tier: 'main',
     params: null,
     free: null,
+    price: null,
   };
 }
