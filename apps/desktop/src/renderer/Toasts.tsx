@@ -11,21 +11,32 @@ const DONE_MS = 5000;
 
 const modalOpen = () => document.querySelector('dialog:modal') !== null;
 
+/** An approval card is already on screen (in a chat): the notice would only cover it. */
+const approvalInView = () =>
+  [...document.querySelectorAll('.approval-card')].some((card) => card.checkVisibility());
+
 /**
  * Task and approval notices while the main window has the focus (Windows toasts cover the rest).
  * Bottom-right, in the top layer, never takes the focus; the button only opens the place.
  */
-export function Toasts({ onOpen }: { onOpen: (place: Place) => void }) {
+export function Toasts({ here, onOpen }: { here: string; onOpen: (place: Place) => void }) {
   const { t } = useTranslation();
   const [shown, setShown] = useState<Shown[]>([]);
   // A modal makes everything else inert: hold the notices until it closes.
   const [held, setHeld] = useState(false);
   const region = useRef<HTMLDivElement>(null);
   const nextId = useRef(0);
+  const hereRef = useRef(here);
+  useEffect(() => {
+    hereRef.current = here;
+  });
 
   useEffect(
     () =>
       window.orquel.window.onNotice((notice) => {
+        // Already looking at it: the section it opens, or the approval card itself.
+        if (notice.place === hereRef.current) return;
+        if (notice.kind === 'approval' && approvalInView()) return;
         const id = nextId.current++;
         setShown((list) => [...list, { ...notice, id }].slice(-MAX_SHOWN));
         // Read once, without stealing the focus; the region stays findable for later.

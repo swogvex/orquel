@@ -715,6 +715,7 @@ export function App({ initial }: { initial: Settings }) {
         {/* Main asks before closing while tasks run (the tray keeps them going if chosen). */}
         <CloseDialog />
         <Toasts
+          here={section}
           onOpen={(place) =>
             place === 'usage' ? onChatAction('usage') : update({ section: place })
           }
