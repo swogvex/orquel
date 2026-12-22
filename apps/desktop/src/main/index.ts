@@ -923,6 +923,9 @@ async function createWindow(detach?: {
       spellcheck: false,
     },
   });
+  // Dev: the process id is electron.exe (so toasts work), which made the taskbar show Electron's
+  // icon; a separate window id keeps the window's own icon there.
+  if (process.platform === 'win32' && !app.isPackaged) win.setAppDetails({ appId: 'orquel.dev' });
   if (state.maximized && !detach) win.maximize();
   win.once('ready-to-show', () => win.show());
   // Windows is signing out or shutting down: never hold it up with the close question.
@@ -1068,10 +1071,11 @@ void app.whenReady().then(async () => {
   session.defaultSession.setSpellCheckerLanguages([]);
   // The app's own pages never use the network, but WebRTC ignores CSP: a preview's ICE (STUN/TURN)
   // could reach any host. Non-proxied UDP is off (each window) and the proxy leads nowhere, so it can't.
-  // Only the dev server (never packaged) is let through.
+  // In dev only (never packaged), loopback keeps Chromium's implicit bypass so the dev server loads:
+  // a "localhost:5173" rule next to <-loopback> stopped matching (seen 2026-12-22: black dev window).
   await session.defaultSession.setProxy({
     proxyRules: 'http://0.0.0.0:9',
-    proxyBypassRules: devUrl ? `${new URL(devUrl).host};<-loopback>` : '<-loopback>',
+    proxyBypassRules: devUrl ? '' : '<-loopback>',
   });
   protocol.handle('app', (request) => {
     const file = resolveAppPath(RENDERER_ROOT, new URL(request.url).pathname);
