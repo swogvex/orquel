@@ -10,6 +10,9 @@ type Deps = {
   icon: string;
   read: () => Promise<{ list: TaskList; approvals: Approval[] }>;
   settings: () => Settings;
+  /** While locked the menu and notifications give counts only, never names (defect 18). */
+  locked: () => boolean;
+  lockNow: () => void;
   /** True when no Orquel window has the focus: only then does Windows show a notification. */
   inBackground: () => boolean;
   open: (place?: Place) => void;
@@ -49,11 +52,11 @@ export function createBackground(deps: Deps) {
     tray.setToolTip(`orquel · ${status}`);
     const menu: MenuItemConstructorOptions[] = [
       { label: status, enabled: false },
-      ...active.slice(0, MENU_TASKS).map((task) => ({
+      ...(deps.locked() ? [] : active).slice(0, MENU_TASKS).map((task) => ({
         label: `▶ ${menuLabel(task.title)}`,
         click: () => deps.open('tasks'),
       })),
-      ...(active.length > MENU_TASKS
+      ...(!deps.locked() && active.length > MENU_TASKS
         ? [
             {
               label: t('tray.more', { count: active.length - MENU_TASKS }),
@@ -75,7 +78,10 @@ export function createBackground(deps: Deps) {
         label: t(state.list.paused ? 'tray.resumeAll' : 'tray.pauseAll'),
         click: () => deps.setPaused(!state.list.paused),
       },
-      { label: t('tray.quick'), click: deps.quick },
+      ...(deps.locked() ? [] : [{ label: t('tray.quick'), click: deps.quick }]),
+      ...(deps.settings().lock && !deps.locked()
+        ? [{ label: t('tray.lockNow'), click: deps.lockNow }]
+        : []),
       { type: 'separator' },
       { label: t(active.length ? 'tray.quitStops' : 'tray.quit'), click: deps.quit },
     ];
@@ -120,7 +126,7 @@ export function createBackground(deps: Deps) {
     // A notification never acts: clicking it opens the place where the person decides (defect 20).
     const n = new Notification({
       title: message.title,
-      body: message.body,
+      body: deps.locked() ? t('notify.lockedBody') : message.body,
       silent: !deps.settings().notifySound,
       icon: deps.icon,
     });
@@ -159,7 +165,7 @@ export function createBackground(deps: Deps) {
   void refresh();
   return {
     refresh,
-    /** After a language change. */
+    /** After a language change or a lock change. */
     redraw: draw,
     destroy: () => tray.destroy(),
   };

@@ -9,6 +9,7 @@ import type {
   Project,
 } from '@orquel/ipc-contract';
 import { formatBytes } from './format';
+import { useLocked } from './AppLock';
 import { tabStripKeys } from './keyboard';
 
 const PROFILE_KEY = 'orquel.browserProfile';
@@ -282,7 +283,9 @@ export function BrowserPage({
     };
   }, []);
 
-  const pageVisible = !!active?.url && !active.error && !active.crashed && !overlay;
+  // The page is a native view drawn over the window: the lock screen must hide it too.
+  const locked = useLocked(false);
+  const pageVisible = !!active?.url && !active.error && !active.crashed && !overlay && !locked;
   const place = useCallback(() => {
     const el = slot.current;
     if (!el || !pageVisible || !active) return void window.orquel.browser.show(null);

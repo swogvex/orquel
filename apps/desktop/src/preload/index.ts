@@ -35,6 +35,16 @@ const api: OrquelApi = {
     onCloseAsk: (cb) => listen<number>(CH.closeAsk, cb),
     closeChoice: (choice) => ipcRenderer.invoke(CH.closeChoice, choice),
   },
+  lock: {
+    onChange: (cb) => {
+      const off = listen<boolean>(CH.lockChanged, (v) => cb(v === true));
+      void ipcRenderer.invoke(CH.lockState).then((v: unknown) => cb(v === true));
+      return off;
+    },
+    unlock: () => ipcRenderer.invoke(CH.lockUnlock),
+    enable: () => ipcRenderer.invoke(CH.lockEnable),
+    lockNow: () => ipcRenderer.invoke(CH.lockNow),
+  },
   settings: {
     get: () => ipcRenderer.invoke(CH.getSettings),
     set: (patch) => ipcRenderer.invoke(CH.setSettings, patch),

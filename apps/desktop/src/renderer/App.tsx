@@ -23,6 +23,7 @@ import { ConversationList } from './ConversationList';
 import { StatusBar } from './StatusBar';
 import { KeyNotice } from './KeyNotice';
 import { CloseDialog } from './CloseDialog';
+import { AppLock, useLocked } from './AppLock';
 import {
   arrangement,
   MAX_COMPARED_MODELS,
@@ -100,6 +101,7 @@ const BOTTOM: Section[] = ['approvals', 'settings'];
 export function App({ initial }: { initial: Settings }) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState(initial);
+  const appLocked = useLocked(initial.lock);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>('appearance');
   const [providerAccount, setProviderAccount] = useState<string>();
   const [permissionScope, setPermissionScope] = useState<PermissionScope>({ kind: 'global' });
@@ -370,9 +372,6 @@ export function App({ initial }: { initial: Settings }) {
     };
   });
   useEffect(() => window.orquel.window.onFromWindow((m) => fromWindow.current(m)), []);
-  // Main asks before closing while tasks run (the tray keeps them going if chosen).
-  const [closeAsk, setCloseAsk] = useState(0);
-  useEffect(() => window.orquel.window.onCloseAsk(setCloseAsk), []);
 
   const providersPage = damaged ? (
     <p className="empty-body">{t('providers.unavailable')}</p>
@@ -508,211 +507,228 @@ export function App({ initial }: { initial: Settings }) {
       />
     );
   return (
-    <div className="shell" data-focus-mode={(inWorkspace && layout.focus) || undefined}>
-      <TitleBar
-        tools={
-          inWorkspace && (
-            <div className="titlebar-tools">
-              <button
-                type="button"
-                className="title-tool"
-                title={t('compare.openHint')}
-                onClick={openCompare}
-              >
-                {t('compare.open')}
-              </button>
-              <LayoutsMenu layout={layout} dispatch={dispatch} />
-              {narrow && hasConversations && !layout.focus && (
+    <>
+      {appLocked && <AppLock minutes={settings.lockMinutes} />}
+      <div
+        className="shell"
+        data-focus-mode={(inWorkspace && layout.focus) || undefined}
+        inert={appLocked}
+        data-locked={appLocked || undefined}
+      >
+        <TitleBar
+          tools={
+            inWorkspace && (
+              <div className="titlebar-tools">
                 <button
                   type="button"
                   className="title-tool"
-                  aria-pressed={listOpen}
-                  title={t('panels.listHint')}
-                  onClick={() => setListOpen((o) => !o)}
+                  title={t('compare.openHint')}
+                  onClick={openCompare}
                 >
-                  {t('panels.list')}
+                  {t('compare.open')}
                 </button>
-              )}
-              <button
-                type="button"
-                className="title-tool"
-                title={t('panels.splitHint')}
-                disabled={layout.panels.length >= 4}
-                onClick={() => dispatch({ type: 'split', choice })}
-              >
-                {t('panels.split')}
-              </button>
-              <button
-                type="button"
-                className="title-tool"
-                aria-pressed={layout.focus}
-                title={t('panels.focusHint')}
-                onClick={() => dispatch({ type: 'toggleFocus' })}
-              >
-                {t('panels.focus')}
-              </button>
-            </div>
-          )
-        }
-        trail={
-          inWorkspace || inBrowser
-            ? []
-            : [
-                t(`section.${section}`),
-                ...(section === 'settings' ? [t(`settings.${settingsPage}.title`)] : []),
-              ]
-        }
-      >
-        {inWorkspace && (
-          <Tabs layout={layout} dispatch={dispatch} live={live} onNew={newTab} onClose={closeTab} />
-        )}
-        {inBrowser && <BrowserTabs model={browser} />}
-      </TitleBar>
-      <Rail current={section} waiting={waiting} onSelect={(s) => update({ section: s })} />
-      <main className="main" aria-label={t(`section.${section}`)}>
-        {recovery === 'recovered' && <RecoveryNotice onDismiss={() => setRecovery('ok')} />}
-        {section === 'conversations' && workspace && !showRecoveryScreen && (
-          <KeyNotice
-            accounts={accountList}
-            onNewKey={(accountId) => {
-              setProviderAccount(accountId);
-              setSettingsPage('providers');
-              update({ section: 'settings' });
-            }}
-            onSwitch={openPalette}
-          />
-        )}
-        {showRecoveryScreen && locked ? (
-          <LockedScreen />
-        ) : showRecoveryScreen ? (
-          <RecoveryScreen
-            onSeeAll={() => {
-              setSettingsPage('storage');
-              update({ section: 'settings' });
-            }}
-          />
-        ) : section === 'settings' ? (
-          <SettingsView
-            settings={settings}
-            update={update}
-            page={settingsPage}
-            onPage={setSettingsPage}
-            damaged={damaged}
-            locked={locked}
-            providers={providersPage}
-            permissions={permissionsPage}
-            onOpenConversations={() => {
-              setHasConversations(true);
-              setListVersion((n) => n + 1);
-              update({ section: 'conversations' });
-            }}
-          />
-        ) : section === 'projects' && !damaged ? (
-          <div className="settings-page">
-            <ProjectsView
-              onPermissions={(p) => {
-                setPermissionScope({ kind: 'project', id: p.id });
-                setSettingsPage('permissions');
-                update({ section: 'settings' });
-              }}
+                <LayoutsMenu layout={layout} dispatch={dispatch} />
+                {narrow && hasConversations && !layout.focus && (
+                  <button
+                    type="button"
+                    className="title-tool"
+                    aria-pressed={listOpen}
+                    title={t('panels.listHint')}
+                    onClick={() => setListOpen((o) => !o)}
+                  >
+                    {t('panels.list')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="title-tool"
+                  title={t('panels.splitHint')}
+                  disabled={layout.panels.length >= 4}
+                  onClick={() => dispatch({ type: 'split', choice })}
+                >
+                  {t('panels.split')}
+                </button>
+                <button
+                  type="button"
+                  className="title-tool"
+                  aria-pressed={layout.focus}
+                  title={t('panels.focusHint')}
+                  onClick={() => dispatch({ type: 'toggleFocus' })}
+                >
+                  {t('panels.focus')}
+                </button>
+              </div>
+            )
+          }
+          trail={
+            inWorkspace || inBrowser
+              ? []
+              : [
+                  t(`section.${section}`),
+                  ...(section === 'settings' ? [t(`settings.${settingsPage}.title`)] : []),
+                ]
+          }
+        >
+          {inWorkspace && (
+            <Tabs
+              layout={layout}
+              dispatch={dispatch}
+              live={live}
+              onNew={newTab}
+              onClose={closeTab}
             />
-          </div>
-        ) : section === 'approvals' && !damaged ? (
-          <div className="settings-page">
-            <ApprovalsView onOpenConversation={openChat} />
-          </div>
-        ) : section === 'skills' && !damaged ? (
-          <div className="settings-page">
-            <ExtensionsPage accounts={accountList} />
-          </div>
-        ) : section === 'tasks' && !damaged ? (
-          <div className="settings-page">
-            <TasksView accounts={accountList} />
-          </div>
-        ) : inBrowser ? (
-          <BrowserPage model={browser} onOpenChat={openChat} />
-        ) : section === 'usage' ? (
-          <div className="settings-page usage-page">
-            <UsageView
-              onCompare={openCompare}
-              priceHints={settings.priceHints}
-              onPriceHints={(priceHints) => update({ priceHints })}
-              onOpenAccount={(accountId) => {
-                // The usage page may have just changed its cap: show the account as it is now.
-                void reloadAccounts();
+          )}
+          {inBrowser && <BrowserTabs model={browser} />}
+        </TitleBar>
+        <Rail current={section} waiting={waiting} onSelect={(s) => update({ section: s })} />
+        <main className="main" aria-label={t(`section.${section}`)}>
+          {recovery === 'recovered' && <RecoveryNotice onDismiss={() => setRecovery('ok')} />}
+          {section === 'conversations' && workspace && !showRecoveryScreen && (
+            <KeyNotice
+              accounts={accountList}
+              onNewKey={(accountId) => {
                 setProviderAccount(accountId);
                 setSettingsPage('providers');
                 update({ section: 'settings' });
               }}
+              onSwitch={openPalette}
             />
-          </div>
-        ) : section === 'conversations' && workspace ? null : section === 'conversations' &&
-          accounts.state === 'ok' &&
-          hasConversations !== null ? (
-          <NoProviders onConnect={openConnect} />
-        ) : section === 'conversations' && accounts.state !== 'error' ? (
-          <Preparing />
-        ) : (
-          <EmptySection section={section} />
-        )}
-        {/* Always mounted once it is shown: a running answer survives switching sections. */}
-        {workspace && (
-          <div
-            ref={measureWorkspace}
-            className={showList ? 'workspace' : 'workspace workspace-single'}
-            hidden={section !== 'conversations'}
-          >
-            {showList && (
-              <ConversationList
-                openId={focusedTab?.conversationId ?? null}
-                live={live}
-                version={listVersion}
-                searchRequest={searchRequest}
-                onOpen={(id, inNewTab) => dispatch({ type: 'open', conversationId: id, inNewTab })}
-                onGone={(id) => dispatch({ type: 'gone', conversationId: id })}
-                onTitle={(id, title) => dispatch({ type: 'renamed', conversationId: id, title })}
-                onAny={setHasConversations}
-              />
-            )}
-            <Panels
-              layout={layout}
-              dispatch={dispatch}
-              render={chat}
-              onDropTab={(id, panel) => {
-                if (layout.panels.includes(id) || layout.panels.length < 4)
-                  dispatch({ type: 'split', id, choice });
-                else if (panel !== null) {
-                  dispatch({ type: 'focusPanel', index: panel });
-                  dispatch({ type: 'selectTab', id });
-                }
+          )}
+          {showRecoveryScreen && locked ? (
+            <LockedScreen />
+          ) : showRecoveryScreen ? (
+            <RecoveryScreen
+              onSeeAll={() => {
+                setSettingsPage('storage');
+                update({ section: 'settings' });
               }}
             />
-          </div>
-        )}
-      </main>
-      <StatusBar
-        accounts={accountList}
-        activity={activity}
-        spend={monthSpend}
-        onOpen={() => onChatAction('providers')}
-        onOpenUsage={() => onChatAction('usage')}
-      />
-      <CloseDialog active={closeAsk} onClose={() => setCloseAsk(0)} />
-      {connect.open && (
-        <ConnectDialog
-          initialProvider={connect.provider}
+          ) : section === 'settings' ? (
+            <SettingsView
+              settings={settings}
+              update={update}
+              page={settingsPage}
+              onPage={setSettingsPage}
+              damaged={damaged}
+              locked={locked}
+              providers={providersPage}
+              permissions={permissionsPage}
+              onOpenConversations={() => {
+                setHasConversations(true);
+                setListVersion((n) => n + 1);
+                update({ section: 'conversations' });
+              }}
+            />
+          ) : section === 'projects' && !damaged ? (
+            <div className="settings-page">
+              <ProjectsView
+                onPermissions={(p) => {
+                  setPermissionScope({ kind: 'project', id: p.id });
+                  setSettingsPage('permissions');
+                  update({ section: 'settings' });
+                }}
+              />
+            </div>
+          ) : section === 'approvals' && !damaged ? (
+            <div className="settings-page">
+              <ApprovalsView onOpenConversation={openChat} />
+            </div>
+          ) : section === 'skills' && !damaged ? (
+            <div className="settings-page">
+              <ExtensionsPage accounts={accountList} />
+            </div>
+          ) : section === 'tasks' && !damaged ? (
+            <div className="settings-page">
+              <TasksView accounts={accountList} />
+            </div>
+          ) : inBrowser ? (
+            <BrowserPage model={browser} onOpenChat={openChat} />
+          ) : section === 'usage' ? (
+            <div className="settings-page usage-page">
+              <UsageView
+                onCompare={openCompare}
+                priceHints={settings.priceHints}
+                onPriceHints={(priceHints) => update({ priceHints })}
+                onOpenAccount={(accountId) => {
+                  // The usage page may have just changed its cap: show the account as it is now.
+                  void reloadAccounts();
+                  setProviderAccount(accountId);
+                  setSettingsPage('providers');
+                  update({ section: 'settings' });
+                }}
+              />
+            </div>
+          ) : section === 'conversations' && workspace ? null : section === 'conversations' &&
+            accounts.state === 'ok' &&
+            hasConversations !== null ? (
+            <NoProviders onConnect={openConnect} />
+          ) : section === 'conversations' && accounts.state !== 'error' ? (
+            <Preparing />
+          ) : (
+            <EmptySection section={section} />
+          )}
+          {/* Always mounted once it is shown: a running answer survives switching sections. */}
+          {workspace && (
+            <div
+              ref={measureWorkspace}
+              className={showList ? 'workspace' : 'workspace workspace-single'}
+              hidden={section !== 'conversations'}
+            >
+              {showList && (
+                <ConversationList
+                  openId={focusedTab?.conversationId ?? null}
+                  live={live}
+                  version={listVersion}
+                  searchRequest={searchRequest}
+                  onOpen={(id, inNewTab) =>
+                    dispatch({ type: 'open', conversationId: id, inNewTab })
+                  }
+                  onGone={(id) => dispatch({ type: 'gone', conversationId: id })}
+                  onTitle={(id, title) => dispatch({ type: 'renamed', conversationId: id, title })}
+                  onAny={setHasConversations}
+                />
+              )}
+              <Panels
+                layout={layout}
+                dispatch={dispatch}
+                render={chat}
+                onDropTab={(id, panel) => {
+                  if (layout.panels.includes(id) || layout.panels.length < 4)
+                    dispatch({ type: 'split', id, choice });
+                  else if (panel !== null) {
+                    dispatch({ type: 'focusPanel', index: panel });
+                    dispatch({ type: 'selectTab', id });
+                  }
+                }}
+              />
+            </div>
+          )}
+        </main>
+        <StatusBar
           accounts={accountList}
-          onConnected={() => void reloadAccounts()}
-          onClose={() => setConnect({ open: false })}
+          activity={activity}
+          spend={monthSpend}
+          onOpen={() => onChatAction('providers')}
+          onOpenUsage={() => onChatAction('usage')}
         />
-      )}
-      <ModelPalette
-        openRequest={paletteRequest}
-        accounts={accountList}
-        current={choice}
-        onChoose={choose}
-      />
-    </div>
+        {/* Main asks before closing while tasks run (the tray keeps them going if chosen). */}
+        <CloseDialog />
+        {connect.open && (
+          <ConnectDialog
+            initialProvider={connect.provider}
+            accounts={accountList}
+            onConnected={() => void reloadAccounts()}
+            onClose={() => setConnect({ open: false })}
+          />
+        )}
+        <ModelPalette
+          openRequest={paletteRequest}
+          accounts={accountList}
+          current={choice}
+          onChoose={choose}
+        />
+      </div>
+    </>
   );
 }
 
