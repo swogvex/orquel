@@ -923,6 +923,9 @@ async function createWindow(detach?: {
       spellcheck: false,
     },
   });
+  // Dev: the process id is electron.exe (so toasts work), which made the taskbar show Electron's
+  // icon; a separate window id keeps the window's own icon there.
+  if (process.platform === 'win32' && !app.isPackaged) win.setAppDetails({ appId: 'orquel.dev' });
   if (state.maximized && !detach) win.maximize();
   win.once('ready-to-show', () => win.show());
   // Windows is signing out or shutting down: never hold it up with the close question.
