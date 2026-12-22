@@ -8,8 +8,13 @@ minimumReleaseAge: 10080
 shellEmulator: true
 overrides:
   cross-spawn: ^7.1.2
+  # electron-builder asks for older ones with known holes (build time only, neither ships in the app).
+  plist: ^5.0.1
+  tar: ^8.0.2
 allowBuilds:
   # Ships N-API prebuilds for Windows and macOS; nothing to compile at install.
   better-sqlite3-multiple-ciphers: false
+  # Pulled in by electron-builder for a Squirrel installer we do not make.
+  electron-winstaller: false
   # Pulled in by @google/genai; its postinstall only checks tool versions, nothing to build.
   protobufjs: false

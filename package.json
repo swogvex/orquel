@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "pnpm --filter @orquel/desktop dev",
     "build": "pnpm --filter @orquel/desktop build",
+    "package": "pnpm build && pnpm --filter @orquel/desktop package",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",

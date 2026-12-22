@@ -182,6 +182,7 @@ correcto; usar, redistribuir o vender compilaciones necesita licencia (ver [lice
 pnpm dev        # arrancar la app
 pnpm check      # lint · tipos · tests · auditoría · análisis legacy (igual que la CI)
 pnpm build      # compilar la app
+pnpm package    # crear el instalador de Windows (sin firmar)
 ```
 </details>
 

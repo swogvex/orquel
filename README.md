@@ -180,6 +180,7 @@ using, redistributing or selling builds needs a licence (see [license](#-license
 pnpm dev        # run the app
 pnpm check      # lint · types · tests · audit · legacy scan (same as CI)
 pnpm build      # compile the app
+pnpm package    # make the Windows installer (unsigned)
 ```
 </details>
 
