@@ -44,7 +44,8 @@
     "streaming": "writing the answer",
     "keyRejected": "the provider rejected the key",
     "spend": "{amount} this month",
-    "spendHint": "spend this month, estimated on this pc from list prices · open usage"
+    "spendHint": "spend this month, estimated on this pc from list prices · open usage",
+    "update": "{version} is ready to install"
   },
   "settings": {
     "navLabel": "settings sections",
@@ -183,6 +184,47 @@
         "hint": "also in the tray menu",
         "button": "lock now"
       }
+    },
+    "updates": {
+      "title": "updates",
+      "subtitle": "new versions of orquel, checked and installed from here.",
+      "version": {
+        "label": "version on this pc"
+      },
+      "state": {
+        "off": "updates are not set up in this build",
+        "idle": "not checked since orquel started",
+        "checking": "looking for a new version…",
+        "current": "orquel is up to date",
+        "downloading": "downloading {version}",
+        "ready": "{version} is ready",
+        "closing": "closing to install {version}…",
+        "unreachable": "the check could not finish",
+        "untrusted": "an update was refused"
+      },
+      "hint": {
+        "off": "download new versions from github.",
+        "idle": "it takes a few seconds.",
+        "checking": "asking github.",
+        "current": "last check: {when}",
+        "downloading": "{percent} % · you can keep working",
+        "ready": "signed by orquel, checked. a backup of your data is made first.",
+        "onQuit": "it is installed when you close orquel. a backup of your data is made first.",
+        "closing": "orquel opens again on its own.",
+        "unreachable": "github did not answer. your version keeps working; try again later.",
+        "untrusted": "it is not signed by orquel, so nothing was installed. your version keeps working.",
+        "busy": "tasks or answers are running. wait for them to finish, or install it when you close orquel."
+      },
+      "check": "check now",
+      "now": "update and restart",
+      "quit": "when I close",
+      "cancel": "not when I close",
+      "auto": {
+        "label": "look for updates automatically",
+        "hint": "when orquel starts and every 6 hours. it downloads them, and installs only when you say so."
+      },
+      "notes": "what is new in {version}",
+      "privacy": "orquel asks github for the list of versions and downloads from there. it sends no account, no usage and no id of this pc."
     },
     "about": {
       "title": "about",

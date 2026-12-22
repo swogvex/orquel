@@ -150,6 +150,8 @@ describe('backups', () => {
     const core = new Core(dir, KEY);
     core.start();
     addMessage(dir, 'before');
+    core.handle({ cmd: 'backup.beforeUpdate' });
+    expect(core.handle({ cmd: 'backup.list' }).map((b) => b.reason)).toContain('migration');
     const backup = core.handle({ cmd: 'backup.create' });
     expect(readdirSync(join(dir, 'backups', backup.id)).sort()).toEqual([
       'manifest.json',

@@ -5,6 +5,7 @@ import type { Settings, SettingsPatch } from '../shared/settings';
 import { arrowFocus } from './keyboard';
 import { StorageView } from './StorageView';
 import { AboutPage } from './AboutPage';
+import { UpdatesPage } from './UpdatesPage';
 
 export const SETTINGS_PAGES = [
   'appearance',
@@ -13,6 +14,7 @@ export const SETTINGS_PAGES = [
   'notifications',
   'privacy',
   'storage',
+  'updates',
   'about',
 ] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
@@ -88,6 +90,8 @@ export function SettingsView({
           providers
         ) : page === 'permissions' ? (
           permissions
+        ) : page === 'updates' ? (
+          <UpdatesPage settings={settings} update={update} />
         ) : page === 'about' ? (
           <AboutPage />
         ) : page === 'privacy' ? (

@@ -469,6 +469,10 @@ export class Core {
         logActivity(db, { kind: 'backup.created', actor: 'user', summary: `Backup ${info.id}` });
         return info;
       }
+      case 'backup.beforeUpdate':
+        // No database open (damaged): nothing to copy, and the update may be what fixes it.
+        if (this.db) createBackup(this.db, this.dataDir, 'migration');
+        return null;
       case 'backup.delete': {
         if (!deleteBackup(this.dataDir, request.id)) throw new CoreError('not-found');
         if (this.db)

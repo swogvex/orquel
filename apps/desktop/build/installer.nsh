@@ -3,5 +3,7 @@
 !macro customUnInstall
   ${ifNot} ${isUpdated}
     DeleteRegKey HKCU "Software\Classes\orquel"
+    ; The downloaded installers, kept to download only what changes next time.
+    RMDir /r "$LOCALAPPDATA\orquel-updater"
   ${endIf}
 !macroend

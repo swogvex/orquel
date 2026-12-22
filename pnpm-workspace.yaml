@@ -11,6 +11,8 @@ overrides:
   # electron-builder asks for older ones with known holes (build time only, neither ships in the app).
   plist: ^5.0.1
   tar: ^8.0.2
+  # electron-updater pins one that can be made to hang by a crafted version range.
+  semver@7: ^7.8.6
 allowBuilds:
   # Ships N-API prebuilds for Windows and macOS; nothing to compile at install.
   better-sqlite3-multiple-ciphers: false

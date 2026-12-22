@@ -189,7 +189,7 @@ test('settings › about at 150 % scaling up to 1920, by keyboard only', async (
     // From the settings sections to an active licence without the mouse.
     const nav = page.getByRole('navigation', { name: 'settings sections' });
     await nav.getByRole('button', { name: 'appearance' }).focus();
-    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
+    for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowDown');
     await expect(nav.getByRole('button', { name: 'about' })).toBeFocused();
     await page.keyboard.press('Enter');
     const field = page.getByRole('textbox', { name: 'licence key' });

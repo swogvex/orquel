@@ -31,7 +31,11 @@ extraFiles:
     to: THIRD_PARTY_NOTICES.md
 electronLanguages: [en-US, es]
 npmRebuild: false # ships N-API prebuilds
-publish: null
+# Where installed copies look for updates; it also makes beta.yml. `package` never uploads.
+publish:
+  provider: github
+  owner: swogvex
+  repo: orquel
 electronFuses:
   runAsNode: false
   enableCookieEncryption: true

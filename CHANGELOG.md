@@ -5,6 +5,9 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 
 ## [Unreleased]
 ### Added
+- Updates from inside the app (settings › updates): Orquel looks for new versions on GitHub when it starts
+  and every 6 hours (you can switch that off), shows what is new, and installs when you say so, now or
+  when you close it. It takes only versions signed by Orquel, backs up your data first, and sends no id.
 - Ready for launch, not active in the beta: 14 days with everything, then a free mode. One chat with any
   model stays free, with no message limit, and so do your history, export and backups; several models at
   once, tasks, and models that act on your PC need a licence. The trial's start stays on your PC.

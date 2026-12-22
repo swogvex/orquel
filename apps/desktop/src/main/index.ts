@@ -50,6 +50,7 @@ import {
   ToMain,
   CloseChoice,
   LicenceKey,
+  UpdatePlan,
   ConversationListInput,
   ConversationUpdate,
   ArenaStatsInput,
@@ -105,6 +106,9 @@ import { version as APP_VERSION } from '../../package.json';
 import type { ActivateResult, LicenceStatus } from '../shared/licence';
 import type { Access } from '../shared/access';
 import { createTrialMark, LAUNCHED } from './trial';
+import { UPDATE_PUBLIC_KEY } from './update-public-key';
+import { createUpdates } from './updates';
+import type { InstallResult } from '../shared/updates';
 import { translate } from './i18n';
 import { HELLO_RESULTS, type HelloResult } from '../shared/lock';
 import { randomUUID } from 'node:crypto';
@@ -207,6 +211,8 @@ async function refreshAccess() {
   for (const win of BrowserWindow.getAllWindows())
     if (!win.isDestroyed()) win.webContents.send(CH.accessChanged, access);
 }
+// e2e only (never packaged): updates from a local server, signed with the test's own key.
+const testUpdates = app.isPackaged ? undefined : process.env['ORQUEL_TEST_UPDATES'];
 let settings: Settings;
 let core: ReturnType<typeof startCore>;
 let secrets: ReturnType<typeof createSecretStore>;
@@ -222,6 +228,8 @@ const detached = new Map<string, BrowserWindow>();
 let quickWindow: BrowserWindow | null = null;
 /** Tray icon and Windows notifications. */
 let background: ReturnType<typeof createBackground> | null = null;
+/** In-app updates (settings › updates). */
+let updates: ReturnType<typeof createUpdates>;
 /** The app lock: every window shows the lock screen; work keeps running underneath. */
 let locked = false;
 /** One Windows Hello prompt at a time: a second click waits for the first answer. */
@@ -321,6 +329,8 @@ function registerIpc() {
   // Settings and every open view must reload from the new data: restart cleanly.
   const restart = () =>
     setImmediate(() => {
+      // This one opens the same version again: an update would close it halfway.
+      updates?.cancel();
       app.relaunch();
       app.quit();
     });
@@ -386,6 +396,25 @@ function registerIpc() {
     if (settings.lock) setLocked(true);
   });
   onCore(CH.access, async (input) => (noInput(input), access));
+  onCore(CH.updates, async (input) => (noInput(input), updates.get()));
+  onCore(CH.updatesCheck, async (input) => {
+    noInput(input);
+    await updates.check();
+  });
+  onCore(CH.updatesPlan, async (input): Promise<InstallResult> => {
+    const plan = parse(UpdatePlan, input);
+    if (plan !== 'now') {
+      updates.plan(plan === 'quit' ? 'quit' : null);
+      return 'ok';
+    }
+    const tasks = await core
+      .request({ cmd: 'tasks.list' })
+      .then((list) => list.tasks.filter(isActive).length)
+      .catch(() => 0);
+    if (tasks > 0 || streamOwners.size > 0) return 'busy';
+    if (updates.plan('restart')) app.quit();
+    return 'ok';
+  });
   onCore(CH.about, async (input) => {
     noInput(input);
     return {
@@ -1001,6 +1030,7 @@ function setLocked(next: boolean) {
 /** IPC a locked page may still use: reads, saving a draft, stopping and pausing, the lock itself. */
 const OPEN_WHILE_LOCKED = new Set<string>([
   CH.getSettings,
+  CH.updates,
   CH.recoveryStatus,
   CH.storageSummary,
   CH.listBackups,
@@ -1148,6 +1178,7 @@ async function createWindow(detach?: {
   });
   win.on('session-end', () => {
     quitting = true;
+    updates?.cancel();
   });
   // If the page dies (e.g. out of memory), its answers are stopped and the window comes back.
   win.webContents.on('render-process-gone', (_e, details) => {
@@ -1358,6 +1389,19 @@ void app.whenReady().then(async () => {
     if (!browser) throw new Error('no-tab');
     return browser.agent(request);
   });
+  updates = createUpdates({
+    version: APP_VERSION,
+    // A development build has no installer to replace it: updates are off.
+    publicKey: app.isPackaged
+      ? UPDATE_PUBLIC_KEY
+      : ((testUpdates && process.env['ORQUEL_TEST_UPDATE_KEY']) ?? ''),
+    testConfig: testUpdates,
+    auto: () => settings.autoUpdate,
+    changed: (state) => {
+      for (const win of BrowserWindow.getAllWindows())
+        if (!win.isDestroyed()) win.webContents.send(CH.updatesChanged, state);
+    },
+  });
   registerIpc();
   // The "system" theme follows Windows; keep the resize background in step with it.
   nativeTheme.on('updated', syncBackground);
@@ -1411,18 +1455,39 @@ void app.whenReady().then(async () => {
 
 // Let the core close the database and clear its crash marker before the app exits.
 let coreStopped = false;
+let stopping = false;
 app.on('before-quit', (event) => {
   // Quitting was decided (tray, "stop and close", the system): windows close without asking.
   quitting = true;
-  if (coreStopped || !core?.isAlive()) return;
+  const update = updates?.planned();
+  if (coreStopped || (!core?.isAlive() && !update)) return;
   event.preventDefault();
-  const stop = core.request({ cmd: 'shutdown' }).catch(() => undefined);
-  const deadline = new Promise((r) => setTimeout(r, 3000));
-  void Promise.race([stop, deadline]).finally(() => {
+  if (stopping) return;
+  stopping = true;
+  const prepared = async () => {
+    if (!update) return true;
+    if (core.isAlive()) await core.request({ cmd: 'backup.beforeUpdate' });
+    return updates.stillGood();
+  };
+  const stop = async () => {
+    const ok = await prepared().catch(() => false);
+    if (core.isAlive()) await core.request({ cmd: 'shutdown' }).catch(() => undefined);
+    return ok;
+  };
+  // A backup of a big database takes longer than a plain close.
+  const deadline = new Promise<false>((r) => setTimeout(() => r(false), update ? 60_000 : 3000));
+  void Promise.race([stop(), deadline]).then((ok) => {
+    // Without its backup, or with a changed file, nothing is installed: the same version opens again.
+    if (update && !ok) {
+      updates.cancel();
+      if (update === 'restart') app.relaunch();
+    }
     coreStopped = true;
     app.quit();
   });
 });
+// Everything is closed by now, the database included.
+app.on('quit', () => updates?.run());
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

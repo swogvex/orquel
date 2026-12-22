@@ -622,6 +622,26 @@ h1 {
   gap: var(--space-2);
 }
 
+/* Settings › updates: the state row keeps the height of its two buttons in every state. */
+.update-row {
+  min-block-size: calc(var(--row-pad) * 2 + 2.5rem);
+}
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.update-privacy {
+  padding-block-start: var(--space-3);
+}
+.update-notes {
+  padding-block: var(--space-6);
+}
+.update-notes .md {
+  margin-inline: 0;
+}
+
 .segmented {
   display: grid;
   grid-auto-flow: column;
@@ -2648,6 +2668,14 @@ abbr.palette-cap {
 }
 .status-button:hover {
   color: var(--ink);
+}
+/* Together at the far end: a waiting update, then the spend. */
+.status-update {
+  margin-inline-start: auto;
+  color: var(--live);
+}
+.status-update + .status-spend {
+  margin-inline-start: 0;
 }
 /* Spend sits at the far end of the bar, apart from the provider dots. */
 .status-spend {

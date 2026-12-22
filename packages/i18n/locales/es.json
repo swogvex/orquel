@@ -44,7 +44,8 @@
     "streaming": "escribiendo la respuesta",
     "keyRejected": "el proveedor rechazó la clave",
     "spend": "{amount} este mes",
-    "spendHint": "gasto de este mes, estimado en este pc con precios de lista · abrir uso"
+    "spendHint": "gasto de este mes, estimado en este pc con precios de lista · abrir uso",
+    "update": "{version} lista para instalar"
   },
   "settings": {
     "navLabel": "secciones de ajustes",
@@ -183,6 +184,47 @@
         "hint": "también en el menú de la bandeja",
         "button": "bloquear ahora"
       }
+    },
+    "updates": {
+      "title": "actualizaciones",
+      "subtitle": "las versiones nuevas de orquel se comprueban e instalan desde aquí.",
+      "version": {
+        "label": "versión en este pc"
+      },
+      "state": {
+        "off": "esta copia no puede actualizarse sola",
+        "idle": "sin comprobar desde que se abrió orquel",
+        "checking": "buscando una versión nueva…",
+        "current": "orquel está al día",
+        "downloading": "descargando {version}",
+        "ready": "{version} está lista",
+        "closing": "cerrando para instalar {version}…",
+        "unreachable": "no se pudo terminar la comprobación",
+        "untrusted": "se rechazó una actualización"
+      },
+      "hint": {
+        "off": "descarga las versiones nuevas desde github.",
+        "idle": "tarda unos segundos.",
+        "checking": "preguntando a github.",
+        "current": "última comprobación: {when}",
+        "downloading": "{percent} % · puedes seguir trabajando",
+        "ready": "firmada por orquel y comprobada. antes se hace una copia de tus datos.",
+        "onQuit": "se instala cuando cierres orquel. antes se hace una copia de tus datos.",
+        "closing": "orquel se abrirá de nuevo solo.",
+        "unreachable": "github no respondió. tu versión sigue funcionando; prueba más tarde.",
+        "untrusted": "no lleva la firma de orquel, así que no se instaló nada. tu versión sigue funcionando.",
+        "busy": "hay tareas o respuestas en marcha. espera a que terminen o instálala al cerrar orquel."
+      },
+      "check": "buscar ahora",
+      "now": "actualizar y reiniciar",
+      "quit": "al cerrar",
+      "cancel": "no al cerrar",
+      "auto": {
+        "label": "buscar actualizaciones automáticamente",
+        "hint": "al abrir orquel y cada 6 horas. las descarga, y solo las instala cuando tú lo dices."
+      },
+      "notes": "novedades de {version}",
+      "privacy": "orquel pide a github la lista de versiones y descarga desde allí. no envía cuentas, ni uso, ni un identificador de este pc."
     },
     "about": {
       "title": "acerca de",
