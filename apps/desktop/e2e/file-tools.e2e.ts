@@ -154,17 +154,29 @@ async function inProject(existing?: string, opts: { git?: boolean } = {}) {
     throw error;
   }
   const box = page.getByRole('combobox', { name: 'message' });
-  return { page, folder, box, size, close };
+  return { app, page, folder, box, size, close };
 }
 
 test('file tools: a chat in a project asks before writing, then writes', async () => {
   test.skip(!ollama, `port ${PORT} is taken`);
-  const { page, folder, box, size, close } = await inProject();
+  const { app, page, folder, box, size, close } = await inProject();
   try {
+    // The notice can come before the card is drawn: it leaves once the card is there to answer.
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.webContents.send('app:notice', {
+        kind: 'approval',
+        title: 'early notice',
+        body: 'b',
+        place: 'approvals',
+        action: 'review',
+      }),
+    );
+    await expect(page.locator('.toast')).toContainText('early notice');
     await box.fill('write the notes');
     await box.press('Enter');
     const card = page.locator('.approval-card');
     await expect(card).toContainText(`write ${NOTES}?`);
+    await expect(page.locator('.toast')).toHaveCount(0);
     await expect(page.locator('.composer-obi-text [data-on]')).toHaveText('needs your yes');
     // Nothing is written before the yes; focus stays in the box the person was typing in.
     expect(existsSync(join(folder, NOTES))).toBe(false);
