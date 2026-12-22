@@ -337,3 +337,111 @@ test('a coordinator plan: propose, edit, save as a recipe, run, and see it combi
     await app.close();
   }
 });
+
+test('closing with a task running asks first; notifications have their own switches', async () => {
+  test.skip(!ollama, `port ${PORT} is taken`);
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
+  const { app, page } = await launch(dir);
+  try {
+    await api(page, async (o) => {
+      await o.accounts.connect({
+        provider: 'ollama',
+        alias: 'local',
+        key: null,
+        preferred: true,
+        baseUrl: null,
+      });
+      const [account] = await o.accounts.list();
+      await o.tasks.create({
+        title: 'slow one',
+        prompt: 'slow one: slow',
+        accountId: account?.id ?? '',
+        model: 'qwen3:4b',
+        effort: null,
+      });
+    });
+    await expect
+      .poll(() => api(page, async (o) => (await o.tasks.list()).tasks[0]?.state))
+      .toBe('running');
+
+    const visible = () =>
+      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible());
+    const ask = page.getByRole('dialog', { name: 'close with 1 task running?' });
+    await page.evaluate('window.orquel.window.close()');
+    await expect(ask).toBeVisible();
+    // Cancel is the safe choice: it has the focus, and the three buttons share one row.
+    await expect(ask.getByRole('button', { name: 'cancel' })).toBeFocused();
+    const tops = await ask
+      .locator('.dialog-actions button')
+      .evaluateAll((els) => [
+        ...new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))),
+      ]);
+    expect(tops).toHaveLength(1);
+    await axe(page);
+    await page.screenshot({ path: join(SHOTS, 'close-ask-1280.png') });
+    await page.keyboard.press('Escape');
+    await expect(ask).toBeHidden();
+    expect(await visible()).toBe(true);
+
+    // Keep in background: the window hides (the tray icon stays), the task keeps running.
+    await page.evaluate('window.orquel.window.close()');
+    await ask.getByRole('button', { name: 'keep in background' }).click();
+    await expect.poll(visible).toBe(false);
+    expect(await api(page, async (o) => (await o.tasks.list()).tasks[0]?.state)).toBe('running');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.show());
+
+    // Settings › notifications: real switches, saved at once.
+    await page
+      .locator('.rail')
+      .getByRole('button', { name: /settings/ })
+      .click();
+    await page
+      .getByRole('navigation', { name: 'settings sections' })
+      .getByText('notifications')
+      .click();
+    const sound = page.getByRole('switch', { name: 'sound' });
+    await expect(sound).not.toBeChecked();
+    await expect(page.getByRole('switch', { name: 'task done' })).toBeChecked();
+    await sound.click();
+    await expect(sound).toBeChecked();
+    expect(await api(page, async (o) => (await o.settings.get()).notifySound)).toBe(true);
+    await sound.focus();
+    await page.keyboard.press('Space');
+    await expect(sound).not.toBeChecked();
+    for (const theme of ['night', 'day'] as const) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await axe(page);
+      for (const width of [960, 1280]) {
+        await app.evaluate(({ BrowserWindow }, w) => {
+          BrowserWindow.getAllWindows()[0]?.setContentSize(w, Math.round((w * 10) / 16));
+        }, width);
+        await page.waitForTimeout(150);
+        // Every switch ends on the same right edge, centred on its label block.
+        const edges = await page
+          .locator('.switch')
+          .evaluateAll((els) => [
+            ...new Set(els.map((e) => Math.round(e.getBoundingClientRect().right))),
+          ]);
+        expect(edges).toHaveLength(1);
+        // ...and on its label's row, never on a line of its own.
+        const rows = await page.locator('.setting:has(.switch)').evaluateAll((els) =>
+          els.map((e) => {
+            const label = e.querySelector('.setting-text')?.getBoundingClientRect();
+            const sw = e.querySelector('.switch')?.getBoundingClientRect();
+            return !!label && !!sw && sw.top >= label.top && sw.bottom <= label.bottom + 1;
+          }),
+        );
+        expect(rows.every(Boolean)).toBe(true);
+        await page.screenshot({ path: join(SHOTS, `notifications-${width}-${theme}.png`) });
+      }
+    }
+
+    // Stop and close: the app quits; the task will come back as interrupted.
+    const closed = app.waitForEvent('close');
+    await page.evaluate('window.orquel.window.close()');
+    await ask.getByRole('button', { name: 'stop and close' }).click();
+    await closed;
+  } finally {
+    await app.close().catch(() => undefined);
+  }
+});

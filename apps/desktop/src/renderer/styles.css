@@ -593,6 +593,62 @@ h1 {
   overflow: hidden;
 }
 
+/* On/off switch: off = 3:1 outline with a muted knob, on = the live colour with the knob at the end. */
+.switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  justify-self: end;
+  inline-size: 40px;
+  block-size: 22px;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+.switch::before {
+  content: '';
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: 3px;
+  inline-size: 14px;
+  background: var(--mute);
+  border-radius: var(--radius);
+  transition: translate 0.15s ease;
+}
+.switch:checked {
+  border-color: var(--live);
+  background: var(--live);
+}
+.switch:checked::before {
+  background: var(--bg);
+  translate: 18px 0;
+}
+.switch:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch::before {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .switch {
+    border-color: ButtonText;
+  }
+  .switch::before {
+    background: ButtonText;
+  }
+  .switch:checked {
+    background: Highlight;
+  }
+  .switch:checked::before {
+    background: HighlightText;
+  }
+}
+
 /* Narrow page: controls drop under their label and take the full width. */
 @container (inline-size < 600px) {
   .setting {
@@ -601,6 +657,10 @@ h1 {
   .segmented {
     justify-self: start;
     max-inline-size: 100%;
+  }
+  /* A switch is small: it stays beside its label instead of a line of its own. */
+  .setting:has(> .switch) {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 }
 

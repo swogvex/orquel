@@ -20,6 +20,11 @@ const CHOICES = {
   motion: ['system', 'reduce', 'full'],
   providerTint: [true, false],
   priceHints: [true, false],
+  notifyDone: [true, false],
+  notifyApproval: [true, false],
+  notifyFailed: [true, false],
+  notifyCap: [true, false],
+  notifySound: [true, false],
   language: ['en', 'es'],
   section: SECTIONS,
 } as const;
@@ -37,6 +42,11 @@ export const DEFAULTS: Omit<Settings, 'language'> = {
   motion: 'system',
   providerTint: true,
   priceHints: true,
+  notifyDone: true,
+  notifyApproval: true,
+  notifyFailed: true,
+  notifyCap: true,
+  notifySound: false,
   section: 'conversations',
 };
 

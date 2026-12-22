@@ -141,6 +141,30 @@
     },
     "permissions": {
       "title": "permissions"
+    },
+    "notifications": {
+      "title": "notifications",
+      "subtitle": "windows notifications, only while orquel is in the background. clicking one opens the right place; none of them acts by itself. windows' do not disturb silences them too.",
+      "notifyDone": {
+        "label": "task done",
+        "hint": "only tasks that ran for more than a minute"
+      },
+      "notifyApproval": {
+        "label": "approval needed",
+        "hint": "a model asks for permission and waits for you"
+      },
+      "notifyFailed": {
+        "label": "task failed",
+        "hint": "with the reason, such as a rejected key"
+      },
+      "notifyCap": {
+        "label": "spend cap reached",
+        "hint": "an account's tasks paused at its monthly cap"
+      },
+      "notifySound": {
+        "label": "sound",
+        "hint": "the windows notification sound"
+      }
     }
   },
   "recovery": {
@@ -1656,5 +1680,42 @@
     "newKey": "paste new key",
     "switch": "switch model",
     "dismiss": "hide this notice"
+  },
+  "tray": {
+    "status": "{tasks, plural, =0 {no tasks running} one {# task running} other {# tasks running}} · {approvals, plural, =0 {nothing waiting for you} one {# approval waiting} other {# approvals waiting}}",
+    "more": "{count, plural, one {# more task} other {# more tasks}}",
+    "approvals": "{count, plural, one {# approval pending} other {# approvals pending}}",
+    "open": "open orquel",
+    "pauseAll": "pause all agents",
+    "resumeAll": "resume all agents",
+    "quick": "new quick conversation",
+    "quit": "quit",
+    "quitStops": "quit (stops the running tasks)"
+  },
+  "notify": {
+    "approval": {
+      "title": "waiting for you",
+      "body": "{model} asks to use {what} · review it in orquel"
+    },
+    "done": {
+      "title": "task done",
+      "minutes": "{count, plural, one {# min} other {# min}}"
+    },
+    "cap": {
+      "title": "spend cap reached",
+      "body": "paused until you raise the cap or the month turns"
+    },
+    "failed": {
+      "title": "a task failed"
+    }
+  },
+  "closeAsk": {
+    "title": "{count, plural, one {close with # task running?} other {close with # tasks running?}}",
+    "body": "tasks can keep going in the background (icon in the tray) or stop now. stopped tasks come back as interrupted, and you can resume them.",
+    "stop": "stop and close",
+    "background": "keep in background"
+  },
+  "quick": {
+    "title": "quick conversation"
   }
 }

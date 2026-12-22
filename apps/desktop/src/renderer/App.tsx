@@ -22,6 +22,7 @@ import { ComparePanel } from './ComparePanel';
 import { ConversationList } from './ConversationList';
 import { StatusBar } from './StatusBar';
 import { KeyNotice } from './KeyNotice';
+import { CloseDialog } from './CloseDialog';
 import {
   arrangement,
   MAX_COMPARED_MODELS,
@@ -364,10 +365,14 @@ export function App({ initial }: { initial: Settings }) {
       } else if (m.type === 'artifact') {
         update({ section: 'conversations' });
         dispatch({ type: 'openArtifact', artifact: { messageId: m.messageId, index: m.index } });
-      } else onChatAction(m.action);
+      } else if (m.action === 'tasks' || m.action === 'approvals') update({ section: m.action });
+      else onChatAction(m.action);
     };
   });
   useEffect(() => window.orquel.window.onFromWindow((m) => fromWindow.current(m)), []);
+  // Main asks before closing while tasks run (the tray keeps them going if chosen).
+  const [closeAsk, setCloseAsk] = useState(0);
+  useEffect(() => window.orquel.window.onCloseAsk(setCloseAsk), []);
 
   const providersPage = damaged ? (
     <p className="empty-body">{t('providers.unavailable')}</p>
@@ -692,6 +697,7 @@ export function App({ initial }: { initial: Settings }) {
         onOpen={() => onChatAction('providers')}
         onOpenUsage={() => onChatAction('usage')}
       />
+      <CloseDialog active={closeAsk} onClose={() => setCloseAsk(0)} />
       {connect.open && (
         <ConnectDialog
           initialProvider={connect.provider}
