@@ -36,6 +36,11 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 - Import your ChatGPT or Claude history from their export files; importing again adds only what is new.
 - Compare the same message across two to four models, also blind, and keep the answer you prefer.
 - Usage and spend › personal arena: which model's answers you keep when comparing.
+- Task and approval notices inside the app while you use it (bottom right; "task done" leaves after
+  5 s, the rest stay until dismissed), and a button on Windows notifications that opens the right
+  place. Neither ever approves or runs anything. The notice for a rejected key counts the tasks that
+  failed on it or are waiting. Request and token limits are read from every OpenAI-compatible
+  provider that sends them.
 ### Fixed
 - The app no longer downloads a spellchecker dictionary from Google at its first start: nothing
   leaves this PC unless you send a message to a provider.

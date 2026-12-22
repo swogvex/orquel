@@ -1,7 +1,7 @@
 import type { Approval, TaskInfo } from '@orquel/ipc-contract';
 import { describe, expect, it } from 'vitest';
 import { translate } from './i18n';
-import { changes, menuLabel, snapshot } from './notify';
+import { changes, menuLabel, placeFromArgs, snapshot, toastXml } from './notify';
 
 const task = (over: Partial<TaskInfo>): TaskInfo =>
   ({
@@ -71,5 +71,46 @@ describe('menuLabel', () => {
   it('keeps "&" literal and cuts long titles', () => {
     expect(menuLabel('docs & tests')).toBe('docs && tests');
     expect(menuLabel('x'.repeat(80))).toHaveLength(60);
+  });
+});
+
+describe('placeFromArgs', () => {
+  it('takes only orquel://open/<known place>', () => {
+    expect(placeFromArgs(['electron.exe', '.', 'orquel://open/approvals'])).toBe('approvals');
+    expect(placeFromArgs(['ORQUEL://open/usage/'])).toBe('usage');
+    for (const bad of [
+      'orquel://open/settings',
+      'orquel://open/tasks?x=1',
+      'orquel://open/tasks#a',
+      'orquel://evil/tasks',
+      'orquel://open/../tasks/x',
+      'orquel://open/../usage',
+      'orquel://open/tasks/ ',
+      'https://open/tasks',
+      'orquel:open',
+      '--orquel://open/tasks',
+    ])
+      expect(placeFromArgs([bad])).toBeNull();
+  });
+});
+
+describe('toastXml', () => {
+  it('escapes every text and links body and button to the place', () => {
+    const out = toastXml({
+      title: '[!] needed',
+      body: 'a "task" <script>&</script>',
+      place: 'approvals',
+      action: "review's",
+      silent: true,
+      icon: 'C:\\app\\icon.png',
+    });
+    expect(out).toContain('<text>a &quot;task&quot; &lt;script&gt;&amp;&lt;/script&gt;</text>');
+    expect(out).toContain('content="review&apos;s" arguments="orquel://open/approvals"');
+    expect(out).toContain('launch="orquel://open/approvals" activationType="protocol"');
+    expect(out).toContain('<audio silent="true"/>');
+    expect(out).not.toContain('<script');
+    expect(
+      toastXml({ title: 'a', body: 'b', place: 'tasks', action: 'c', silent: false, icon: 'i' }),
+    ).not.toContain('audio');
   });
 });

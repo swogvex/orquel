@@ -424,6 +424,50 @@ test('spend: a server without a stated price, a monthly cap and the account link
       ),
     ).toBeLessThan(2);
     await page.screenshot({ path: join(SHOTS, '1280-night-key-notice.png') });
+
+    // A task on that key fails too: the notice counts it, and an in-app notice (the window has
+    // the focus) opens the tasks section; it never retries or decides anything itself.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.focus());
+    await page.evaluate(`window.orquel.accounts.list().then((list) =>
+      window.orquel.tasks.create({
+        title: 'rejected task',
+        prompt: 'reject me again',
+        accountId: list.find((a) => a.alias === 'my server').id,
+        model: 'local-chat-7b',
+        effort: null,
+      }))`);
+    await expect(notice).toContainText('1 task failed on this key');
+    const toast = page.getByRole('region', { name: 'notices' }).locator('.toast');
+    await expect(toast).toContainText('a task failed');
+    await expect(toast).toContainText('rejected task');
+    // Inside the window, clear of the status bar, with a close target of at least 24 px.
+    const [t, close, bar] = await Promise.all([
+      toast.boundingBox(),
+      toast.getByRole('button', { name: 'dismiss notice' }).boundingBox(),
+      page.locator('.statusbar').boundingBox(),
+    ]);
+    expect((t?.x ?? 0) + (t?.width ?? 0)).toBeLessThanOrEqual(1280);
+    expect((t?.y ?? 0) + (t?.height ?? 0)).toBeLessThan(bar?.y ?? 0);
+    expect(Math.min(close?.width ?? 0, close?.height ?? 0)).toBeGreaterThanOrEqual(24);
+    await axe(page);
+    await page.screenshot({ path: join(SHOTS, '1280-night-toast.png') });
+    await toast.getByRole('button', { name: 'open tasks' }).click();
+    await expect(toast).toHaveCount(0);
+    await expect(page.locator('.main')).toHaveAttribute('aria-label', 'tasks');
+
+    // A Windows notification button starts Orquel again with its link: the running app opens
+    // the place; anything else only brings the window forward.
+    const link = (url: string) =>
+      app.evaluate(({ app: electronApp }, arg) => {
+        electronApp.emit('second-instance', {}, ['orquel.exe', arg], '');
+      }, url);
+    await link('orquel://open/approvals');
+    await expect(page.locator('.main')).toHaveAttribute('aria-label', 'approvals');
+    await link('orquel://open/settings?x=1');
+    await link('orquel://open/../usage');
+    await page.waitForTimeout(200);
+    await expect(page.locator('.main')).toHaveAttribute('aria-label', 'approvals');
+    await page.getByRole('button', { name: 'conversations', exact: true }).click();
     await notice.getByRole('button', { name: 'paste new key' }).click();
     await expect(page.getByRole('heading', { name: /my server/ })).toBeVisible();
   } finally {

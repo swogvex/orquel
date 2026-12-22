@@ -2,9 +2,10 @@ import type { Approval, TaskInfo, TaskList } from '@orquel/ipc-contract';
 import { Menu, Notification, Tray, nativeImage, type MenuItemConstructorOptions } from 'electron';
 import type { Settings } from '../shared/settings';
 import { translate } from './i18n';
-import { changes, menuLabel, snapshot, type NotifyEvent, type Seen } from './notify';
+import { changes, menuLabel, snapshot, toastXml, type NotifyEvent, type Seen } from './notify';
+import type { Notice, Place } from '../shared/notice';
 
-export type Place = 'tasks' | 'approvals';
+export type { Place } from '../shared/notice';
 
 type Deps = {
   icon: string;
@@ -15,6 +16,8 @@ type Deps = {
   lockNow: () => void;
   /** True when no Orquel window has the focus: only then does Windows show a notification. */
   inBackground: () => boolean;
+  /** Shows the notice inside the main window when it has the focus; false when it could not. */
+  inApp: (notice: Notice) => boolean;
   open: (place?: Place) => void;
   setPaused: (paused: boolean) => void;
   quick: () => void;
@@ -88,47 +91,68 @@ export function createBackground(deps: Deps) {
     tray.setContextMenu(Menu.buildFromTemplate(menu));
   };
 
-  const text = (e: NotifyEvent): { title: string; body: string; place: Place } | null => {
+  const text = (e: NotifyEvent): Notice | null => {
     const s = deps.settings();
     if (e.kind === 'approval')
       return s.notifyApproval
         ? {
+            kind: e.kind,
             title: `[!] ${t('notify.approval.title')}`,
             body: t('notify.approval.body', { model: e.approval.model, what: e.approval.resource }),
             place: 'approvals',
+            action: t('notify.action.review'),
           }
         : null;
     const where = `${e.task.title} · ${e.task.model}`;
     if (e.kind === 'done')
       return s.notifyDone
         ? {
+            kind: e.kind,
             title: `✓ ${t('notify.done.title')}`,
             body: `${where} · ${t('notify.done.minutes', { count: e.minutes })}`,
             place: 'tasks',
+            action: t('notify.action.open'),
           }
         : null;
     if (e.kind === 'cap')
       return s.notifyCap
         ? {
+            kind: e.kind,
             title: `[!] ${t('notify.cap.title')}`,
             body: `${where} · ${t('notify.cap.body')}`,
-            place: 'tasks',
+            place: 'usage',
+            action: t('notify.action.usage'),
           }
         : null;
     if (!s.notifyFailed) return null;
     const why = e.task.error ? ` · ${t(`providers.error.${e.task.error.kind}`)}` : '';
-    return { title: `× ${t('notify.failed.title')}`, body: `${where}${why}`, place: 'tasks' };
+    return {
+      kind: e.kind,
+      title: `× ${t('notify.failed.title')}`,
+      body: `${where}${why}`,
+      place: 'tasks',
+      action: t('notify.action.open'),
+    };
   };
 
   const notify = (e: NotifyEvent) => {
     const message = text(e);
-    if (!message || !deps.inBackground() || !Notification.isSupported()) return;
-    // A notification never acts: clicking it opens the place where the person decides (defect 20).
+    if (!message) return;
+    // Orquel in front: a notice inside the app instead (never while locked: it would be hidden).
+    if (!deps.locked() && deps.inApp(message)) return;
+    if (!deps.inBackground() || !Notification.isSupported()) return;
+    const body = deps.locked() ? t('notify.lockedBody') : message.body;
+    const silent = !deps.settings().notifySound;
+    // A notification never acts: clicking it, or its button, opens the place (defect 20). On
+    // Windows the button is an orquel:// link that the running app takes (second-instance).
     const n = new Notification({
       title: message.title,
-      body: deps.locked() ? t('notify.lockedBody') : message.body,
-      silent: !deps.settings().notifySound,
+      body,
+      silent,
       icon: deps.icon,
+      ...(process.platform === 'win32'
+        ? { toastXml: toastXml({ ...message, body, silent, icon: deps.icon }) }
+        : {}),
     });
     shown.add(n);
     n.on('click', () => deps.open(message.place));

@@ -144,7 +144,7 @@
     },
     "notifications": {
       "title": "notifications",
-      "subtitle": "windows notifications, only while orquel is in the background. clicking one opens the right place; none of them acts by itself. windows' do not disturb silences them too.",
+      "subtitle": "while you work in orquel, a notice appears at the bottom right; in the background, a windows notification. their button opens the right place; none of them acts by itself. windows' do not disturb silences the windows ones.",
       "notifyDone": {
         "label": "task done",
         "hint": "only tasks that ran for more than a minute"
@@ -1732,7 +1732,9 @@
     "others": "it may have expired or been revoked; the other providers keep working",
     "newKey": "paste new key",
     "switch": "switch model",
-    "dismiss": "hide this notice"
+    "dismiss": "hide this notice",
+    "failed": "{count, plural, one {# task failed on this key} other {# tasks failed on this key}}",
+    "waiting": "{count, plural, one {# waiting} other {# waiting}}"
   },
   "tray": {
     "status": "{tasks, plural, =0 {no tasks running} one {# task running} other {# tasks running}} · {approvals, plural, =0 {nothing waiting for you} one {# approval waiting} other {# approvals waiting}}",
@@ -1762,7 +1764,12 @@
     "failed": {
       "title": "a task failed"
     },
-    "lockedBody": "orquel is locked: details inside"
+    "lockedBody": "orquel is locked: details inside",
+    "action": {
+      "review": "review",
+      "open": "open tasks",
+      "usage": "open usage"
+    }
   },
   "closeAsk": {
     "title": "{count, plural, one {close with # task running?} other {close with # tasks running?}}",
@@ -1794,5 +1801,10 @@
     "stopped": "stopped",
     "cutShort": "cut short: the answer reached the model's length limit",
     "failed": "failed"
+  },
+  "toasts": {
+    "region": "notices",
+    "dismiss": "dismiss notice",
+    "actionsAvailable": "actions available"
   }
 }
