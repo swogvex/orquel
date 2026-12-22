@@ -200,6 +200,8 @@ test('settings › about at 150 % scaling up to 1920, by keyboard only', async (
       privateKey,
     );
     await page.keyboard.insertText(key);
+    // The button is off while the field is empty: Tab only reaches it once it is on.
+    await expect(page.getByRole('button', { name: 'activate on this pc' })).toBeEnabled();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'activate on this pc' })).toBeFocused();
     await page.keyboard.press('Space');
