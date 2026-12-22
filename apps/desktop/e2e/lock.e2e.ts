@@ -45,6 +45,21 @@ test('starts locked, hides everything behind, and unlocks only when Windows Hell
     await page.keyboard.press('Control+,');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.evaluate('window.orquel.settings.set({ lock: false })')).rejects.toThrow();
+    // Main refuses what would act or draw over the lock (a save dialog, the browser view); the
+    // page may still read its lists, and hide the browser.
+    await expect(page.evaluate('window.orquel.usage.exportCsv()')).rejects.toThrow(/locked/);
+    await expect(
+      page.evaluate(
+        'window.orquel.browser.show({ tab: 1, rect: { x: 0, y: 0, width: 100, height: 100 } })',
+      ),
+    ).rejects.toThrow(/locked/);
+    await page.evaluate('window.orquel.browser.show(null)');
+    await page.evaluate('window.orquel.tasks.list()');
+    // The taskbar and Alt+Tab show only "orquel", whatever the page sets as its title.
+    await page.evaluate(() => (document.title = 'a private conversation'));
+    await expect
+      .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getTitle()))
+      .toBe('orquel');
     await axe(page);
 
     for (const theme of ['night', 'day'] as const) {

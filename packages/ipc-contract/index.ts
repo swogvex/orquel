@@ -360,6 +360,8 @@ export type ToMain = z.infer<typeof ToMain>;
 /** The answer to "close with tasks running?": nothing, quit (tasks are interrupted), or hide to the tray. */
 export const CloseChoice = z.enum(['cancel', 'stop', 'background']);
 export type CloseChoice = z.infer<typeof CloseChoice>;
+/** A pasted licence key (main checks its signature; the length cap only stops abuse). */
+export const LicenceKey = z.string().max(400);
 
 /** Unsent text of a conversation (or of a new one, by the id it will get); '' deletes it. */
 export const DraftSave = z.strictObject({
@@ -371,6 +373,17 @@ export type DraftSave = z.infer<typeof DraftSave>;
 export const ExportFormat = z.enum(['markdown', 'json', 'html']);
 export type ExportFormat = z.infer<typeof ExportFormat>;
 export const ExportInput = z.strictObject({ id: ConversationId, format: ExportFormat });
+/** Words main puts in an exported file, in the app language (the core has no translations). */
+export const ExportLabels = z.strictObject({
+  lang: z.enum(['en', 'es']),
+  you: z.string().max(200),
+  model: z.string().max(200),
+  empty: z.string().max(200),
+  stopped: z.string().max(200),
+  cutShort: z.string().max(200),
+  failed: z.string().max(200),
+});
+export type ExportLabels = z.infer<typeof ExportLabels>;
 export const ExportResult = z.strictObject({ filename: z.string(), content: z.string() });
 export type ExportResult = z.infer<typeof ExportResult>;
 export const BranchInput = z.strictObject({ id: ConversationId, messageId: z.uuid() });
@@ -1398,7 +1411,11 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('conversations.delete'), id: ConversationId }),
   z.strictObject({ cmd: z.literal('drafts.get'), key: z.uuid() }),
   z.strictObject({ cmd: z.literal('conversations.branch'), ...BranchInput.shape }),
-  z.strictObject({ cmd: z.literal('conversations.export'), ...ExportInput.shape }),
+  z.strictObject({
+    cmd: z.literal('conversations.export'),
+    ...ExportInput.shape,
+    labels: ExportLabels.optional(),
+  }),
   z.strictObject({ cmd: z.literal('drafts.save'), ...DraftSave.shape }),
   z.strictObject({ cmd: z.literal('backup.list') }),
   z.strictObject({ cmd: z.literal('backup.create') }),

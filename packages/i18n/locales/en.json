@@ -183,6 +183,41 @@
         "hint": "also in the tray menu",
         "button": "lock now"
       }
+    },
+    "about": {
+      "title": "about",
+      "subtitle": "the version of orquel on this pc and its licence.",
+      "version": {
+        "label": "version",
+        "beta": "{version} · beta"
+      },
+      "licence": {
+        "label": "licence",
+        "none": "no licence on this pc",
+        "noneHint": "the beta is free until launch: you need no licence yet. after launch, orquel is a one-time purchase.",
+        "active": "active · {kind}",
+        "expired": "ended on {date}",
+        "expiredHint": "orquel keeps working during the beta. add a new key below.",
+        "forever": "never ends",
+        "until": "works until {date}",
+        "issued": "issued {date}",
+        "kind": {
+          "personal": "personal licence",
+          "gift": "gift licence"
+        }
+      },
+      "key": {
+        "label": "licence key",
+        "hint": "it starts with ORQL. paste it whole, as it came in the email.",
+        "activate": "activate on this pc",
+        "checking": "checking…",
+        "done": "activated: {kind}",
+        "invalid": "this key is not valid. copy it again, whole: it starts with ORQL.",
+        "expired": "this key has ended. ask for a new one.",
+        "notReady": "this build cannot check licences yet.",
+        "empty": "paste a key first."
+      },
+      "offline": "checked on this pc only: nothing is sent, and it keeps working offline."
     }
   },
   "recovery": {
@@ -1751,5 +1786,13 @@
     "tasks": "{count, plural, =0 {no tasks running} one {# task keeps running in the background} other {# tasks keep running in the background}}",
     "approvals": "{count, plural, one {# approval waits for you} other {# approvals wait for you}}",
     "footer": "locks after {minutes} min without use · settings › privacy"
+  },
+  "exportFile": {
+    "you": "you",
+    "model": "model",
+    "empty": "(empty)",
+    "stopped": "stopped",
+    "cutShort": "cut short: the answer reached the model's length limit",
+    "failed": "failed"
   }
 }

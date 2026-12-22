@@ -435,7 +435,7 @@ export class Core {
         switchBranch(this.requireDb(), request.id, request.messageId);
         return null;
       case 'conversations.export':
-        return exportConversation(this.requireDb(), request.id, request.format);
+        return exportConversation(this.requireDb(), request.id, request.format, request.labels);
       case 'drafts.get':
         return getDraft(this.requireDb(), request.key);
       case 'drafts.save':

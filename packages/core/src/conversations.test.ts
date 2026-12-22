@@ -276,6 +276,23 @@ describe('conversations', () => {
     const html = core.handle({ cmd: 'conversations.export', id: conv(1), format: 'html' });
     expect(html.content).toContain('&lt;b&gt;bold&lt;/b&gt; &amp; &quot;quotes&quot;');
     expect(html.content).not.toMatch(/<script|<b>|src=|href=/i);
+    expect(html.content).toContain('<html lang="en">');
+    // Main sends the words in the app language; the page says which language it is.
+    const labels = {
+      lang: 'es' as const,
+      you: 'tú',
+      model: 'modelo',
+      empty: '(vacío)',
+      stopped: 'detenida',
+      cutShort: 'cortada',
+      failed: 'falló',
+    };
+    const es = core.handle({ cmd: 'conversations.export', id: conv(1), format: 'html', labels });
+    expect(es.content).toContain('<html lang="es">');
+    expect(es.content).toContain('<p class="who">tú</p>');
+    expect(
+      core.handle({ cmd: 'conversations.export', id: conv(1), format: 'markdown', labels }).content,
+    ).toContain('**tú**\n\nedited');
     const json = JSON.parse(
       core.handle({ cmd: 'conversations.export', id: conv(1), format: 'json' }).content,
     ) as { messages: { parentId: string | null; content: string }[] };

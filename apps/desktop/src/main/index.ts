@@ -17,7 +17,7 @@ import {
   type WebContents,
   type WebFrameMain,
 } from 'electron';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hasEncryptedData } from '@orquel/core/files';
@@ -49,6 +49,7 @@ import {
   ReviewInput,
   ToMain,
   CloseChoice,
+  LicenceKey,
   ConversationListInput,
   ConversationUpdate,
   ArenaStatsInput,
@@ -96,6 +97,11 @@ import {
 } from '@orquel/ipc-contract';
 import { createBackground, isActive, type Place } from './background';
 import { parseAnswer, verifyHello } from './hello';
+import { maskKey, verifyLicence } from './licence';
+import { LICENCE_PUBLIC_KEY } from './licence-public-key';
+// From the build, not app.getVersion(): that one is Electron's own when main is started by path.
+import { version as APP_VERSION } from '../../package.json';
+import type { ActivateResult, LicenceStatus } from '../shared/licence';
 import { translate } from './i18n';
 import { HELLO_RESULTS, type HelloResult } from '../shared/lock';
 import { randomUUID } from 'node:crypto';
@@ -148,6 +154,33 @@ const trustedOrigins = new Set([APP_ORIGIN, ...(devUrl ? [new URL(devUrl).origin
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const windowFile = () => join(app.getPath('userData'), 'window-state.json');
+const licenceFile = () => join(app.getPath('userData'), 'licence.json');
+// Tests sign their own keys; a packaged app only ever trusts the owner's public key.
+const licencePublicKey = () =>
+  (!app.isPackaged && process.env['ORQUEL_TEST_LICENCE_KEY']) || LICENCE_PUBLIC_KEY;
+
+/** The licence saved on this PC, checked again on every read (an edited file is just "none"). */
+function licenceStatus(key: unknown): LicenceStatus {
+  const verified = typeof key === 'string' ? verifyLicence(key, licencePublicKey()) : null;
+  if (!verified || typeof key !== 'string') return { state: 'none' };
+  return {
+    state: verified.expired ? 'expired' : 'active',
+    ...verified.licence,
+    masked: maskKey(key),
+  };
+}
+async function savedLicence(): Promise<LicenceStatus> {
+  // A real one is ~250 bytes: anything much bigger is not read at all.
+  const size = await stat(licenceFile()).then(
+    (s) => s.size,
+    () => 0,
+  );
+  if (size === 0 || size > 4096) return { state: 'none' };
+  const saved = await readJson(licenceFile());
+  return licenceStatus(
+    saved && typeof saved === 'object' ? (saved as { key?: unknown }).key : null,
+  );
+}
 let settings: Settings;
 let core: ReturnType<typeof startCore>;
 let secrets: ReturnType<typeof createSecretStore>;
@@ -238,6 +271,10 @@ function registerIpc() {
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
       if (!isTrusted(event)) throw new Error('untrusted sender');
       if (args.length > 1) throw new Error('invalid input');
+      // Behind the lock a page may keep its lists fresh, but it cannot act, open a dialog or a
+      // window over the lock, or show the browser (attacker pass 2026-12-22).
+      if (locked && !OPEN_WHILE_LOCKED.has(channel)) throw new Error('locked');
+      if (locked && channel === CH.browserShow && args[0] !== null) throw new Error('locked');
       return act(args[0], event.sender);
     });
   const noInput = (input: unknown) => {
@@ -316,6 +353,31 @@ function registerIpc() {
     noInput(input);
     if (settings.lock) setLocked(true);
   });
+  onCore(CH.about, async (input) => {
+    noInput(input);
+    return {
+      version: APP_VERSION,
+      ready: licencePublicKey() !== '',
+      licence: await savedLicence(),
+    };
+  });
+  onCore(CH.licenceActivate, async (input): Promise<ActivateResult> => {
+    const key = parse(LicenceKey, input);
+    if (locked) throw new Error('locked');
+    if (!licencePublicKey()) return { ok: false, error: 'notReady' };
+    const verified = verifyLicence(key, licencePublicKey());
+    if (!verified) return { ok: false, error: 'invalid' };
+    // An expired key is not kept: it would replace one that may still work.
+    if (verified.expired) return { ok: false, error: 'expired' };
+    // The error never carries the data folder's path to the page.
+    await writeJson(licenceFile(), {
+      key: key.trim(),
+      activatedAt: new Date().toISOString(),
+    }).catch(() => {
+      throw new Error('save-failed');
+    });
+    return { ok: true, licence: licenceStatus(key) };
+  });
   onCore(CH.listConversations, async (input) =>
     core.request({ cmd: 'conversations.list', ...parse(ConversationListInput, input) }),
   );
@@ -328,7 +390,21 @@ function registerIpc() {
   // The core writes the file's text; the user picks where it goes (nothing is written otherwise).
   onCore(CH.exportConversation, async (input, sender) => {
     const request = parse(ExportInput, input);
-    const { filename, content } = await core.request({ cmd: 'conversations.export', ...request });
+    const lang = settings.language;
+    const word = (key: string) => translate(lang, `exportFile.${key}`);
+    const { filename, content } = await core.request({
+      cmd: 'conversations.export',
+      ...request,
+      labels: {
+        lang,
+        you: word('you'),
+        model: word('model'),
+        empty: word('empty'),
+        stopped: word('stopped'),
+        cutShort: word('cutShort'),
+        failed: word('failed'),
+      },
+    });
     const win = BrowserWindow.fromWebContents(sender);
     const filters = {
       markdown: [{ name: 'Markdown', extensions: ['md'] }],
@@ -876,10 +952,55 @@ function broadcastChange(what: 'tasks-changed' | 'approvals-changed') {
 function setLocked(next: boolean) {
   if (locked === next) return;
   locked = next;
-  for (const win of BrowserWindow.getAllWindows())
-    if (!win.isDestroyed()) win.webContents.send(CH.lockChanged, locked);
+  // Main hides the browser view itself; the page's own hide is not relied on.
+  if (locked) browser?.show(null);
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue;
+    // The taskbar and Alt+Tab show the window title: a conversation's name must not leak there.
+    win.setTitle(locked ? 'orquel' : win.webContents.getTitle());
+    win.webContents.send(CH.lockChanged, locked);
+  }
   background?.redraw();
 }
+
+/** IPC a locked page may still use: reads, saving a draft, stopping and pausing, the lock itself. */
+const OPEN_WHILE_LOCKED = new Set<string>([
+  CH.getSettings,
+  CH.recoveryStatus,
+  CH.storageSummary,
+  CH.listBackups,
+  CH.listAccounts,
+  CH.listModels,
+  CH.arenaStats,
+  CH.usageSummary,
+  CH.listConversations,
+  CH.getConversation,
+  CH.getDraft,
+  CH.saveDraft,
+  CH.chatCancel,
+  CH.tasksList,
+  CH.tasksGet,
+  CH.tasksPauseAll,
+  CH.recipesList,
+  CH.projectsList,
+  CH.permissionsGet,
+  CH.approvalsList,
+  CH.activityList,
+  CH.memoryList,
+  CH.artifactGet,
+  CH.reviewStatus,
+  CH.allowlistList,
+  CH.skillsList,
+  CH.mcpList,
+  CH.closeChoice,
+  CH.lockState,
+  CH.lockUnlock,
+  CH.lockEnable,
+  CH.lockNow,
+  CH.about,
+  CH.browserGetState,
+  CH.browserShow, // hiding only (checked in onCore)
+]);
 
 function hello() {
   // e2e only (never packaged): Windows Hello can't be driven by a test, so its answer is given.
@@ -985,6 +1106,10 @@ async function createWindow(detach?: {
   if (state.maximized && !detach) win.maximize();
   win.once('ready-to-show', () => win.show());
   // Windows is signing out or shutting down: never hold it up with the close question.
+  // While locked the title stays "orquel" (see setLocked).
+  win.on('page-title-updated', (event) => {
+    if (locked) event.preventDefault();
+  });
   win.on('session-end', () => {
     quitting = true;
   });

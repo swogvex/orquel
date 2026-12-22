@@ -1,4 +1,4 @@
-import type { ExportFormat, ExportResult } from '@orquel/ipc-contract';
+import type { ExportFormat, ExportLabels, ExportResult } from '@orquel/ipc-contract';
 import { CoreError } from './errors';
 import { allMessages, pathTo } from './conversations';
 import type { Db } from './storage/db';
@@ -27,10 +27,14 @@ const escapeHtml = (text: string) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
   );
 
-const NOTE: Record<string, string> = {
-  cancelled: 'stopped',
-  max_tokens: "cut short: the answer reached the model's length limit",
-  error: 'failed',
+const ENGLISH: ExportLabels = {
+  lang: 'en',
+  you: 'you',
+  model: 'model',
+  empty: '(empty)',
+  stopped: 'stopped',
+  cutShort: "cut short: the answer reached the model's length limit",
+  failed: 'failed',
 };
 
 /**
@@ -38,7 +42,17 @@ const NOTE: Record<string, string> = {
  * of every branch, with the links between them. HTML is self-contained: no scripts, no external
  * files, every text escaped.
  */
-export function exportConversation(db: Db, id: string, format: ExportFormat): ExportResult {
+export function exportConversation(
+  db: Db,
+  id: string,
+  format: ExportFormat,
+  labels: ExportLabels = ENGLISH,
+): ExportResult {
+  const NOTE: Record<string, string> = {
+    cancelled: labels.stopped,
+    max_tokens: labels.cutShort,
+    error: labels.failed,
+  };
   const row = db
     .prepare('SELECT id, title, created_at, head_id FROM conversations WHERE id = ?')
     .get(id) as Row | undefined;
@@ -46,7 +60,7 @@ export function exportConversation(db: Db, id: string, format: ExportFormat): Ex
   const all = allMessages(db, id);
   const path = pathTo(all, row.head_id);
   const who = (m: (typeof all)[number]) =>
-    m.role === 'user' ? 'you' : (m.model_name ?? m.model ?? 'model');
+    m.role === 'user' ? labels.you : (m.model_name ?? m.model ?? labels.model);
   const filename = fileNameFor(row.title, format);
 
   if (format === 'json') {
@@ -82,7 +96,7 @@ export function exportConversation(db: Db, id: string, format: ExportFormat): Ex
   if (format === 'markdown') {
     const parts = [`# ${row.title}`, ''];
     for (const m of path) {
-      parts.push(`**${who(m)}**`, '', m.content || '_(empty)_', '');
+      parts.push(`**${who(m)}**`, '', m.content || `_${labels.empty}_`, '');
       const note = NOTE[m.state];
       if (note) parts.push(`_${note}_`, '');
     }
@@ -96,7 +110,7 @@ export function exportConversation(db: Db, id: string, format: ExportFormat): Ex
     })
     .join('\n');
   const content = `<!doctype html>
-<html lang="en">
+<html lang="${labels.lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
