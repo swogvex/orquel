@@ -18,7 +18,7 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hasEncryptedData } from '@orquel/core/files';
 import { pickLanguage } from '@orquel/i18n';
@@ -117,6 +117,11 @@ import { restoreWindowState, savedDetached, type Rect } from './window-state';
 
 // The renderer is served from app:// instead of file://, so page code cannot read arbitrary local files.
 const RENDERER_ROOT = join(__dirname, '../renderer');
+// Windows reads this file itself (notifications), so it sits outside the asar when packaged.
+const ICON = join(__dirname, '../../resources/icon.png').replace(
+  'app.asar' + sep,
+  'app.asar.unpacked' + sep,
+);
 const APP_ORIGIN = 'app://orquel';
 const MIN = { x: 0, y: 0, width: 960, height: 640 };
 protocol.registerSchemesAsPrivileged([
@@ -1089,7 +1094,7 @@ async function createWindow(detach?: {
     show: false,
     titleBarStyle: 'hidden', // own title bar; Windows keeps resize borders, snapping and Win+Z
     backgroundColor: backgroundFor(settings.theme),
-    icon: join(__dirname, '../../resources/icon.png'),
+    icon: ICON,
     title: 'orquel',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -1331,7 +1336,7 @@ void app.whenReady().then(async () => {
   const startPlace = placeFromArgs(process.argv);
   if (startPlace) mainWindow?.once('ready-to-show', () => showMain(startPlace));
   background = createBackground({
-    icon: join(__dirname, '../../resources/icon.png'),
+    icon: ICON,
     read: async () => {
       const [list, approvals] = await Promise.all([
         core.request({ cmd: 'tasks.list' }),

@@ -1,0 +1,58 @@
+# Windows installer (NSIS, per user, no admin) and a zip of the same files. `pnpm package`.
+# Unsigned until launch: Windows SmartScreen warns on first run.
+appId: com.orquel.app
+productName: orquel
+copyright: Copyright © 2026 swogvex
+# Sets the installed app's data folder (%APPDATA%\orquel). package.json has no productName on purpose:
+# `pnpm dev` keeps its own folder, so a development build never opens the installed app's data.
+extraMetadata:
+  name: orquel
+directories:
+  output: dist
+  buildResources: build
+# out/ is already bundled; the encrypted SQLite module is the only package needed at run time.
+files:
+  - out/**
+  - resources/**
+  - '!node_modules/better-sqlite3-multiple-ciphers/{deps,src,binding.gyp}'
+  - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{darwin,linux,linuxmusl}-*'
+  - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-arm64.node'
+  - '!node_modules/node-addon-api'
+asar:
+  smartUnpack: false # else the whole SQLite module, scripts included, lands outside the integrity check
+# Windows itself loads these two, and it cannot look inside the asar.
+asarUnpack:
+  - '**/*.node'
+  - resources/icon.png
+extraFiles:
+  - from: ../../LICENSE.md
+    to: LICENSE.orquel.md
+  - from: ../../THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+electronLanguages: [en-US, es]
+npmRebuild: false # ships N-API prebuilds
+publish: null
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: x64
+    - target: zip
+      arch: x64
+nsis:
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+  packElevateHelper: false # only for installs for every user, which this is not
+  artifactName: orquel-setup-${version}.${ext}
+  shortcutName: orquel
+  uninstallDisplayName: orquel
+  include: build/installer.nsh
