@@ -105,6 +105,11 @@ test('settings › about: version, a licence checked offline, and every answer i
     const masked = `ORQL-${gift.slice(5, 9)}-…-${gift.replace(/-/g, '').slice(-4)}`;
     await expect(about).toContainText(masked);
     await expect(about).toContainText(/works until/);
+    // Many at once (a page in a loop): every one succeeds; none trips over another's write.
+    const results = (await page.evaluate(
+      `Promise.all(Array.from({ length: 30 }, () => window.orquel.about.activate(${JSON.stringify(gift)})))`,
+    )) as { ok: boolean }[];
+    expect(results.every((r) => r.ok)).toBe(true);
     expect(await buttonTop()).toBe(before);
     await axe(page);
 
