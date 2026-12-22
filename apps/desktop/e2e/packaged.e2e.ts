@@ -83,6 +83,8 @@ test('the packaged app starts, stores encrypted data and ignores development swi
     ['--inspect=0'],
   );
   expect(page.url()).toMatch(/^app:\/\/orquel\//);
+  // No look on GitHub while this runs.
+  await api(page, (o) => o.settings.set({ autoUpdate: false }));
   // The native SQLite module loads from outside the asar and writes a sealed database.
   await api(page, (o) => o.backup.create());
   const backups = await api(page, (o) => o.backup.list());

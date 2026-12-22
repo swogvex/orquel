@@ -1391,7 +1391,10 @@ void app.whenReady().then(async () => {
   });
   updates = createUpdates({
     version: APP_VERSION,
-    publicKey: testUpdates ? (process.env['ORQUEL_TEST_UPDATE_KEY'] ?? '') : UPDATE_PUBLIC_KEY,
+    // A development build has no installer to replace it: updates are off.
+    publicKey: app.isPackaged
+      ? UPDATE_PUBLIC_KEY
+      : ((testUpdates && process.env['ORQUEL_TEST_UPDATE_KEY']) ?? ''),
     testConfig: testUpdates,
     auto: () => settings.autoUpdate,
     changed: (state) => {
