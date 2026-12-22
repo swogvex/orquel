@@ -94,6 +94,8 @@ const row = (page: Page, name: string | RegExp) =>
 async function say(page: Page, text: string) {
   const box = page.getByRole('combobox', { name: 'message' });
   await box.fill(text);
+  // The last answer's text can show before its stream has closed; Enter sends only once "send" is back.
+  await expect(page.getByRole('button', { name: 'send', exact: true })).toBeEnabled();
   await box.press('Enter');
 }
 
