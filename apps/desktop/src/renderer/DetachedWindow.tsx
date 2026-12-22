@@ -21,8 +21,9 @@ export function detachedId(hash: string): string | null {
 /**
  * A conversation in a window of its own: title bar, one chat, the model palette and the status bar.
  * Settings, providers and the connect dialog stay in the main window, which this one asks to open.
+ * `id` null: the quick conversation from the tray, a new one with the model used last.
  */
-export function DetachedWindow({ initial, id }: { initial: Settings; id: string }) {
+export function DetachedWindow({ initial, id }: { initial: Settings; id: string | null }) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState(initial);
   const [accounts] = useAccounts();
@@ -40,6 +41,26 @@ export function DetachedWindow({ initial, id }: { initial: Settings; id: string 
   const choice = usable(picked) ?? usable(last);
 
   useEffect(() => window.orquel.settings.onChange(setSettings), []);
+  useEffect(() => {
+    if (id) return;
+    let alive = true;
+    window.orquel.conversations
+      .list({ view: 'active', query: '', limit: 50 })
+      .then(async (list) => {
+        // Pinned ones come first in the list: the latest is the most recently updated.
+        const latest = list.items.reduce<(typeof list.items)[number] | undefined>(
+          (a, b) => (a && a.updatedAt >= b.updatedAt ? a : b),
+          undefined,
+        );
+        const c = latest ? (await window.orquel.conversations.get(latest.id)).choice : null;
+        if (alive && c)
+          setLast({ accountId: c.accountId, model: c.model, name: c.modelName, effort: c.effort });
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [id]);
   useEffect(() => {
     applySettings(settings);
     void i18n.changeLanguage(settings.language);
@@ -72,7 +93,7 @@ export function DetachedWindow({ initial, id }: { initial: Settings; id: string 
   return (
     <div className="shell shell-detached">
       <TitleBar
-        trail={[title ?? t('chat.newConversation')]}
+        trail={[title ?? t(id ? 'chat.newConversation' : 'quick.title')]}
         tools={
           <div className="titlebar-tools">
             <button

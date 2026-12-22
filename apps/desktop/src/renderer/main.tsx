@@ -17,6 +17,8 @@ const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
 const detached = detachedId(location.hash);
+// Tray › quick conversation: the same one-chat window, starting a new conversation.
+const quick = location.hash === '#quick';
 
 // Settings arrive before the first paint so theme, text size and language never flash.
 void window.orquel.settings.get().then(async (settings) => {
@@ -27,7 +29,11 @@ void window.orquel.settings.get().then(async (settings) => {
     .init({ resources, lng: settings.language, fallbackLng: 'en' });
   createRoot(root).render(
     <StrictMode>
-      {detached ? <DetachedWindow initial={settings} id={detached} /> : <App initial={settings} />}
+      {detached || quick ? (
+        <DetachedWindow initial={settings} id={detached} />
+      ) : (
+        <App initial={settings} />
+      )}
     </StrictMode>,
   );
 });

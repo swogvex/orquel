@@ -4,7 +4,13 @@ import type { Settings, SettingsPatch } from '../shared/settings';
 import { arrowFocus } from './keyboard';
 import { StorageView } from './StorageView';
 
-export const SETTINGS_PAGES = ['appearance', 'providers', 'permissions', 'storage'] as const;
+export const SETTINGS_PAGES = [
+  'appearance',
+  'providers',
+  'permissions',
+  'notifications',
+  'storage',
+] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
 type Props = {
@@ -78,6 +84,22 @@ export function SettingsView({
           providers
         ) : page === 'permissions' ? (
           permissions
+        ) : page === 'notifications' ? (
+          <div className="settings-column">
+            <h1 className="page-title">{t('settings.notifications.title')}</h1>
+            <p className="page-subtitle">{t('settings.notifications.subtitle')}</p>
+            {(
+              ['notifyDone', 'notifyApproval', 'notifyFailed', 'notifyCap', 'notifySound'] as const
+            ).map((key) => (
+              <Toggle
+                key={key}
+                label={t(`settings.notifications.${key}.label`)}
+                hint={t(`settings.notifications.${key}.hint`)}
+                checked={settings[key]}
+                onChange={(on) => update({ [key]: on })}
+              />
+            ))}
+          </div>
         ) : (
           <div className="settings-column">
             <h1 className="page-title">{t('settings.appearance.title')}</h1>
@@ -103,6 +125,41 @@ export function SettingsView({
 }
 
 type Option<V> = { value: V; label: string };
+
+/**
+ * An on/off setting drawn as a switch. Chromium has no native `switch` yet: a checkbox with the
+ * switch role and its own look (the attribute is kept for when it lands).
+ */
+export function Toggle(props: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="setting">
+      <div className="setting-text">
+        <label htmlFor={id} className="setting-label">
+          {props.label}
+        </label>
+        <span id={`${id}-hint`} className="setting-hint">
+          {props.hint}
+        </span>
+      </div>
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        className="switch"
+        {...{ switch: '' }}
+        aria-describedby={`${id}-hint`}
+        checked={props.checked}
+        onChange={(e) => props.onChange(e.target.checked)}
+      />
+    </div>
+  );
+}
 
 /** A labelled radio group drawn as joined segments; native radios give arrow keys and screen-reader roles. */
 export function Segmented<V extends string | number | boolean>(props: {

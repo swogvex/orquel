@@ -47,6 +47,7 @@ import {
   ReviewDiffInput,
   ReviewInput,
   ToMain,
+  CloseChoice,
   ConversationListInput,
   ConversationUpdate,
   ArenaStatsInput,
@@ -92,6 +93,7 @@ import {
   SkillUpdateInput,
   SkillVersionInput,
 } from '@orquel/ipc-contract';
+import { createBackground, isActive, type Place } from './background';
 import { randomUUID } from 'node:crypto';
 import { CH } from '../shared/ipc';
 import { loadSettings, parsePatch, type Settings } from '../shared/settings';
@@ -153,6 +155,12 @@ const streamOwners = new Map<string, WebContents>();
 let mainWindow: BrowserWindow | null = null;
 /** Conversations open in a window of their own, by conversation id. */
 const detached = new Map<string, BrowserWindow>();
+/** The quick conversation window (tray › quick conversation), at most one. */
+let quickWindow: BrowserWindow | null = null;
+/** Tray icon and Windows notifications. */
+let background: ReturnType<typeof createBackground> | null = null;
+/** Set once the person chose to quit (tray, or "stop and close"): no more questions on close. */
+let quitting = false;
 /** The integrated browser's tabs live in the main window. */
 let browser: ReturnType<typeof createBrowser> | null = null;
 /** Largest renderer payload main accepts (a whole conversation sent with chat.send). */
@@ -205,6 +213,7 @@ function registerIpc() {
     settings = { ...settings, ...patch };
     await writeJson(settingsFile(), settings);
     if (patch.theme) syncBackground();
+    if (patch.language) background?.redraw();
     // Every other window (detached conversations) follows theme, language and text size.
     for (const win of BrowserWindow.getAllWindows())
       if (win.webContents !== event.sender) win.webContents.send(CH.settingsChanged, settings);
@@ -261,12 +270,23 @@ function registerIpc() {
   // From a detached window: back to the main window as a tab, or ask it to open a section.
   onCore(CH.toMain, async (input, sender) => {
     const message = parse(ToMain, input);
-    const main = mainWindow;
-    if (!main || main.isDestroyed()) throw new Error('not-ready');
-    if (main.isMinimized()) main.restore();
-    main.focus();
+    const main = showMain();
+    if (!main) throw new Error('not-ready');
     main.webContents.send(CH.fromWindow, message);
     if (message.type === 'attach') BrowserWindow.fromWebContents(sender)?.close();
+  });
+  // The answer to "close with tasks running?" asked by the main window's close handler.
+  onCore(CH.closeChoice, async (input, sender) => {
+    // Only the main window asks; a conversation window cannot quit the app this way.
+    if (sender !== mainWindow?.webContents) throw new Error('not-main-window');
+    const choice = parse(CloseChoice, input);
+    if (choice === 'cancel') return;
+    if (choice === 'background') {
+      for (const win of BrowserWindow.getAllWindows()) win.hide();
+      return;
+    }
+    quitting = true;
+    app.quit();
   });
   onCore(CH.listConversations, async (input) =>
     core.request({ cmd: 'conversations.list', ...parse(ConversationListInput, input) }),
@@ -821,6 +841,32 @@ function broadcastChange(what: 'tasks-changed' | 'approvals-changed') {
   const channel = what === 'tasks-changed' ? CH.tasksChanged : CH.approvalsChanged;
   for (const win of BrowserWindow.getAllWindows())
     if (!win.isDestroyed()) win.webContents.send(channel);
+  void background?.refresh();
+}
+
+/** The main window, shown and focused (from the tray it may be hidden or minimized). */
+function showMain(place?: Place) {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return null;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  if (place) win.webContents.send(CH.fromWindow, { type: 'action', action: place });
+  return win;
+}
+
+/** A new conversation in a small window of its own, with the model used last. */
+async function openQuick() {
+  if (quickWindow && !quickWindow.isDestroyed()) {
+    quickWindow.show();
+    quickWindow.focus();
+    return;
+  }
+  const win = await createWindow({ conversationId: null });
+  quickWindow = win;
+  win.on('closed', () => {
+    if (quickWindow === win) quickWindow = null;
+  });
 }
 
 function forwardChat(event: ChatEvent) {
@@ -847,7 +893,11 @@ async function openDetached(conversationId: string, bounds?: Rect) {
   win.on('closed', () => detached.delete(conversationId));
 }
 
-async function createWindow(detach?: { conversationId: string; bounds?: Rect | undefined }) {
+async function createWindow(detach?: {
+  /** null: the quick conversation window (a new conversation). */
+  conversationId: string | null;
+  bounds?: Rect | undefined;
+}) {
   const workAreas = screen.getAllDisplays().map((d) => d.workArea);
   const state = detach
     ? restoreWindowState(detach.bounds ?? {}, workAreas, MIN)
@@ -875,6 +925,10 @@ async function createWindow(detach?: { conversationId: string; bounds?: Rect | u
   });
   if (state.maximized && !detach) win.maximize();
   win.once('ready-to-show', () => win.show());
+  // Windows is signing out or shutting down: never hold it up with the close question.
+  win.on('session-end', () => {
+    quitting = true;
+  });
   // If the page dies (e.g. out of memory), its answers are stopped and the window comes back.
   win.webContents.on('render-process-gone', (_e, details) => {
     cancelStreamsOf(win.webContents);
@@ -909,9 +963,26 @@ async function createWindow(detach?: { conversationId: string; bounds?: Rect | u
     // Save the window state (and the conversations open in their own windows, which come back at
     // the next start) before it is destroyed; the async write would not survive the quit otherwise.
     let saved = false;
+    let asked = false;
     win.on('close', (event) => {
       if (saved) return;
       event.preventDefault();
+      // Tasks still running: the page asks keep in background / stop and close / cancel (P12).
+      if (!quitting && !asked) {
+        void core
+          ?.request({ cmd: 'tasks.list' })
+          .then((list) => list.tasks.filter(isActive).length)
+          .catch(() => 0)
+          .then((active) => {
+            if (win.isDestroyed()) return;
+            if (active > 0) win.webContents.send(CH.closeAsk, active);
+            else {
+              asked = true;
+              win.close();
+            }
+          });
+        return;
+      }
       const bounds = win.getNormalBounds();
       const windows = [...detached]
         .filter(([, w]) => !w.isDestroyed())
@@ -920,14 +991,19 @@ async function createWindow(detach?: { conversationId: string; bounds?: Rect | u
         .catch(() => undefined)
         .finally(() => {
           saved = true;
-          // The main window takes its conversation windows with it.
+          // The main window takes its conversation windows (and the quick one) with it.
           for (const w of detached.values()) if (!w.isDestroyed()) w.close();
+          if (quickWindow && !quickWindow.isDestroyed()) quickWindow.close();
           win.close();
         });
     });
   }
 
-  const page = detach ? `#detached=${detach.conversationId}` : '';
+  const page = detach
+    ? detach.conversationId
+      ? `#detached=${detach.conversationId}`
+      : '#quick'
+    : '';
   if (devUrl) {
     win.webContents.on('before-input-event', (_e, input) => {
       if (input.type === 'keyDown' && input.key === 'F12') win.webContents.toggleDevTools();
@@ -965,11 +1041,12 @@ app.on('select-client-certificate', (event, _contents, _url, _list, callback) =>
 // One instance per data folder: two cores on one database would race and fake a crash recovery.
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => {
-  const win = BrowserWindow.getAllWindows()[0];
-  if (!win) return;
-  if (win.isMinimized()) win.restore();
-  win.focus();
+  showMain();
 });
+
+// Windows groups notifications by this id; unpackaged builds use the Electron binary's own.
+if (process.platform === 'win32')
+  app.setAppUserModelId(app.isPackaged ? 'com.orquel.app' : process.execPath);
 
 // No default File/Edit/View menu; Chromium still handles copy, paste and undo in text fields.
 Menu.setApplicationMenu(null);
@@ -1048,6 +1125,29 @@ void app.whenReady().then(async () => {
   // The "system" theme follows Windows; keep the resize background in step with it.
   nativeTheme.on('updated', syncBackground);
   await createWindow();
+  background = createBackground({
+    icon: join(__dirname, '../../resources/icon.png'),
+    read: async () => {
+      const [list, approvals] = await Promise.all([
+        core.request({ cmd: 'tasks.list' }),
+        core.request({ cmd: 'approvals.list' }),
+      ]);
+      return { list, approvals };
+    },
+    settings: () => settings,
+    inBackground: () => BrowserWindow.getFocusedWindow() === null,
+    open: (place) => void showMain(place),
+    setPaused: (paused) =>
+      void core
+        .request({ cmd: paused ? 'tasks.pauseAll' : 'tasks.resumeAll' })
+        .then(() => broadcastChange('tasks-changed'))
+        .catch(() => undefined),
+    quick: () => void openQuick().catch(() => undefined),
+    quit: () => {
+      quitting = true;
+      app.quit();
+    },
+  });
   // Conversation windows open when the app last closed come back.
   for (const w of savedDetached(await readJson(windowFile())))
     void openDetached(w.conversationId, w).catch(() => undefined);
@@ -1059,6 +1159,8 @@ void app.whenReady().then(async () => {
 // Let the core close the database and clear its crash marker before the app exits.
 let coreStopped = false;
 app.on('before-quit', (event) => {
+  // Quitting was decided (tray, "stop and close", the system): windows close without asking.
+  quitting = true;
   if (coreStopped || !core?.isAlive()) return;
   event.preventDefault();
   const stop = core.request({ cmd: 'shutdown' }).catch(() => undefined);

@@ -32,6 +32,8 @@ const api: OrquelApi = {
     detach: (conversationId) => ipcRenderer.invoke(CH.detach, conversationId),
     toMain: (message) => ipcRenderer.invoke(CH.toMain, message),
     onFromWindow: (cb) => listen<ToMain>(CH.fromWindow, cb),
+    onCloseAsk: (cb) => listen<number>(CH.closeAsk, cb),
+    closeChoice: (choice) => ipcRenderer.invoke(CH.closeChoice, choice),
   },
   settings: {
     get: () => ipcRenderer.invoke(CH.getSettings),

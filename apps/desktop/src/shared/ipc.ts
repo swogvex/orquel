@@ -49,6 +49,7 @@ import type {
   ImportPreview,
   ImportResult,
   ToMain,
+  CloseChoice,
   ExternalLink,
   ModelInfo,
   RecoveryStatus,
@@ -178,6 +179,8 @@ export const CH = {
   mcpTest: 'mcp:test',
   detach: 'window:detach',
   toMain: 'window:to-main',
+  closeAsk: 'window:close-ask',
+  closeChoice: 'window:close-choice',
   fromWindow: 'window:from-window',
   settingsChanged: 'settings:changed',
   browserRun: 'browser:run',
@@ -202,6 +205,9 @@ export interface OrquelApi {
     toMain(message: ToMain): Promise<void>;
     /** In the main window: messages from detached windows. Returns an unsubscribe. */
     onFromWindow(cb: (message: ToMain) => void): () => void;
+    /** In the main window: closing it would interrupt this many tasks. Returns an unsubscribe. */
+    onCloseAsk(cb: (activeTasks: number) => void): () => void;
+    closeChoice(choice: CloseChoice): Promise<void>;
   };
   settings: {
     get(): Promise<Settings>;

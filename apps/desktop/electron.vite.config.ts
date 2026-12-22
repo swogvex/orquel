@@ -13,12 +13,21 @@ const devCsp = (): Plugin => ({
 });
 
 export default defineConfig({
-  // Workspace packages ship TypeScript sources, so main bundles them instead of requiring them.
+  // Workspace packages ship TypeScript sources, so main bundles them instead of requiring them
+  // (intl-messageformat too: it is ESM only).
   // core-host is the entry of the core utility process (database, backups); it ships next to main.
   main: {
     build: {
       minify: true,
-      externalizeDeps: { exclude: ['@orquel/i18n', '@orquel/core', '@orquel/ipc-contract', 'zod'] },
+      externalizeDeps: {
+        exclude: [
+          '@orquel/i18n',
+          '@orquel/core',
+          '@orquel/ipc-contract',
+          'zod',
+          'intl-messageformat',
+        ],
+      },
       rollupOptions: {
         input: { index: 'src/main/index.ts', 'core-host': 'src/core-host/index.ts' },
       },

@@ -350,12 +350,16 @@ export const ToMain = z.discriminatedUnion('type', [
   /** Something that lives in the main window: settings, providers, connect dialog. */
   z.strictObject({
     type: z.literal('action'),
-    action: z.enum(['providers', 'settings', 'connect', 'compare', 'usage']),
+    action: z.enum(['providers', 'settings', 'connect', 'compare', 'usage', 'tasks', 'approvals']),
   }),
   /** An answer's preview, opened as a tab of the main window (a detached window has no tabs). */
   z.strictObject({ type: z.literal('artifact'), ...ArtifactRef.shape }),
 ]);
 export type ToMain = z.infer<typeof ToMain>;
+
+/** The answer to "close with tasks running?": nothing, quit (tasks are interrupted), or hide to the tray. */
+export const CloseChoice = z.enum(['cancel', 'stop', 'background']);
+export type CloseChoice = z.infer<typeof CloseChoice>;
 
 /** Unsent text of a conversation (or of a new one, by the id it will get); '' deletes it. */
 export const DraftSave = z.strictObject({

@@ -141,6 +141,30 @@
     },
     "permissions": {
       "title": "permisos"
+    },
+    "notifications": {
+      "title": "notificaciones",
+      "subtitle": "notificaciones de windows, solo mientras orquel está en segundo plano. al pulsar una se abre el sitio correcto; ninguna actúa por sí sola. el no molestar de windows también las silencia.",
+      "notifyDone": {
+        "label": "tarea terminada",
+        "hint": "solo tareas que duraron más de un minuto"
+      },
+      "notifyApproval": {
+        "label": "aprobación pendiente",
+        "hint": "un modelo pide permiso y te espera"
+      },
+      "notifyFailed": {
+        "label": "tarea fallida",
+        "hint": "con el motivo, por ejemplo una clave rechazada"
+      },
+      "notifyCap": {
+        "label": "tope de gasto alcanzado",
+        "hint": "las tareas de una cuenta se pausan en su tope mensual"
+      },
+      "notifySound": {
+        "label": "sonido",
+        "hint": "el sonido de notificación de windows"
+      }
     }
   },
   "recovery": {
@@ -1656,5 +1680,42 @@
     "newKey": "pegar clave nueva",
     "switch": "cambiar de modelo",
     "dismiss": "ocultar este aviso"
+  },
+  "tray": {
+    "status": "{tasks, plural, =0 {ninguna tarea en curso} one {# tarea en curso} other {# tareas en curso}} · {approvals, plural, =0 {nada te espera} one {# aprobación pendiente} other {# aprobaciones pendientes}}",
+    "more": "{count, plural, one {# tarea más} other {# tareas más}}",
+    "approvals": "{count, plural, one {# aprobación pendiente} other {# aprobaciones pendientes}}",
+    "open": "abrir orquel",
+    "pauseAll": "pausar todos los agentes",
+    "resumeAll": "reanudar todos los agentes",
+    "quick": "nueva conversación rápida",
+    "quit": "salir",
+    "quitStops": "salir (detiene las tareas en curso)"
+  },
+  "notify": {
+    "approval": {
+      "title": "te necesitan",
+      "body": "{model} pide usar {what} · revísalo en orquel"
+    },
+    "done": {
+      "title": "tarea terminada",
+      "minutes": "{count, plural, one {# min} other {# min}}"
+    },
+    "cap": {
+      "title": "tope de gasto alcanzado",
+      "body": "en pausa hasta que subas el tope o cambie el mes"
+    },
+    "failed": {
+      "title": "una tarea falló"
+    }
+  },
+  "closeAsk": {
+    "title": "{count, plural, one {¿cerrar con # tarea en curso?} other {¿cerrar con # tareas en curso?}}",
+    "body": "las tareas pueden seguir en segundo plano (icono en la bandeja) o detenerse ahora. si se detienen, quedan como interrumpidas y podrás reanudarlas.",
+    "stop": "detener y cerrar",
+    "background": "seguir en segundo plano"
+  },
+  "quick": {
+    "title": "conversación rápida"
   }
 }
