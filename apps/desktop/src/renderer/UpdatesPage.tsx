@@ -89,6 +89,8 @@ export function UpdatesPage({
           ) : (
             state !== 'off' && (
               <button
+                // Never reused as "when I close": a second Enter here would choose to install.
+                key="check"
                 type="button"
                 className="button"
                 disabled={!updates || state === 'checking' || state === 'downloading'}

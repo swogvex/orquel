@@ -141,12 +141,17 @@ test('settings › updates: refuses what is not signed, installs what is, and on
   yml = release();
   exe = Buffer.concat([EXE, Buffer.from('x')]);
   await check.click();
+  await expect.poll(() => asked.some((a) => a.url.includes('.exe'))).toBe(true);
   await expect(column).toContainText('an update was refused');
   exe = EXE;
 
+  const checkButton = await check.elementHandle();
   await check.click();
   await expect(column).toContainText(`${VERSION} is ready`);
   await expect(column).toContainText('Updates from inside the app.');
+  // The button just used is gone, not turned into one that installs.
+  expect(await checkButton?.evaluate((el) => el.isConnected)).toBe(false);
+  await expect(page.getByRole('button', { name: 'when I close', exact: true })).toBeVisible();
   // Same height in every state: nothing below moves.
   await expect.poll(row).toEqual(before);
   for (const theme of ['night', 'day'] as const) {
