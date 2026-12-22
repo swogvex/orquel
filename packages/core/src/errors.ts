@@ -9,6 +9,8 @@ export class CoreError extends Error {
       | 'too-soon'
       | 'busy'
       | 'failed'
+      // Free mode: this needs a licence (access.ts).
+      | 'licence'
       // Import: a file over the size limit, or one that is not a ChatGPT or Claude export.
       | 'too-big'
       | 'bad-export'

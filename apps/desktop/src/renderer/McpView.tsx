@@ -9,6 +9,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from './ConfirmDialog';
 import { arrowFocus } from './keyboard';
+import { askLicence, useGate } from './access';
 import { MemoryView } from './MemoryView';
 import { Modal, SkillsView } from './SkillsView';
 
@@ -30,6 +31,7 @@ export function ExtensionsPage({ accounts }: { accounts: AccountInfo[] }) {
   const { t } = useTranslation();
   const id = useId();
   const [tab, setTab] = useState<ExtensionTab>('skills');
+  const { free } = useGate();
   return (
     <>
       <div
@@ -64,6 +66,14 @@ export function ExtensionsPage({ accounts }: { accounts: AccountInfo[] }) {
           </button>
         ))}
       </div>
+      {free && tab !== 'memory' && (
+        <p className="free-note" role="note">
+          {t('extensions.free')}{' '}
+          <button type="button" className="link" onClick={askLicence}>
+            {t('licence.why')}
+          </button>
+        </p>
+      )}
       <div role="tabpanel" id={`${id}-${tab}`} aria-labelledby={`${id}-tab-${tab}`}>
         {tab === 'skills' ? (
           <SkillsView accounts={accounts} />
@@ -82,6 +92,7 @@ export function ExtensionsPage({ accounts }: { accounts: AccountInfo[] }) {
  * tool-capable chat; a server starts the first time a chat (or "start and list tools") needs it.
  */
 export function McpView() {
+  const { free, gate } = useGate();
   const { t } = useTranslation();
   const id = useId();
   const [servers, setServers] = useState<Load<McpServerInfo[]>>({ state: 'loading' });
@@ -112,6 +123,7 @@ export function McpView() {
         : s,
     );
   const test = (server: McpServerInfo) => {
+    if (free) return askLicence();
     setTesting(server.id);
     say(t('mcp.starting', { name: server.name }));
     window.orquel.mcp
@@ -145,7 +157,11 @@ export function McpView() {
           <p className="page-subtitle">{t('mcp.subtitle')}</p>
         </div>
         <div className="page-actions">
-          <button type="button" className="button button-primary" onClick={() => setAdding(true)}>
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => gate(() => setAdding(true))}
+          >
             + {t('mcp.add')}
           </button>
         </div>
@@ -216,15 +232,16 @@ export function McpView() {
               server={current}
               testing={testing === current.id}
               onTest={() => test(current)}
-              onToggle={() =>
+              onToggle={() => {
+                if (free && !current.enabled) return askLicence();
                 window.orquel.mcp.toggle(current.id, !current.enabled).then(
                   (info) => {
                     replace(info);
                     say(t(info.enabled ? 'mcp.turnedOn' : 'mcp.turnedOff', { name: info.name }));
                   },
                   () => say(t('mcp.problem.failed'), true),
-                )
-              }
+                );
+              }}
               onRemove={() => setToRemove(current)}
             />
           ) : (

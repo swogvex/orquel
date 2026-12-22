@@ -103,6 +103,8 @@ import { LICENCE_PUBLIC_KEY } from './licence-public-key';
 // From the build, not app.getVersion(): that one is Electron's own when main is started by path.
 import { version as APP_VERSION } from '../../package.json';
 import type { ActivateResult, LicenceStatus } from '../shared/licence';
+import type { Access } from '../shared/access';
+import { createTrialMark, LAUNCHED } from './trial';
 import { translate } from './i18n';
 import { HELLO_RESULTS, type HelloResult } from '../shared/lock';
 import { randomUUID } from 'node:crypto';
@@ -186,6 +188,24 @@ async function savedLicence(): Promise<LicenceStatus> {
   return licenceStatus(
     saved && typeof saved === 'object' ? (saved as { key?: unknown }).key : null,
   );
+}
+// e2e only (never packaged): free mode as after launch, with the trial's mark in this file.
+const testTrial = app.isPackaged ? undefined : process.env['ORQUEL_TEST_TRIAL'];
+const GATED = LAUNCHED || testTrial !== undefined;
+const trialMark = createTrialMark(testTrial);
+let access: Access = { mode: GATED ? 'checking' : 'open', daysLeft: 0 };
+/** Checks the licence and the trial again; the core opens or closes what needs a licence. */
+async function refreshAccess() {
+  if (!GATED) return;
+  const { mode, daysLeft, mark } = await core.request({
+    cmd: 'licence.sync',
+    licensed: (await savedLicence()).state === 'active',
+    mark: await trialMark.read(),
+  });
+  await trialMark.write(mark);
+  access = { mode, daysLeft };
+  for (const win of BrowserWindow.getAllWindows())
+    if (!win.isDestroyed()) win.webContents.send(CH.accessChanged, access);
 }
 let settings: Settings;
 let core: ReturnType<typeof startCore>;
@@ -281,7 +301,12 @@ function registerIpc() {
       // window over the lock, or show the browser (attacker pass 2026-12-22).
       if (locked && !OPEN_WHILE_LOCKED.has(channel)) throw new Error('locked');
       if (locked && channel === CH.browserShow && args[0] !== null) throw new Error('locked');
-      return act(args[0], event.sender);
+      return act(args[0], event.sender).catch((error: unknown) => {
+        // The page that asked explains it (LicenceDialog), whatever else it shows.
+        if (error instanceof Error && error.message === 'licence' && !event.sender.isDestroyed())
+          event.sender.send(CH.licenceNeeded);
+        throw error;
+      });
     });
   const noInput = (input: unknown) => {
     if (input !== undefined) throw new Error('invalid input');
@@ -318,6 +343,7 @@ function registerIpc() {
   registerProviderIpc(onCore);
   // A conversation in a window of its own (or the one it already has, focused).
   onCore(CH.detach, async (input) => {
+    if (access.mode === 'free') throw new Error('licence');
     await openDetached(parse(ConversationId, input));
   });
   // From a detached window: back to the main window as a tab, or ask it to open a section.
@@ -359,6 +385,7 @@ function registerIpc() {
     noInput(input);
     if (settings.lock) setLocked(true);
   });
+  onCore(CH.access, async (input) => (noInput(input), access));
   onCore(CH.about, async (input) => {
     noInput(input);
     return {
@@ -382,6 +409,8 @@ function registerIpc() {
     }).catch(() => {
       throw new Error('save-failed');
     });
+    // The key is saved: a failed check here is tried again later, it does not refuse the key.
+    await refreshAccess().catch((e: unknown) => console.error('licence check', e));
     return { ok: true, licence: licenceStatus(key) };
   });
   onCore(CH.listConversations, async (input) =>
@@ -1004,6 +1033,7 @@ const OPEN_WHILE_LOCKED = new Set<string>([
   CH.lockEnable,
   CH.lockNow,
   CH.about,
+  CH.access,
   CH.browserGetState,
   CH.browserShow, // hiding only (checked in onCore)
 ]);
@@ -1323,7 +1353,7 @@ void app.whenReady().then(async () => {
       return null;
     });
   dbKeyReady = dbKey;
-  core = startCore(userData, dbKey, forwardChat, broadcastChange, async (request) => {
+  core = startCore(userData, dbKey, GATED, forwardChat, broadcastChange, async (request) => {
     // The core already checked the rules; the tabs live in the main window.
     if (!browser) throw new Error('no-tab');
     return browser.agent(request);
@@ -1366,9 +1396,14 @@ void app.whenReady().then(async () => {
       app.quit();
     },
   });
-  // Conversation windows open when the app last closed come back.
-  for (const w of savedDetached(await readJson(windowFile())))
-    void openDetached(w.conversationId, w).catch(() => undefined);
+  const windows = savedDetached(await readJson(windowFile()));
+  // A failed check leaves the core closed to what needs a licence; the next one tries again.
+  const check = () => refreshAccess().catch((e: unknown) => console.error('licence check', e));
+  if (GATED) setInterval(() => void check(), 60 * 60_000).unref();
+  await check();
+  // Conversation windows open when the app last closed come back (not in free mode).
+  if (access.mode !== 'free')
+    for (const w of windows) void openDetached(w.conversationId, w).catch(() => undefined);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow();
   });

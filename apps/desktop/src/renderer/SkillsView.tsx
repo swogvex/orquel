@@ -15,6 +15,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { isBackdropClick } from './dialog';
 import { formatWhen } from './format';
 import { arrowFocus } from './keyboard';
+import { useGate } from './access';
 import { providerOf } from './providers';
 
 type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: T };
@@ -40,6 +41,7 @@ const TEMPLATE = '---\nname: \ndescription: \nkind: instruction\n---\n\n';
  * SKILL.md.
  */
 export function SkillsView({ accounts }: { accounts: AccountInfo[] }) {
+  const { gate } = useGate();
   const { t } = useTranslation();
   const id = useId();
   const [skills, setSkills] = useState<Load<SkillInfo[]>>({ state: 'loading' });
@@ -82,10 +84,14 @@ export function SkillsView({ accounts }: { accounts: AccountInfo[] }) {
           <p className="page-subtitle">{t('skills.subtitle')}</p>
         </div>
         <div className="page-actions">
-          <button type="button" className="button" onClick={() => setInstalling(true)}>
+          <button type="button" className="button" onClick={() => gate(() => setInstalling(true))}>
             {t('skills.install.button')}
           </button>
-          <button type="button" className="button button-primary" onClick={() => setEditing('new')}>
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => gate(() => setEditing('new'))}
+          >
             + {t('skills.new')}
           </button>
         </div>

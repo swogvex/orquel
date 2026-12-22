@@ -27,6 +27,10 @@ export function ConfirmDialog({ open, title, confirmLabel, onConfirm, onClose, c
     if (!open && dialog?.open) dialog.close();
   }, [open]);
 
+  const close = () => {
+    setState('idle');
+    onClose();
+  };
   const confirm = () => {
     setState('busy');
     onConfirm().catch(() => setState('failed'));
@@ -39,11 +43,9 @@ export function ConfirmDialog({ open, title, confirmLabel, onConfirm, onClose, c
       aria-labelledby={`${id}-title`}
       onCancel={(e) => state === 'busy' && e.preventDefault()}
       // A click outside counts as "cancel" (never while the action runs).
-      onClick={(e) => isBackdropClick(e) && state !== 'busy' && ref.current?.close()}
-      onClose={() => {
-        setState('idle');
-        onClose();
-      }}
+      onClick={(e) => isBackdropClick(e) && state !== 'busy' && close()}
+      // The event comes a frame late: by then the dialog may be open again for something else.
+      onClose={() => !ref.current?.open && close()}
     >
       <h1 id={`${id}-title`} className="dialog-title">
         {title}
@@ -60,7 +62,7 @@ export function ConfirmDialog({ open, title, confirmLabel, onConfirm, onClose, c
           className="button"
           autoFocus
           disabled={state === 'busy'}
-          onClick={() => ref.current?.close()}
+          onClick={close}
         >
           {t('common.cancel')}
         </button>

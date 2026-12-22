@@ -350,7 +350,16 @@ export const ToMain = z.discriminatedUnion('type', [
   /** Something that lives in the main window: settings, providers, connect dialog. */
   z.strictObject({
     type: z.literal('action'),
-    action: z.enum(['providers', 'settings', 'connect', 'compare', 'usage', 'tasks', 'approvals']),
+    action: z.enum([
+      'providers',
+      'settings',
+      'connect',
+      'compare',
+      'usage',
+      'tasks',
+      'approvals',
+      'licence',
+    ]),
   }),
   /** An answer's preview, opened as a tab of the main window (a detached window has no tabs). */
   z.strictObject({ type: z.literal('artifact'), ...ArtifactRef.shape }),
@@ -1349,7 +1358,26 @@ export const ReviewApplyResult = z.strictObject({
 });
 export type ReviewApplyResult = z.infer<typeof ReviewApplyResult>;
 
+/** When the trial began and the latest moment seen (ms); kept in the database and by main. */
+export const TrialMark = z.strictObject({
+  started: z.number().int().positive(),
+  seen: z.number().int().positive(),
+});
+export type TrialMark = z.infer<typeof TrialMark>;
+export const AccessState = z.strictObject({
+  mode: z.enum(['licence', 'trial', 'free']),
+  daysLeft: z.number().int().min(0),
+  mark: TrialMark,
+});
+export type AccessState = z.infer<typeof AccessState>;
+
 export const CoreRequest = z.discriminatedUnion('cmd', [
+  /** Main only: whether a licence is active, and main's copy of the trial. */
+  z.strictObject({
+    cmd: z.literal('licence.sync'),
+    licensed: z.boolean(),
+    mark: TrialMark.nullable(),
+  }),
   z.strictObject({ cmd: z.literal('accounts.list') }),
   z.strictObject({
     cmd: z.literal('accounts.test'),
@@ -1590,6 +1618,7 @@ export const CoreResult = {
   'backup.create': BackupInfo,
   'backup.restore': z.null(),
   'backup.delete': z.null(),
+  'licence.sync': AccessState,
   'app.recoveryStatus': RecoveryStatus,
   'app.startFresh': z.null(),
   'storage.summary': StorageSummary,
@@ -1714,6 +1743,8 @@ export const CoreInit = z.strictObject({
     .string()
     .regex(/^[0-9a-f]{64}$/)
     .nullable(),
+  /** From launch on: what needs a licence is refused until licence.sync says otherwise. */
+  gated: z.boolean(),
 });
 
 // ── integrated browser (main process only; pages never reach the core) ──

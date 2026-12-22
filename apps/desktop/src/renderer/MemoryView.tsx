@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from './ConfirmDialog';
 import { formatWhen } from './format';
 import { arrowFocus } from './keyboard';
+import { askLicence, useGate } from './access';
 import { PROVIDERS } from './providers';
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: Memory };
@@ -22,6 +23,7 @@ const problemOf = (error: unknown) => PROBLEMS.find((c) => String(error).include
  * a provider unticked here, and always shown under the answers that used them.
  */
 export function MemoryView() {
+  const { free } = useGate();
   const { t, i18n } = useTranslation();
   const id = useId();
   const [memory, setMemory] = useState<Load>({ state: 'loading' });
@@ -42,8 +44,12 @@ export function MemoryView() {
   const used = facts.reduce((n, f) => n + f.text.length, 0);
   const full = facts.length >= MAX_MEMORY_FACTS || used >= MAX_MEMORY_CHARS;
   /** Saves a new fact (no id) or a change; resolves true when kept. */
-  const save = (text: string, factId?: string) =>
-    window.orquel.memory.save({ ...(factId ? { id: factId } : {}), text }).then(
+  const save = async (text: string, factId?: string) => {
+    if (free && !factId) {
+      askLicence();
+      return false;
+    }
+    return window.orquel.memory.save({ ...(factId ? { id: factId } : {}), text }).then(
       () => {
         say(t(factId ? 'memory.saved' : 'memory.added'));
         load();
@@ -54,6 +60,7 @@ export function MemoryView() {
         return false;
       },
     );
+  };
   const exclude = (provider: ProviderId, excluded: boolean) => {
     // The box follows the click at once; a save that fails puts it back.
     setMemory((m) =>

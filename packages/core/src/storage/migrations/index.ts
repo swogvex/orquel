@@ -16,6 +16,7 @@ import worktrees from './0015_worktrees.sql?raw';
 import browser from './0016_browser.sql?raw';
 import skillsMcpMemory from './0017_skills_mcp_memory.sql?raw';
 import usage from './0018_usage.sql?raw';
+import trial from './0019_trial.sql?raw';
 
 export interface Migration {
   version: number;
@@ -43,4 +44,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 16, name: 'browser', sql: browser },
   { version: 17, name: 'skills_mcp_memory', sql: skillsMcpMemory },
   { version: 18, name: 'usage', sql: usage },
+  { version: 19, name: 'trial', sql: trial },
 ];

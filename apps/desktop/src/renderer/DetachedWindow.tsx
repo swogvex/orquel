@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { Settings } from '../shared/settings';
 import { applySettings, onSystemThemeChange } from './apply-settings';
 import { ChatPanel, type Activity, type ChatAction } from './ChatPanel';
+import { LicenceDialog } from './LicenceDialog';
 import { ModelPalette, type ModelChoice } from './ModelPalette';
 import { useAccounts } from './providers';
 import { StatusBar } from './StatusBar';
@@ -160,6 +161,9 @@ export function DetachedWindow({ initial, id }: { initial: Settings; id: string 
           accounts={accountList}
           activity={activity}
           onOpen={() => onAction('providers')}
+        />
+        <LicenceDialog
+          onKey={() => void window.orquel.window.toMain({ type: 'action', action: 'licence' })}
         />
         <ModelPalette
           openRequest={paletteRequest}

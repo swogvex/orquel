@@ -204,7 +204,11 @@
         "kind": {
           "personal": "personal licence",
           "gift": "gift licence"
-        }
+        },
+        "trial": "free trial · {count, plural, one {# day left} other {# days left}}",
+        "trialHint": "everything is open until it ends. after that, one chat with any model stays free and your data stays yours.",
+        "free": "free mode",
+        "freeHint": "one chat with any model is free, with no message limit. several models at once, or a model acting on your pc, needs a licence."
       },
       "key": {
         "label": "licence key",
@@ -809,7 +813,8 @@
     "version": "version {n} of {count}",
     "project": {
       "label": "project",
-      "none": "no project"
+      "none": "no project",
+      "free": "in free mode, the model cannot use the files of this project."
     },
     "browser": {
       "label": "browser",
@@ -1564,7 +1569,8 @@
       "skills": "skills",
       "mcp": "MCP servers",
       "memory": "memory"
-    }
+    },
+    "free": "in free mode, skills and mcp servers are switched off. they are kept, and come back with a licence."
   },
   "mcp": {
     "title": "MCP servers",
@@ -1806,5 +1812,13 @@
     "region": "notices",
     "dismiss": "dismiss notice",
     "actionsAvailable": "actions available"
+  },
+  "licence": {
+    "title": "this needs a licence",
+    "free": "one chat with any model is free, with no message limit.",
+    "needs": "several models at once, tasks in the background, or a model that uses files, the terminal, the browser, skills or mcp servers need a licence.",
+    "kept": "nothing is deleted: what you set up comes back with your key. your history, export and backups are always free.",
+    "enterKey": "enter a key",
+    "why": "what needs a licence"
   }
 }

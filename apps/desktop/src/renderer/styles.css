@@ -4913,3 +4913,10 @@ abbr.palette-cap {
   position: absolute;
   inset: var(--space-2) var(--space-2) auto auto;
 }
+
+/* Free mode: one quiet line over the skills and MCP pages. */
+.free-note {
+  margin: 0 0 var(--space-8);
+  color: var(--mute);
+  font-size: var(--text-13);
+}

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import { isBackdropClick, openModal } from './dialog';
 import { arrowFocus } from './keyboard';
+import { useGate } from './access';
 import { ModelPalette, type ModelChoice } from './ModelPalette';
 import { PlanDialog } from './PlanDialog';
 import { formatWhen } from './format';
@@ -50,6 +51,7 @@ function useNow(active: boolean) {
 }
 
 export function TasksView({ accounts }: { accounts: AccountInfo[] }) {
+  const { gate } = useGate();
   const { t, i18n } = useTranslation();
   const id = useId();
   const [list, setList] = useState<TaskList | 'loading' | 'error'>('loading');
@@ -134,7 +136,7 @@ export function TasksView({ accounts }: { accounts: AccountInfo[] }) {
             type="button"
             className="button"
             disabled={accounts.length === 0}
-            onClick={() => setPlanning(true)}
+            onClick={() => gate(() => setPlanning(true))}
           >
             + {t('tasks.plan.button')}
           </button>
@@ -142,7 +144,7 @@ export function TasksView({ accounts }: { accounts: AccountInfo[] }) {
             type="button"
             className="button button-primary"
             disabled={accounts.length === 0}
-            onClick={() => setCreating({ title: '', prompt: '' })}
+            onClick={() => gate(() => setCreating({ title: '', prompt: '' }))}
           >
             + {t('tasks.new')}
           </button>
@@ -300,6 +302,7 @@ function TaskCard({
   onRetryElsewhere: (full: TaskInfo) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const { gate } = useGate();
   const [full, setFull] = useState<TaskInfo | null>(null);
   useEffect(() => {
     window.orquel.tasks.get(task.id).then(setFull, () => setFull(null));
@@ -379,7 +382,7 @@ function TaskCard({
             <button type="button" className="button button-primary" onClick={() => act('resume')}>
               {t('tasks.card.resume')}
             </button>
-            <button type="button" className="button" onClick={() => act('restart')}>
+            <button type="button" className="button" onClick={() => gate(() => act('restart'))}>
               {t('tasks.card.restart')}
             </button>
             <button type="button" className="button" onClick={() => act('discard')}>
@@ -393,12 +396,16 @@ function TaskCard({
           </button>
         )}
         {finished && (
-          <button type="button" className="button" onClick={() => act('restart')}>
+          <button type="button" className="button" onClick={() => gate(() => act('restart'))}>
             {t('tasks.card.again')}
           </button>
         )}
         {(task.state === 'failed' || task.state === 'cancelled') && full?.prompt && (
-          <button type="button" className="button" onClick={() => onRetryElsewhere(full)}>
+          <button
+            type="button"
+            className="button"
+            onClick={() => gate(() => onRetryElsewhere(full))}
+          >
             {t('tasks.card.elsewhere')}
           </button>
         )}

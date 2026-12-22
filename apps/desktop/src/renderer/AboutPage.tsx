@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAccess } from './access';
 import type { About, ActivateResult, LicenceStatus } from '../shared/licence';
 
 type Message = 'idle' | 'checking' | 'empty' | Extract<ActivateResult, { ok: false }>['error'];
 
 /**
  * Settings › about (L04 in the beta): the version and the licence on this PC. The key is checked
- * offline in main; during the beta nothing depends on it, so the page never blocks or nags.
+ * offline in main. From launch on it also says what is left of the trial, or that this is free mode.
  */
 export function AboutPage() {
   const { t, i18n } = useTranslation();
@@ -54,6 +55,9 @@ export function AboutPage() {
     );
   };
 
+  const access = useAccess();
+  // From launch on, without a working key: the trial or free mode, and what that means.
+  const unpaid = access.mode === 'trial' || access.mode === 'free' ? access.mode : null;
   const licence = about?.licence;
   const bad = message === 'invalid' || message === 'expired' || message === 'empty';
   const status =
@@ -83,30 +87,34 @@ export function AboutPage() {
           <span className="setting-hint">
             {!licence
               ? ''
-              : licence.state === 'none'
-                ? t('settings.about.licence.noneHint')
-                : licence.state === 'expired'
-                  ? t('settings.about.licence.expiredHint')
-                  : [
-                      licence.masked,
-                      t('settings.about.licence.issued', { date: date(licence.issued) }),
-                      licence.expires
-                        ? t('settings.about.licence.until', { date: date(licence.expires) })
-                        : t('settings.about.licence.forever'),
-                    ].map((part, i) => (
-                      // Each fact on one piece: lines break between them, never inside a date.
-                      <Fragment key={part}>
-                        {i > 0 && ' · '}
-                        <span className="nowrap">{part}</span>
-                      </Fragment>
-                    ))}
+              : licence.state !== 'active' && unpaid
+                ? t(`settings.about.licence.${unpaid}Hint`)
+                : licence.state === 'none'
+                  ? t('settings.about.licence.noneHint')
+                  : licence.state === 'expired'
+                    ? t('settings.about.licence.expiredHint')
+                    : [
+                        licence.masked,
+                        t('settings.about.licence.issued', { date: date(licence.issued) }),
+                        licence.expires
+                          ? t('settings.about.licence.until', { date: date(licence.expires) })
+                          : t('settings.about.licence.forever'),
+                      ].map((part, i) => (
+                        // Each fact on one piece: lines break between them, never inside a date.
+                        <Fragment key={part}>
+                          {i > 0 && ' · '}
+                          <span className="nowrap">{part}</span>
+                        </Fragment>
+                      ))}
           </span>
         </div>
         <span className="setting-value" data-state={licence?.state}>
           {!licence
             ? ''
             : licence.state === 'none'
-              ? t('settings.about.licence.none')
+              ? unpaid
+                ? t(`settings.about.licence.${unpaid}`, { count: access.daysLeft })
+                : t('settings.about.licence.none')
               : licence.state === 'expired'
                 ? t('settings.about.licence.expired', { date: date(licence.expires ?? '') })
                 : t('settings.about.licence.active', { kind: kindOf(licence) })}
