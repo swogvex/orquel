@@ -63,6 +63,18 @@ export function Toasts({ here, onOpen }: { here: string; onOpen: (place: Place) 
     };
   }, []);
 
+  // The notice can arrive just before its card is drawn, and would then sit on the card's buttons.
+  const approvals = shown.some((s) => s.kind === 'approval');
+  useEffect(() => {
+    if (!approvals) return;
+    const drop = () =>
+      approvalInView() && setShown((list) => list.filter((s) => s.kind !== 'approval'));
+    const cards = new MutationObserver(drop);
+    cards.observe(document.body, { childList: true, subtree: true, attributeFilter: ['hidden'] });
+    drop();
+    return () => cards.disconnect();
+  }, [approvals]);
+
   const visible = shown.length > 0 && !held;
   useEffect(() => {
     const el = region.current;

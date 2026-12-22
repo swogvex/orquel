@@ -233,6 +233,18 @@ test('conversations are saved, searched, renamed, pinned, archived, trashed and 
     await list(page)
       .getByRole('button', { name: 'actions for vectors for five million embeddings' })
       .click();
+    // Slow to move back, so the view on screen has changed by the time the list reloads.
+    await app.evaluate(({ ipcMain }) => {
+      type Handler = (...args: unknown[]) => Promise<unknown>;
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
+        ._invokeHandlers;
+      const update = handlers.get('conversations:update');
+      if (!update) throw new Error('no handler');
+      handlers.set('conversations:update', async (...args) => {
+        await new Promise((r) => setTimeout(r, 600));
+        return update(...args);
+      });
+    });
     await page.getByRole('menuitem', { name: 'move back' }).click();
     await list(page).locator('.conv-back').click();
     await row(page, 'vectors for five million embeddings').click();

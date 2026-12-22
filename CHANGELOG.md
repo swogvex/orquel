@@ -50,6 +50,8 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
   failed on it or are waiting. Request and token limits are read from every OpenAI-compatible
   provider that sends them.
 ### Fixed
+- A conversation moved back from the archive or restored shows in the list even if you change view at once.
+- A notice no longer stays on top of the buttons of the approval it announces.
 - The app no longer downloads a spellchecker dictionary from Google at its first start: nothing
   leaves this PC unless you send a message to a provider.
 - Connect AI providers with your own API key: Anthropic (Claude), OpenAI (GPT) and local models with

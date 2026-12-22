@@ -62,6 +62,7 @@ export function ConversationList({
   const [provider, setProvider] = useState<ProviderId | null>(null);
   const [result, setResult] = useState<ListResult | null>(null);
   const [failed, setFailed] = useState(false);
+  const [reloads, setReloads] = useState(0);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<ConversationSummary | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<ConversationSummary | null>(null);
@@ -94,7 +95,7 @@ export function ConversationList({
     return () => {
       current = false;
     };
-  }, [view, debounced, limit, version]);
+  }, [view, debounced, limit, version, reloads]);
 
   // Relative times ("12 min") stay true while the window is open.
   useEffect(() => {
@@ -114,21 +115,14 @@ export function ConversationList({
   const rest = view === 'active' ? shown.filter((c) => !c.pinned) : shown;
   const counts = result?.counts ?? { active: 0, archived: 0, trash: 0 };
 
-  const reload = () =>
-    window.orquel.conversations.list({ view, query: debounced, limit }).then(
-      (r) => {
-        setResult(r);
-        setFailed(false);
-        reportAny.current(r.counts.active + r.counts.archived + r.counts.trash > 0);
-      },
-      () => setFailed(true),
-    );
+  // Through the effect: it reads the view on screen now, not the one the action started in.
+  const reload = () => setReloads((n) => n + 1);
   /** Runs an action, then reloads; `gone` tells the app the conversation left the open views. */
   const act = (run: () => Promise<void>, gone?: string) => {
     void run().then(
       () => {
         if (gone) onGone(gone);
-        return reload();
+        reload();
       },
       () => setFailed(true),
     );
@@ -425,7 +419,7 @@ export function ConversationList({
           await window.orquel.conversations.delete(confirmDelete.id);
           onGone(confirmDelete.id);
           setConfirmDelete(null);
-          await reload();
+          reload();
         }}
         onClose={() => setConfirmDelete(null)}
       >
