@@ -16,9 +16,9 @@ const PUBLIC = publicKey.export({ type: 'spki', format: 'der' }).toString('base6
 const today = new Date().toISOString().slice(0, 10);
 const inAYear = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
 
-async function launch(userData: string) {
+async function launch(userData: string, extra: string[] = []) {
   const app = await electron.launch({
-    args: [MAIN, `--user-data-dir=${userData}`, '--lang=en-US'],
+    args: [MAIN, `--user-data-dir=${userData}`, '--lang=en-US', ...extra],
     env: {
       ...process.env,
       ORQUEL_TEST_LICENCE_KEY: PUBLIC,
@@ -170,6 +170,60 @@ test('settings › about: version, a licence checked offline, and every answer i
       }),
     ).toBe(0);
     await page.screenshot({ path: join(SHOTS, 'about-960-es.png') });
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('settings › about at 150 % scaling up to 1920, by keyboard only', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
+  // Windows display scaling at 150 %.
+  const { app, page } = await launch(dir, ['--force-device-scale-factor=1.5']);
+  try {
+    // From the settings sections to an active licence without the mouse.
+    const nav = page.getByRole('navigation', { name: 'settings sections' });
+    await nav.getByRole('button', { name: 'appearance' }).focus();
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
+    await expect(nav.getByRole('button', { name: 'about' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    const field = page.getByRole('textbox', { name: 'licence key' });
+    await page.keyboard.press('Tab');
+    await expect(field).toBeFocused();
+    const key = signLicence(
+      { id: '00000000000000aa', kind: 'personal', issued: today, expires: null },
+      privateKey,
+    );
+    await page.keyboard.insertText(key);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'activate on this pc' })).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('status')).toHaveText('activated: personal licence');
+    await expect(page.locator('.settings-column')).toContainText('never ends');
+
+    for (const theme of ['night', 'day'] as const) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      for (const width of [960, 1280, 1920]) {
+        await app.evaluate(({ BrowserWindow }, w) => {
+          BrowserWindow.getAllWindows()[0]?.setContentSize(w, Math.round((w * 10) / 16));
+        }, width);
+        await page.waitForTimeout(150);
+        expect(await page.evaluate('devicePixelRatio')).toBeGreaterThanOrEqual(1.5);
+        // Nothing wider than its pane, and every row's text stays inside the column.
+        const spill = await page.evaluate(() => {
+          const pane = document.querySelector('.settings-page') as Element;
+          const column = document.querySelector('.settings-column') as Element;
+          const edge = column.getBoundingClientRect().right;
+          let worst = pane.scrollWidth - pane.clientWidth;
+          for (const el of column.querySelectorAll('*'))
+            worst = Math.max(worst, el.getBoundingClientRect().right - edge);
+          return worst;
+        });
+        expect(spill).toBeLessThanOrEqual(0.5);
+        await page.screenshot({ path: join(SHOTS, `about-${width}-${theme}-150.png`) });
+      }
+    }
+    await axe(page);
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });
