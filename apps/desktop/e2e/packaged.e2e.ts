@@ -3,6 +3,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -134,15 +135,20 @@ test('installs for this user, starts, and uninstalls without touching the data',
   const exe = join(home, 'orquel.exe');
   await expect.poll(() => existsSync(exe), { timeout: 30_000 }).toBe(true);
 
-  const { child, userData } = await open({}, [], exe);
+  const { child } = await open({}, [], exe);
   expect(spawnSync('reg', ['query', PROTOCOL]).status).toBe(0);
   const gone = new Promise((resolve) => child.once('exit', resolve));
   child.kill();
   await gone;
 
+  // The folder an uninstaller would clear is the real one, not this test's --user-data-dir.
+  const data = join(process.env['APPDATA'] ?? '', 'orquel');
+  mkdirSync(data, { recursive: true });
+  writeFileSync(join(data, 'keep.txt'), 'mine');
+
   // The uninstaller copies itself elsewhere and returns at once, so wait for its result.
   spawnSync(join(home, 'Uninstall orquel.exe'), ['/S'], { timeout: 60_000 });
   await expect.poll(() => existsSync(exe), { timeout: 60_000 }).toBe(false);
   await expect.poll(() => spawnSync('reg', ['query', PROTOCOL]).status).not.toBe(0);
-  expect(existsSync(join(userData, 'orquel.db'))).toBe(true);
+  expect(readFileSync(join(data, 'keep.txt'), 'utf8')).toBe('mine');
 });
