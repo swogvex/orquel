@@ -113,6 +113,17 @@ test('starts locked, hides everything behind, and unlocks only when Windows Hell
     // A dialog open at lock time closes: the top layer would paint it over the lock screen.
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    // So does an in-app notice: its task title must not show over the lock.
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.webContents.send('app:notice', {
+        kind: 'done',
+        title: 'task done',
+        body: 'private title · m',
+        place: 'tasks',
+        action: 'open tasks',
+      }),
+    );
+    await expect(page.getByText('private title · m')).toBeVisible();
     await page.getByRole('button', { name: 'lock now' }).focus();
     await page.evaluate(() => {
       const d = document.createElement('dialog');
@@ -123,6 +134,7 @@ test('starts locked, hides everything behind, and unlocks only when Windows Hell
     await page.evaluate('window.orquel.lock.lockNow()');
     await expect(page.locator('.app-lock')).toBeVisible();
     await expect(page.getByText('secret')).toBeHidden();
+    await expect(page.getByText('private title · m')).toHaveCount(0);
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

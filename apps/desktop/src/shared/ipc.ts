@@ -74,6 +74,7 @@ import type {
 import type { Settings, SettingsPatch } from './settings';
 import type { HelloResult } from './lock';
 import type { About, ActivateResult } from './licence';
+import type { Notice } from './notice';
 
 /** IPC channel names; the only messages main accepts from the renderer. */
 export const CH = {
@@ -189,6 +190,7 @@ export const CH = {
   lockEnable: 'lock:enable',
   lockNow: 'lock:now',
   about: 'app:about',
+  notice: 'app:notice',
   licenceActivate: 'licence:activate',
   fromWindow: 'window:from-window',
   settingsChanged: 'settings:changed',
@@ -216,6 +218,8 @@ export interface OrquelApi {
     onFromWindow(cb: (message: ToMain) => void): () => void;
     /** In the main window: closing it would interrupt this many tasks. Returns an unsubscribe. */
     onCloseAsk(cb: (activeTasks: number) => void): () => void;
+    /** In the main window, while it has the focus: a task or approval notice. Returns an unsubscribe. */
+    onNotice(cb: (notice: Notice) => void): () => void;
     closeChoice(choice: CloseChoice): Promise<void>;
   };
   /** The app lock (a privacy screen over every window; work keeps running underneath). */

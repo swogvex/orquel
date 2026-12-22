@@ -144,7 +144,7 @@
     },
     "notifications": {
       "title": "notificaciones",
-      "subtitle": "notificaciones de windows, solo mientras orquel está en segundo plano. al pulsar una se abre el sitio correcto; ninguna actúa por sí sola. el no molestar de windows también las silencia.",
+      "subtitle": "mientras trabajas en orquel, aparece un aviso abajo a la derecha; en segundo plano, una notificación de windows. su botón abre el sitio correcto; ninguno actúa por sí solo. el no molestar de windows silencia las de windows.",
       "notifyDone": {
         "label": "tarea terminada",
         "hint": "solo tareas que duraron más de un minuto"
@@ -1732,7 +1732,9 @@
     "others": "puede haber caducado o haberse revocado; los demás proveedores siguen funcionando",
     "newKey": "pegar clave nueva",
     "switch": "cambiar de modelo",
-    "dismiss": "ocultar este aviso"
+    "dismiss": "ocultar este aviso",
+    "failed": "{count, plural, one {# tarea falló por esta clave} other {# tareas fallaron por esta clave}}",
+    "waiting": "{count, plural, one {# espera} other {# esperan}}"
   },
   "tray": {
     "status": "{tasks, plural, =0 {ninguna tarea en curso} one {# tarea en curso} other {# tareas en curso}} · {approvals, plural, =0 {nada te espera} one {# aprobación pendiente} other {# aprobaciones pendientes}}",
@@ -1762,7 +1764,12 @@
     "failed": {
       "title": "una tarea falló"
     },
-    "lockedBody": "orquel está bloqueado: los detalles, dentro"
+    "lockedBody": "orquel está bloqueado: los detalles, dentro",
+    "action": {
+      "review": "revisar",
+      "open": "ver tareas",
+      "usage": "ver uso"
+    }
   },
   "closeAsk": {
     "title": "{count, plural, one {¿cerrar con # tarea en curso?} other {¿cerrar con # tareas en curso?}}",
@@ -1794,5 +1801,10 @@
     "stopped": "detenida",
     "cutShort": "cortada: la respuesta llegó al límite de longitud del modelo",
     "failed": "falló"
+  },
+  "toasts": {
+    "region": "avisos",
+    "dismiss": "cerrar aviso",
+    "actionsAvailable": "hay acciones disponibles"
   }
 }

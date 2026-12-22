@@ -4848,3 +4848,68 @@ abbr.palette-cap {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* ── in-app notices ────────────────────────────────────── */
+
+/* Bottom-right above the status bar, in the top layer; a column of at most three. */
+.toasts {
+  position: fixed;
+  inset: auto var(--space-6) calc(28px + var(--space-6)) auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  inline-size: min(360px, calc(100vw - 2 * var(--space-6)));
+  max-block-size: calc(100vh - 40px - 28px - 2 * var(--space-6));
+  overflow-y: auto;
+}
+.toasts:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.toast {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
+  padding-inline-end: calc(var(--space-4) + 32px);
+  border: 1px solid var(--line);
+  border-inline-start: 2px solid var(--live);
+  background: var(--panel);
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 160ms ease-out,
+    translate 160ms ease-out;
+  @starting-style {
+    opacity: 0;
+    translate: 0 var(--space-3);
+  }
+}
+.toast-approval,
+.toast-cap {
+  border-inline-start-color: var(--attention);
+}
+.toast-failed {
+  border-inline-start-color: var(--danger);
+}
+.toast-title {
+  margin: 0;
+  font-size: var(--text-13);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.toast-body {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.toast-actions {
+  display: flex;
+  margin-block-start: var(--space-2);
+}
+.toast-close {
+  position: absolute;
+  inset: var(--space-2) var(--space-2) auto auto;
+}

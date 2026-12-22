@@ -18,7 +18,7 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hasEncryptedData } from '@orquel/core/files';
 import { pickLanguage } from '@orquel/i18n';
@@ -96,6 +96,7 @@ import {
   SkillVersionInput,
 } from '@orquel/ipc-contract';
 import { createBackground, isActive, type Place } from './background';
+import { placeFromArgs } from './notify';
 import { parseAnswer, verifyHello } from './hello';
 import { maskKey, verifyLicence } from './licence';
 import { LICENCE_PUBLIC_KEY } from './licence-public-key';
@@ -1224,13 +1225,22 @@ app.on('select-client-certificate', (event, _contents, _url, _list, callback) =>
 
 // One instance per data folder: two cores on one database would race and fake a crash recovery.
 if (!app.requestSingleInstanceLock()) app.exit(0);
-app.on('second-instance', () => {
-  showMain();
+// A second start (or a notification button: Windows starts Orquel with its orquel:// link) only
+// brings this window forward, at the linked place when the link is one of ours.
+app.on('second-instance', (_event, argv) => {
+  showMain(placeFromArgs(argv) ?? undefined);
 });
 
 // Windows groups notifications by this id; unpackaged builds use the Electron binary's own.
 if (process.platform === 'win32')
   app.setAppUserModelId(app.isPackaged ? 'com.orquel.app' : process.execPath);
+
+// orquel:// links (notification buttons) start or focus this app; per user, no admin rights.
+// Dev registers electron.exe with the app folder; tests (no dev server) never touch the registry.
+const appDir = process.argv.slice(1).find((arg) => !arg.startsWith('-'));
+if (app.isPackaged) app.setAsDefaultProtocolClient('orquel');
+else if (devUrl && appDir)
+  app.setAsDefaultProtocolClient('orquel', process.execPath, [resolve(appDir)]);
 
 // No default File/Edit/View menu; Chromium still handles copy, paste and undo in text fields.
 Menu.setApplicationMenu(null);
@@ -1317,6 +1327,9 @@ void app.whenReady().then(async () => {
   // The "system" theme follows Windows; keep the resize background in step with it.
   nativeTheme.on('updated', syncBackground);
   await createWindow();
+  // Started by a notification button while closed: open its place once the page is up.
+  const startPlace = placeFromArgs(process.argv);
+  if (startPlace) mainWindow?.once('ready-to-show', () => showMain(startPlace));
   background = createBackground({
     icon: join(__dirname, '../../resources/icon.png'),
     read: async () => {
@@ -1330,6 +1343,12 @@ void app.whenReady().then(async () => {
     locked: () => locked,
     lockNow: () => setLocked(true),
     inBackground: () => BrowserWindow.getFocusedWindow() === null,
+    inApp: (notice) => {
+      const win = mainWindow;
+      if (!win || win.isDestroyed() || !win.isFocused()) return false;
+      win.webContents.send(CH.notice, notice);
+      return true;
+    },
     open: (place) => void showMain(place),
     setPaused: (paused) =>
       void core

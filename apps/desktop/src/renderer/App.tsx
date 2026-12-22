@@ -22,6 +22,7 @@ import { ComparePanel } from './ComparePanel';
 import { ConversationList } from './ConversationList';
 import { StatusBar } from './StatusBar';
 import { KeyNotice } from './KeyNotice';
+import { Toasts } from './Toasts';
 import { CloseDialog } from './CloseDialog';
 import { AppLock, useLocked } from './AppLock';
 import {
@@ -713,6 +714,11 @@ export function App({ initial }: { initial: Settings }) {
         />
         {/* Main asks before closing while tasks run (the tray keeps them going if chosen). */}
         <CloseDialog />
+        <Toasts
+          onOpen={(place) =>
+            place === 'usage' ? onChatAction('usage') : update({ section: place })
+          }
+        />
         {connect.open && (
           <ConnectDialog
             initialProvider={connect.provider}

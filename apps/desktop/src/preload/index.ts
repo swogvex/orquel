@@ -33,6 +33,7 @@ const api: OrquelApi = {
     toMain: (message) => ipcRenderer.invoke(CH.toMain, message),
     onFromWindow: (cb) => listen<ToMain>(CH.fromWindow, cb),
     onCloseAsk: (cb) => listen<number>(CH.closeAsk, cb),
+    onNotice: (cb) => listen(CH.notice, cb),
     closeChoice: (choice) => ipcRenderer.invoke(CH.closeChoice, choice),
   },
   lock: {
