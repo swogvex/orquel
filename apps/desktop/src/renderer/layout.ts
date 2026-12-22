@@ -79,6 +79,8 @@ export type LayoutAction =
   | { type: 'closeTab'; id: string; choice: ModelChoice | null }
   | { type: 'split'; id?: string; choice: ModelChoice | null }
   | { type: 'closePanel'; index: number }
+  /** Free mode: only the focused panel stays; the other tabs wait in the strip. */
+  | { type: 'onePanel' }
   | { type: 'focusPanel'; index: number }
   | { type: 'setConversation'; tabId: string; conversationId: string | null }
   | { type: 'setTitle'; tabId: string; title: string | null }
@@ -154,6 +156,10 @@ export function layoutReducer(l: Layout, a: LayoutAction): Layout {
       const tabs = tab ? [...l.tabs, tab] : l.tabs;
       const panels = [...l.panels, id ?? tab?.id ?? ''];
       return { ...l, tabs, panels, focused: panels.length - 1 };
+    }
+    case 'onePanel': {
+      const id = l.panels[l.focused] ?? l.panels[0];
+      return l.panels.length > 1 && id ? { ...l, panels: [id], focused: 0 } : l;
     }
     case 'closePanel': {
       if (l.panels.length <= 1 || !l.panels[a.index]) return l;

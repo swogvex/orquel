@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { BrowserKey, BrowserState, ChatEvent, ToMain } from '@orquel/ipc-contract';
 import { CH, type OrquelApi } from '../shared/ipc';
 import type { Settings } from '../shared/settings';
+import type { Access } from '../shared/access';
 
 /** Subscribes `cb` to a main → page channel; the unsubscribe returns nothing (no emitter clone). */
 function listen<T>(channel: string, cb: (value: T) => void): () => void {
@@ -49,6 +50,14 @@ const api: OrquelApi = {
   about: {
     get: () => ipcRenderer.invoke(CH.about),
     activate: (key) => ipcRenderer.invoke(CH.licenceActivate, key),
+  },
+  access: {
+    onChange: (cb) => {
+      const off = listen<Access>(CH.accessChanged, cb);
+      void ipcRenderer.invoke(CH.access).then((a: Access) => cb(a));
+      return off;
+    },
+    onNeeded: (cb) => listen<undefined>(CH.licenceNeeded, () => cb()),
   },
   settings: {
     get: () => ipcRenderer.invoke(CH.getSettings),

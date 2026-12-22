@@ -65,6 +65,7 @@ import {
   setIsolate,
   setMemory,
 } from './projects';
+import { needsLicence, syncTrial } from './access';
 import { deleteFact, listMemory, saveFact, setExcluded } from './memory';
 import { findArtifacts } from '@orquel/ipc-contract';
 import { undoRun } from './agent/snapshots';
@@ -109,6 +110,8 @@ export { CoreError };
 export class Core {
   private db: Db | undefined;
   private status: RecoveryStatus = { state: 'ok' };
+  /** Free mode: what needs a licence is refused (access.ts). */
+  private free = false;
   /** The export read by the last preview, until it is imported or another one is read. */
   private pendingImport: { id: string; conversations: ImportedConversation[] } | null = null;
   private readonly providers: ProviderService;
@@ -150,6 +153,12 @@ export class Core {
       this.providers,
       () => onChanged('tasks'),
     );
+  }
+
+  /** Set before start, from launch on: closed until the first licence.sync. */
+  set gated(gated: boolean) {
+    this.free = gated;
+    this.providers.free = gated;
   }
 
   start(now = new Date()): RecoveryStatus {
@@ -217,7 +226,13 @@ export class Core {
     request: CoreRequest & { cmd: C },
   ): C extends AsyncCommand ? Promise<CoreResult<C>> : CoreResult<C>;
   handle(request: CoreRequest): unknown {
+    if (this.free && needsLicence(request, () => this.requireDb())) throw new CoreError('licence');
     switch (request.cmd) {
+      case 'licence.sync': {
+        const access = syncTrial(this.requireDb(), request.mark, request.licensed);
+        this.gated = access.mode === 'free';
+        return access;
+      }
       case 'accounts.list':
         return this.providers.listAccounts();
       case 'accounts.test':

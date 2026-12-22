@@ -5,6 +5,9 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 
 ## [Unreleased]
 ### Added
+- Ready for launch, not active in the beta: 14 days with everything, then a free mode. One chat with any
+  model stays free, with no message limit, and so do your history, export and backups; several models at
+  once, tasks, and models that act on your PC need a licence. The trial's start stays on your PC.
 - Windows installer: installs for your user only, no admin rights, and uninstalling keeps your data. The
   installed app refuses to start if its files were changed and cannot be used to run other code.
 - Integrated browser ([w]): tabs, a personal profile agents never use and one per project for agents,

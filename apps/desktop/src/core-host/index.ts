@@ -30,7 +30,7 @@ process.parentPort?.once('message', (event) => {
   const port = event.ports[0];
   if (!init.success || !port) process.exit(1);
 
-  const { dataDir, dbKey } = init.data;
+  const { dataDir, dbKey, gated } = init.data;
   // Without its key the database is never opened, so nothing can be damaged or replaced by mistake.
   // Streamed chat output goes to main on the same port, as unrequested events.
   const emit = (data: ChatEvent) => port?.postMessage({ event: 'chat', data });
@@ -84,6 +84,7 @@ process.parentPort?.once('message', (event) => {
     : undefined;
   let fatal: string | undefined;
   try {
+    if (core) core.gated = gated;
     core?.start();
   } catch (error) {
     // shortcut: details go to stderr only; route to the rotating log file when logs/ lands.

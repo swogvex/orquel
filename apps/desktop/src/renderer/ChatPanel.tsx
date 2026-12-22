@@ -24,6 +24,7 @@ import { useJustFinished } from './use-just-finished';
 import { readScroll, writeScroll } from './scroll';
 import type { ModelChoice } from './ModelPalette';
 import { errorText, providerOf } from './providers';
+import { useGate } from './access';
 
 type AssistantTurn = {
   role: 'assistant';
@@ -205,7 +206,9 @@ export function ChatPanel({
         .setProject(conversationId, next)
         .catch(() => setProjectOf((all) => ({ ...all, [key]: before })));
   };
-  const browserOn = browserOf[key] ?? false;
+  // Free mode: the model gets no browser and no files, so the switch reads off and asks.
+  const { free, gate } = useGate();
+  const browserOn = !free && (browserOf[key] ?? false);
   const toggleBrowser = () => {
     const next = !browserOn;
     setBrowserOf((all) => ({ ...all, [key]: next }));
@@ -487,7 +490,7 @@ export function ChatPanel({
         editOf,
         // A new chat's project goes with its first message (it does not exist before).
         ...(isNew && projectOf[conversation] ? { projectId: projectOf[conversation] } : {}),
-        ...(isNew && browserOf[conversation] ? { browser: true } : {}),
+        ...(isNew && !free && browserOf[conversation] ? { browser: true } : {}),
       })
       .then(
         () => {
@@ -595,7 +598,10 @@ export function ChatPanel({
         </h1>
         <div className="chat-tools">
           {projects.length > 0 && (
-            <label className="chat-project" title={project?.path}>
+            <label
+              className="chat-project"
+              title={project && free ? t('chat.project.free') : project?.path}
+            >
               <span className="visually-hidden">{t('chat.project.label')}</span>
               <select
                 className="field"
@@ -617,7 +623,7 @@ export function ChatPanel({
             aria-pressed={browserOn}
             aria-label={t('chat.browser.name')}
             title={t(browserOn ? 'chat.browser.hintOn' : 'chat.browser.hintOff')}
-            onClick={toggleBrowser}
+            onClick={() => gate(toggleBrowser)}
           >
             <span className="chat-browser-dot" aria-hidden="true" />
             {t('chat.browser.label')}

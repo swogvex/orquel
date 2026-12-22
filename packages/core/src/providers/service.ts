@@ -256,6 +256,8 @@ const parseJson = <T>(schema: z.ZodType<T>, raw: string | null): T | null => {
  * each call that needs one, and it is dropped when the call ends.
  */
 export class ProviderService {
+  /** Free mode: answers get no tools and no skills (access.ts). */
+  free = false;
   private readonly streams = new Map<string, AbortController>();
   /** Finished compare answers, by stream id, until kept or pushed out. */
   private readonly compared = new Map<
@@ -472,7 +474,7 @@ export class ProviderService {
     const { answerId, history } = startTurn(this.db(), { ...input, provider });
     if (input.projectId !== undefined)
       setConversationProject(this.db(), input.conversationId, input.projectId);
-    if (input.browser !== undefined)
+    if (input.browser !== undefined && !this.free)
       setConversationBrowser(this.db(), input.conversationId, input.browser);
     const controller = new AbortController();
     this.streams.set(input.streamId, controller);
@@ -489,7 +491,7 @@ export class ProviderService {
       browser: number;
     };
     const project = projectId ? getProject(this.db(), projectId) : null;
-    const agent = this.agent;
+    const agent = this.free ? undefined : this.agent;
     const tools: ToolRun | undefined =
       project && agent && info?.tools === 'supported'
         ? {
@@ -590,9 +592,10 @@ export class ProviderService {
     tools: boolean;
   }): { system?: string | undefined; context?: AnswerContext | null } {
     const inPrompt = (CliProvider.options as readonly string[]).includes(ctx.provider);
-    const skills = this.agent
-      ? resolveSkills(this.db(), this.agent.dataDir, { ...ctx, inPrompt })
-      : { system: undefined, context: null };
+    const skills =
+      this.agent && !this.free
+        ? resolveSkills(this.db(), this.agent.dataDir, { ...ctx, inPrompt })
+        : { system: undefined, context: null };
     const memory = memoryFor(this.db(), ctx.projectId, ctx.provider);
     if (!memory.context) return skills;
     const system = [skills.system, memory.section].filter(Boolean).join('\n\n') || undefined;

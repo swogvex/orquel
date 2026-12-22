@@ -56,6 +56,8 @@ export const CLI_ENV = [
 export function startCore(
   dataDir: string,
   dbKey: Promise<string | null>,
+  /** From launch on: the core refuses what needs a licence until licence.sync. */
+  gated: boolean,
   onChat: (event: ChatEvent) => void,
   onChanged: (what: 'tasks-changed' | 'approvals-changed') => void = () => undefined,
   /** An agent's browser action; resolves with what the model reads, rejects with a short code. */
@@ -90,7 +92,7 @@ export function startCore(
   child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(`[core] ${chunk.toString()}`));
   const { port1, port2 } = new MessageChannelMain();
   // Requests sent before the key is ready wait in the port's queue.
-  void dbKey.then((key) => child.postMessage({ dataDir, dbKey: key }, [port2]));
+  void dbKey.then((key) => child.postMessage({ dataDir, dbKey: key, gated }, [port2]));
 
   let nextId = 1;
   let alive = true;

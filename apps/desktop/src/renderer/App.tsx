@@ -25,11 +25,14 @@ import { KeyNotice } from './KeyNotice';
 import { Toasts } from './Toasts';
 import { CloseDialog } from './CloseDialog';
 import { AppLock, useLocked } from './AppLock';
+import { askLicence, useGate } from './access';
+import { LicenceDialog } from './LicenceDialog';
 import {
   arrangement,
   MAX_COMPARED_MODELS,
   initialLayout,
   layoutReducer,
+  type LayoutAction,
   loadSession,
   saveSession,
   type Tab,
@@ -142,11 +145,22 @@ export function App({ initial }: { initial: Settings }) {
   // Each request opens the palette (a counter, not a flag: Esc then Ctrl K fast must reopen it).
   const [paletteRequest, setPaletteRequest] = useState(0);
   const openPalette = () => setPaletteRequest((n) => n + 1);
-  const [layout, dispatch] = useReducer(
+  const { free, gate } = useGate();
+  const [layout, change] = useReducer(
     layoutReducer,
     null,
     () => loadSession() ?? initialLayout(loadChoice(), loadOpen()),
   );
+  /** Every layout change; in free mode a second panel asks for a licence instead. */
+  const dispatch = (a: LayoutAction) => {
+    const more = a.type === 'split' || (a.type === 'applyTemplate' && a.template.panels.length > 1);
+    if (free && more) askLicence();
+    else change(a);
+  };
+  // Free mode with several panels open (a session from the trial): one stays, as tabs the rest.
+  useEffect(() => {
+    if (free) change({ type: 'onePanel' });
+  }, [free]);
   useEffect(() => saveSession(layout), [layout]);
   const focusedTab = layout.tabs.find((tab) => tab.id === layout.panels[layout.focused]);
   const choice = focusedTab?.choice ?? null;
@@ -339,13 +353,18 @@ export function App({ initial }: { initial: Settings }) {
     dispatch({ type: 'open', conversationId: id, inNewTab: false });
     update({ section: 'conversations' });
   };
-  const openCompare = () => {
-    update({ section: 'conversations' });
-    dispatch({
-      type: 'openCompare',
-      source: focusedTab?.compare ? null : (focusedTab?.conversationId ?? null),
-      choice: focusedTab?.choice ?? loadChoice(),
+  const openCompare = () =>
+    gate(() => {
+      update({ section: 'conversations' });
+      dispatch({
+        type: 'openCompare',
+        source: focusedTab?.compare ? null : (focusedTab?.conversationId ?? null),
+        choice: focusedTab?.choice ?? loadChoice(),
+      });
     });
+  const openLicence = () => {
+    setSettingsPage('about');
+    update({ section: 'settings' });
   };
   const onChatAction = (action: ChatAction) => {
     if (action === 'pickModel') openPalette();
@@ -369,6 +388,7 @@ export function App({ initial }: { initial: Settings }) {
         update({ section: 'conversations' });
         dispatch({ type: 'openArtifact', artifact: { messageId: m.messageId, index: m.index } });
       } else if (m.action === 'tasks' || m.action === 'approvals') update({ section: m.action });
+      else if (m.action === 'licence') openLicence();
       else onChatAction(m.action);
     };
   });
@@ -494,9 +514,10 @@ export function App({ initial }: { initial: Settings }) {
                 onClick={() => {
                   const id = tab.conversationId;
                   if (id)
-                    void window.orquel.window
-                      .detach(id)
-                      .then(() => dispatch({ type: 'closeTab', id: tab.id, choice: tab.choice }));
+                    void window.orquel.window.detach(id).then(
+                      () => dispatch({ type: 'closeTab', id: tab.id, choice: tab.choice }),
+                      () => undefined,
+                    );
                 }}
               >
                 ↗
@@ -714,6 +735,7 @@ export function App({ initial }: { initial: Settings }) {
         />
         {/* Main asks before closing while tasks run (the tray keeps them going if chosen). */}
         <CloseDialog />
+        <LicenceDialog onKey={openLicence} />
         <Toasts
           here={section}
           onOpen={(place) =>

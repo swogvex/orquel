@@ -75,6 +75,7 @@ import type { Settings, SettingsPatch } from './settings';
 import type { HelloResult } from './lock';
 import type { About, ActivateResult } from './licence';
 import type { Notice } from './notice';
+import type { Access } from './access';
 
 /** IPC channel names; the only messages main accepts from the renderer. */
 export const CH = {
@@ -192,6 +193,9 @@ export const CH = {
   about: 'app:about',
   notice: 'app:notice',
   licenceActivate: 'licence:activate',
+  access: 'access:get',
+  accessChanged: 'access:changed',
+  licenceNeeded: 'licence:needed',
   fromWindow: 'window:from-window',
   settingsChanged: 'settings:changed',
   browserRun: 'browser:run',
@@ -237,6 +241,13 @@ export interface OrquelApi {
     get(): Promise<About>;
     /** Checks the key offline (nothing is sent) and keeps it when it is valid and in date. */
     activate(key: string): Promise<ActivateResult>;
+  };
+  /** What this copy may do: open in the beta, then trial, licence or free mode. */
+  access: {
+    /** Calls back with the state now and on every change; returns an unsubscribe. */
+    onChange(cb: (access: Access) => void): () => void;
+    /** Main refused something this window asked for: it needs a licence. */
+    onNeeded(cb: () => void): () => void;
   };
   settings: {
     get(): Promise<Settings>;

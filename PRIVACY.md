@@ -11,6 +11,9 @@
   licence service once to activate (licence key + anonymous device id); MCP servers you add; websites
   opened in the integrated browser (text typed in its address bar that is not an address is searched on
   DuckDuckGo; known trackers on those pages are blocked with a list that ships with the app).
+- From the launch version on, the start of the free trial (two dates, nothing else) is kept in the app's
+  database and in the Windows registry (`HKCU\Software\orquel`). It is never sent anywhere. It stays
+  after uninstalling so the trial does not start again; you can delete that key yourself.
 - No analytics, no crash upload. An error report is text you choose to copy and send.
 
 ## The website

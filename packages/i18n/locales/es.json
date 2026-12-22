@@ -204,7 +204,11 @@
         "kind": {
           "personal": "licencia personal",
           "gift": "licencia regalada"
-        }
+        },
+        "trial": "prueba gratis · {count, plural, one {queda # día} other {quedan # días}}",
+        "trialHint": "todo está abierto hasta que termine. después, un chat con cualquier modelo sigue siendo gratis y tus datos siguen siendo tuyos.",
+        "free": "modo gratis",
+        "freeHint": "un chat con cualquier modelo es gratis, sin límite de mensajes. usar varios modelos a la vez, o que un modelo actúe en tu pc, necesita licencia."
       },
       "key": {
         "label": "clave de licencia",
@@ -809,7 +813,8 @@
     "version": "versión {n} de {count}",
     "project": {
       "label": "proyecto",
-      "none": "sin proyecto"
+      "none": "sin proyecto",
+      "free": "en modo gratis, el modelo no puede usar los archivos de este proyecto."
     },
     "browser": {
       "label": "navegador",
@@ -1564,7 +1569,8 @@
       "skills": "skills",
       "mcp": "servidores MCP",
       "memory": "memoria"
-    }
+    },
+    "free": "en modo gratis, las skills y los servidores mcp están apagados. se conservan y vuelven con una licencia."
   },
   "mcp": {
     "title": "servidores MCP",
@@ -1806,5 +1812,13 @@
     "region": "avisos",
     "dismiss": "cerrar aviso",
     "actionsAvailable": "hay acciones disponibles"
+  },
+  "licence": {
+    "title": "esto necesita una licencia",
+    "free": "un chat con cualquier modelo es gratis, sin límite de mensajes.",
+    "needs": "usar varios modelos a la vez, las tareas en segundo plano, o que un modelo use archivos, la terminal, el navegador, skills o servidores mcp necesita licencia.",
+    "kept": "no se borra nada: lo que configuraste vuelve con tu clave. tu historial, exportar y las copias son siempre gratis.",
+    "enterKey": "introducir clave",
+    "why": "qué necesita licencia"
   }
 }
