@@ -72,6 +72,7 @@ import type {
   TestResult,
 } from '@orquel/ipc-contract';
 import type { Settings, SettingsPatch } from './settings';
+import type { HelloResult } from './lock';
 
 /** IPC channel names; the only messages main accepts from the renderer. */
 export const CH = {
@@ -181,6 +182,11 @@ export const CH = {
   toMain: 'window:to-main',
   closeAsk: 'window:close-ask',
   closeChoice: 'window:close-choice',
+  lockState: 'lock:state',
+  lockChanged: 'lock:changed',
+  lockUnlock: 'lock:unlock',
+  lockEnable: 'lock:enable',
+  lockNow: 'lock:now',
   fromWindow: 'window:from-window',
   settingsChanged: 'settings:changed',
   browserRun: 'browser:run',
@@ -208,6 +214,16 @@ export interface OrquelApi {
     /** In the main window: closing it would interrupt this many tasks. Returns an unsubscribe. */
     onCloseAsk(cb: (activeTasks: number) => void): () => void;
     closeChoice(choice: CloseChoice): Promise<void>;
+  };
+  /** The app lock (a privacy screen over every window; work keeps running underneath). */
+  lock: {
+    /** Calls back with the locked state now and on every change; returns an unsubscribe. */
+    onChange(cb: (locked: boolean) => void): () => void;
+    /** Windows Hello; unlocks when it answers Verified. */
+    unlock(): Promise<HelloResult>;
+    /** Turns the lock on after one successful Windows Hello check (no lock-out by surprise). */
+    enable(): Promise<HelloResult>;
+    lockNow(): Promise<void>;
   };
   settings: {
     get(): Promise<Settings>;

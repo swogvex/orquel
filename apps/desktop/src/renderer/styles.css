@@ -453,6 +453,36 @@ h1 {
   text-wrap: balance;
 }
 
+/* ── app lock (L01) ────────────────────────────────────── */
+
+/* Over the whole window, own title bar (drag and window controls keep working). */
+.app-lock {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  grid-template: 'title' 40px 'body' minmax(0, 1fr) / minmax(0, 1fr);
+  background: var(--bg);
+}
+.app-lock-body {
+  grid-area: body;
+}
+.app-lock-body .button {
+  margin-block-start: var(--space-4);
+}
+.app-lock-counts {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* What is behind keeps its layout (and its running answers) but never paints. */
+.shell[data-locked] {
+  visibility: hidden;
+}
+
 /* ── status bar ────────────────────────────────────────── */
 
 .statusbar {

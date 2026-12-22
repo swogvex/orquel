@@ -165,6 +165,24 @@
         "label": "sonido",
         "hint": "el sonido de notificación de windows"
       }
+    },
+    "privacy": {
+      "title": "privacidad",
+      "subtitle": "el bloqueo es una pantalla de privacidad: el trabajo sigue detrás. tus datos en disco ya están cifrados para tu usuario de windows.",
+      "lock": {
+        "label": "bloquear con windows hello",
+        "hint": "al abrir, tras el tiempo sin uso de abajo y cuando windows se bloquea. al activarlo, windows hello te verifica una vez."
+      },
+      "minutes": {
+        "label": "bloquear tras",
+        "hint": "minutos sin usar el pc",
+        "value": "{count} min"
+      },
+      "now": {
+        "label": "bloquear ahora",
+        "hint": "también en el menú de la bandeja",
+        "button": "bloquear ahora"
+      }
     }
   },
   "recovery": {
@@ -1690,7 +1708,8 @@
     "resumeAll": "reanudar todos los agentes",
     "quick": "nueva conversación rápida",
     "quit": "salir",
-    "quitStops": "salir (detiene las tareas en curso)"
+    "quitStops": "salir (detiene las tareas en curso)",
+    "lockNow": "bloquear ahora"
   },
   "notify": {
     "approval": {
@@ -1707,7 +1726,8 @@
     },
     "failed": {
       "title": "una tarea falló"
-    }
+    },
+    "lockedBody": "orquel está bloqueado: los detalles, dentro"
   },
   "closeAsk": {
     "title": "{count, plural, one {¿cerrar con # tarea en curso?} other {¿cerrar con # tareas en curso?}}",
@@ -1717,5 +1737,19 @@
   },
   "quick": {
     "title": "conversación rápida"
+  },
+  "lock": {
+    "prompt": "desbloquear orquel",
+    "title": "orquel está bloqueado",
+    "unlock": "desbloquear · cara, huella o pin",
+    "status": {
+      "verifying": "esperando a windows hello…",
+      "cancelled": "cancelado. vuelve a intentarlo cuando quieras.",
+      "failed": "windows hello no pudo verificarte. inténtalo de nuevo.",
+      "notSetUp": "windows hello no está configurado en este pc: actívalo en configuración de windows › cuentas › opciones de inicio de sesión."
+    },
+    "tasks": "{count, plural, =0 {ninguna tarea en curso} one {# tarea sigue en marcha en segundo plano} other {# tareas siguen en marcha en segundo plano}}",
+    "approvals": "{count, plural, one {# aprobación te espera} other {# aprobaciones te esperan}}",
+    "footer": "se bloquea tras {minutes} min sin uso · ajustes › privacidad"
   }
 }

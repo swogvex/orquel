@@ -6,6 +6,7 @@ import {
   Menu,
   nativeTheme,
   net,
+  powerMonitor,
   protocol,
   screen,
   safeStorage,
@@ -94,9 +95,12 @@ import {
   SkillVersionInput,
 } from '@orquel/ipc-contract';
 import { createBackground, isActive, type Place } from './background';
+import { parseAnswer, verifyHello } from './hello';
+import { translate } from './i18n';
+import { HELLO_RESULTS, type HelloResult } from '../shared/lock';
 import { randomUUID } from 'node:crypto';
 import { CH } from '../shared/ipc';
-import { loadSettings, parsePatch, type Settings } from '../shared/settings';
+import { loadSettings, parsePatch, type Settings, type SettingsPatch } from '../shared/settings';
 import { resolveAppPath } from './app-path';
 import { createBrowser } from './browser';
 import { startCore } from './core';
@@ -159,6 +163,10 @@ const detached = new Map<string, BrowserWindow>();
 let quickWindow: BrowserWindow | null = null;
 /** Tray icon and Windows notifications. */
 let background: ReturnType<typeof createBackground> | null = null;
+/** The app lock: every window shows the lock screen; work keeps running underneath. */
+let locked = false;
+/** One Windows Hello prompt at a time: a second click waits for the first answer. */
+let verifying: Promise<HelloResult> | null = null;
 /** Set once the person chose to quit (tray, or "stop and close"): no more questions on close. */
 let quitting = false;
 /** The integrated browser's tabs live in the main window. */
@@ -210,6 +218,8 @@ function registerIpc() {
     if (!isTrusted(event)) throw new Error('untrusted sender');
     const patch = parsePatch(raw);
     if (!patch) throw new Error('invalid settings');
+    // Nothing changes behind the lock screen, and the lock is turned on only through lock:enable.
+    if (locked || patch.lock === true) throw new Error('locked');
     settings = { ...settings, ...patch };
     await writeJson(settingsFile(), settings);
     if (patch.theme) syncBackground();
@@ -287,6 +297,24 @@ function registerIpc() {
     }
     quitting = true;
     app.quit();
+  });
+  onCore(CH.lockState, async (input) => (noInput(input), locked));
+  onCore(CH.lockUnlock, async (input) => {
+    noInput(input);
+    if (!locked) return 'Verified';
+    const result = await hello();
+    if (result === 'Verified') setLocked(false);
+    return result;
+  });
+  onCore(CH.lockEnable, async (input) => {
+    noInput(input);
+    const result = await hello();
+    if (result === 'Verified' && !locked) await saveSettings({ lock: true });
+    return result;
+  });
+  onCore(CH.lockNow, async (input) => {
+    noInput(input);
+    if (settings.lock) setLocked(true);
   });
   onCore(CH.listConversations, async (input) =>
     core.request({ cmd: 'conversations.list', ...parse(ConversationListInput, input) }),
@@ -844,6 +872,34 @@ function broadcastChange(what: 'tasks-changed' | 'approvals-changed') {
   void background?.refresh();
 }
 
+/** Locks or unlocks every window; the tray and notifications stop naming things while locked. */
+function setLocked(next: boolean) {
+  if (locked === next) return;
+  locked = next;
+  for (const win of BrowserWindow.getAllWindows())
+    if (!win.isDestroyed()) win.webContents.send(CH.lockChanged, locked);
+  background?.redraw();
+}
+
+function hello() {
+  // e2e only (never packaged): Windows Hello can't be driven by a test, so its answer is given.
+  const fake = process.env['ORQUEL_TEST_HELLO'];
+  if (!app.isPackaged && fake !== undefined)
+    return Promise.resolve(parseAnswer(fake, HELLO_RESULTS));
+  verifying ??= verifyHello(translate(settings.language, 'lock.prompt')).finally(() => {
+    verifying = null;
+  });
+  return verifying;
+}
+
+/** Saves a settings change made by main itself and tells every window. */
+async function saveSettings(patch: SettingsPatch) {
+  settings = { ...settings, ...patch };
+  await writeJson(settingsFile(), settings);
+  for (const win of BrowserWindow.getAllWindows())
+    if (!win.isDestroyed()) win.webContents.send(CH.settingsChanged, settings);
+}
+
 /** The main window, shown and focused (from the tray it may be hidden or minimized). */
 function showMain(place?: Place) {
   const win = mainWindow;
@@ -1099,6 +1155,13 @@ void app.whenReady().then(async () => {
   });
 
   settings = loadSettings(await readJson(settingsFile()), pickLanguage(app.getLocale()));
+  // With the lock on, Orquel starts locked, locks after the chosen idle time and when Windows locks.
+  locked = settings.lock;
+  setInterval(() => {
+    if (settings.lock && powerMonitor.getSystemIdleTime() >= settings.lockMinutes * 60)
+      setLocked(true);
+  }, 30_000).unref();
+  powerMonitor.on('lock-screen', () => settings.lock && setLocked(true));
   const userData = app.getPath('userData');
   secrets = createSecretStore(join(userData, 'secrets.json'), safeStorage);
   // Not awaited: the window opens at once; on first run storage waits until the key is safe on disk.
@@ -1135,6 +1198,8 @@ void app.whenReady().then(async () => {
       return { list, approvals };
     },
     settings: () => settings,
+    locked: () => locked,
+    lockNow: () => setLocked(true),
     inBackground: () => BrowserWindow.getFocusedWindow() === null,
     open: (place) => void showMain(place),
     setPaused: (paused) =>

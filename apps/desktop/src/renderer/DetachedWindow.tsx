@@ -9,6 +9,7 @@ import { ModelPalette, type ModelChoice } from './ModelPalette';
 import { useAccounts } from './providers';
 import { StatusBar } from './StatusBar';
 import { TitleBar } from './TitleBar';
+import { AppLock, useLocked } from './AppLock';
 
 /** `#detached=<conversation id>`: this window shows one conversation of its own. */
 export function detachedId(hash: string): string | null {
@@ -26,6 +27,7 @@ export function detachedId(hash: string): string | null {
 export function DetachedWindow({ initial, id }: { initial: Settings; id: string | null }) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState(initial);
+  const locked = useLocked(initial.lock);
   const [accounts] = useAccounts();
   const [conversationId, setConversationId] = useState<string | null>(id);
   const [draftKey, setDraftKey] = useState(() => crypto.randomUUID());
@@ -91,72 +93,81 @@ export function DetachedWindow({ initial, id }: { initial: Settings; id: string 
   };
 
   return (
-    <div className="shell shell-detached">
-      <TitleBar
-        trail={[title ?? t(id ? 'chat.newConversation' : 'quick.title')]}
-        tools={
-          <div className="titlebar-tools">
-            <button
-              type="button"
-              className="title-tool"
-              title={t('detached.backHint')}
-              onClick={back}
-            >
-              {t('detached.back')}
-            </button>
-          </div>
-        }
-      />
-      <main className="main" aria-label={title ?? t('chat.newConversation')}>
-        <div className="workspace workspace-single">
-          <div className="panels">
-            <div className="panel">
-              <ChatPanel
-                accounts={accountList}
-                choice={choice}
-                conversationId={conversationId}
-                draftKey={draftKey}
-                title={title}
-                onAction={onAction}
-                onArtifact={(ref) => void window.orquel.window.toMain({ type: 'artifact', ...ref })}
-                onActivity={(provider, a) =>
-                  setActivity((all) => {
-                    const others = Object.entries(all).filter(([p]) => p !== provider);
-                    return Object.fromEntries(a ? [...others, [provider, a]] : others);
-                  })
-                }
-                onConversation={(next) => {
-                  setConversationId(next);
-                  if (next === null) {
-                    setDraftKey(crypto.randomUUID());
-                    setTitle(null);
+    <>
+      {locked && <AppLock minutes={settings.lockMinutes} />}
+      <div className="shell shell-detached" inert={locked} data-locked={locked || undefined}>
+        <TitleBar
+          trail={[title ?? t(id ? 'chat.newConversation' : 'quick.title')]}
+          tools={
+            <div className="titlebar-tools">
+              <button
+                type="button"
+                className="title-tool"
+                title={t('detached.backHint')}
+                onClick={back}
+              >
+                {t('detached.back')}
+              </button>
+            </div>
+          }
+        />
+        <main className="main" aria-label={title ?? t('chat.newConversation')}>
+          <div className="workspace workspace-single">
+            <div className="panels">
+              <div className="panel">
+                <ChatPanel
+                  accounts={accountList}
+                  choice={choice}
+                  conversationId={conversationId}
+                  draftKey={draftKey}
+                  title={title}
+                  onAction={onAction}
+                  onArtifact={(ref) =>
+                    void window.orquel.window.toMain({ type: 'artifact', ...ref })
                   }
-                }}
-                onChoice={(c) =>
-                  setLast(
-                    c && {
-                      accountId: c.accountId,
-                      model: c.model,
-                      name: c.modelName,
-                      effort: c.effort,
-                    },
-                  )
-                }
-                onTitle={setTitle}
-                onSaved={() => undefined}
-                onLive={() => undefined}
-              />
+                  onActivity={(provider, a) =>
+                    setActivity((all) => {
+                      const others = Object.entries(all).filter(([p]) => p !== provider);
+                      return Object.fromEntries(a ? [...others, [provider, a]] : others);
+                    })
+                  }
+                  onConversation={(next) => {
+                    setConversationId(next);
+                    if (next === null) {
+                      setDraftKey(crypto.randomUUID());
+                      setTitle(null);
+                    }
+                  }}
+                  onChoice={(c) =>
+                    setLast(
+                      c && {
+                        accountId: c.accountId,
+                        model: c.model,
+                        name: c.modelName,
+                        effort: c.effort,
+                      },
+                    )
+                  }
+                  onTitle={setTitle}
+                  onSaved={() => undefined}
+                  onLive={() => undefined}
+                />
+              </div>
             </div>
           </div>
-        </div>
-      </main>
-      <StatusBar accounts={accountList} activity={activity} onOpen={() => onAction('providers')} />
-      <ModelPalette
-        openRequest={paletteRequest}
-        accounts={accountList}
-        current={choice}
-        onChoose={setPicked}
-      />
-    </div>
+        </main>
+        <StatusBar
+          accounts={accountList}
+          activity={activity}
+          onOpen={() => onAction('providers')}
+        />
+        <ModelPalette
+          openRequest={paletteRequest}
+          accounts={accountList}
+          current={choice}
+          onChoose={setPicked}
+        />
+      </div>
+    </>
   );
 }

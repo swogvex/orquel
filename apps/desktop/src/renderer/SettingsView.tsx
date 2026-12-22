@@ -1,4 +1,5 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
+import { statusOf } from './AppLock';
 import { useTranslation } from 'react-i18next';
 import type { Settings, SettingsPatch } from '../shared/settings';
 import { arrowFocus } from './keyboard';
@@ -9,6 +10,7 @@ export const SETTINGS_PAGES = [
   'providers',
   'permissions',
   'notifications',
+  'privacy',
   'storage',
 ] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
@@ -84,6 +86,8 @@ export function SettingsView({
           providers
         ) : page === 'permissions' ? (
           permissions
+        ) : page === 'privacy' ? (
+          <PrivacyPage settings={settings} update={update} />
         ) : page === 'notifications' ? (
           <div className="settings-column">
             <h1 className="page-title">{t('settings.notifications.title')}</h1>
@@ -124,6 +128,69 @@ export function SettingsView({
   );
 }
 
+/** Settings › privacy: the app lock (L01). Turning it on asks Windows Hello once, so it works. */
+function PrivacyPage({
+  settings,
+  update,
+}: {
+  settings: Settings;
+  update: (patch: SettingsPatch) => void;
+}) {
+  const { t } = useTranslation();
+  const [status, setStatus] = useState<'idle' | 'verifying' | 'cancelled' | 'failed' | 'notSetUp'>(
+    'idle',
+  );
+  const enable = () => {
+    setStatus('verifying');
+    window.orquel.lock.enable().then(
+      (result) => setStatus(statusOf(result)),
+      () => setStatus('failed'),
+    );
+  };
+  return (
+    <div className="settings-column">
+      <h1 className="page-title">{t('settings.privacy.title')}</h1>
+      <p className="page-subtitle">{t('settings.privacy.subtitle')}</p>
+      <Toggle
+        label={t('settings.privacy.lock.label')}
+        hint={
+          status === 'idle'
+            ? t('settings.privacy.lock.hint')
+            : t(status === 'verifying' ? 'lock.status.verifying' : `lock.status.${status}`)
+        }
+        checked={settings.lock}
+        disabled={status === 'verifying'}
+        onChange={(on) => (on ? enable() : update({ lock: false }))}
+      />
+      <Segmented
+        label={t('settings.privacy.minutes.label')}
+        hint={t('settings.privacy.minutes.hint')}
+        value={settings.lockMinutes}
+        options={([5, 15, 30, 60] as const).map((m) => ({
+          value: m,
+          label: t('settings.privacy.minutes.value', { count: m }),
+        }))}
+        onChange={(lockMinutes) => update({ lockMinutes })}
+      />
+      {settings.lock && (
+        <div className="setting">
+          <div className="setting-text">
+            <span className="setting-label">{t('settings.privacy.now.label')}</span>
+            <span className="setting-hint">{t('settings.privacy.now.hint')}</span>
+          </div>
+          <button
+            type="button"
+            className="button"
+            onClick={() => void window.orquel.lock.lockNow()}
+          >
+            {t('settings.privacy.now.button')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 type Option<V> = { value: V; label: string };
 
 /**
@@ -134,6 +201,7 @@ export function Toggle(props: {
   label: string;
   hint: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (on: boolean) => void;
 }) {
   const id = useId();
@@ -155,6 +223,7 @@ export function Toggle(props: {
         {...{ switch: '' }}
         aria-describedby={`${id}-hint`}
         checked={props.checked}
+        disabled={props.disabled}
         onChange={(e) => props.onChange(e.target.checked)}
       />
     </div>

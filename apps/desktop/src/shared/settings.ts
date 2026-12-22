@@ -25,6 +25,8 @@ const CHOICES = {
   notifyFailed: [true, false],
   notifyCap: [true, false],
   notifySound: [true, false],
+  lock: [false, true],
+  lockMinutes: [5, 15, 30, 60],
   language: ['en', 'es'],
   section: SECTIONS,
 } as const;
@@ -47,6 +49,8 @@ export const DEFAULTS: Omit<Settings, 'language'> = {
   notifyFailed: true,
   notifyCap: true,
   notifySound: false,
+  lock: false,
+  lockMinutes: 15,
   section: 'conversations',
 };
 
