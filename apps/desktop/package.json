@@ -20,19 +20,19 @@
     "@orquel/i18n": "workspace:*",
     "@orquel/ipc-contract": "workspace:*",
     "@orquel/tokens": "workspace:*",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.7.0",
     "electron-builder": "26.18.0",
     "electron-vite": "^6.0.0",
-    "i18next": "^27.2.11",
+    "i18next": "^27.2.13",
     "i18next-icu": "^2.7.1",
     "intl-messageformat": "^12.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
-    "vite": "^8.4.2"
+    "vite": "^8.4.4"
   },
   "author": "swogvex",
   "homepage": "https://github.com/swogvex/orquel"
