@@ -37,6 +37,16 @@ const MAJOR_LABS =
 /** "Recent" for the default list: half a year, so the list stays short as labs ship. */
 const RECENT_S = 183 * 24 * 3600;
 
+/** OpenRouter prices are USD per token as strings; routers with a variable price send "-1". */
+function perMillion(price: Raw): ModelInfo['price'] {
+  const input = Number(price['prompt']);
+  const output = Number(price['completion']);
+  const ok = (n: number) => Number.isFinite(n) && n >= 0;
+  return ok(input) && ok(output) && typeof price['prompt'] === 'string'
+    ? { input: input * 1_000_000, output: output * 1_000_000 }
+    : null;
+}
+
 /**
  * OpenRouter reports, per model: modalities, supported parameters, context, output cap and prices.
  * Free = both prices "0" (or the documented ":free" variant). Main = free models plus the major labs'
@@ -71,6 +81,7 @@ export function openRouterModels(raw: Raw[], now = Date.now() / 1000): ModelInfo
         efforts: reasoning ? ['low', 'medium', 'high'] : [],
         source: 'live',
         free,
+        price: perMillion(price),
         tier:
           textOnly &&
           (free || (MAJOR_LABS.test(id) && !id.includes(':') && now - created < RECENT_S))

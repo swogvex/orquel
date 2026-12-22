@@ -21,6 +21,7 @@ import { ArtifactPanel } from './ArtifactPanel';
 import { ComparePanel } from './ComparePanel';
 import { ConversationList } from './ConversationList';
 import { StatusBar } from './StatusBar';
+import { KeyNotice } from './KeyNotice';
 import {
   arrangement,
   MAX_COMPARED_MODELS,
@@ -99,6 +100,7 @@ export function App({ initial }: { initial: Settings }) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState(initial);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>('appearance');
+  const [providerAccount, setProviderAccount] = useState<string>();
   const [permissionScope, setPermissionScope] = useState<PermissionScope>({ kind: 'global' });
   const [recovery, setRecovery] = useState<RecoveryStatus['state']>('ok');
   // One real count of what waits for a yes, for the rail (P06 #9).
@@ -163,6 +165,22 @@ export function App({ initial }: { initial: Settings }) {
     }
     return merged;
   }, [activities, layout.tabs]);
+  // Month spend for the status bar: re-read when answers finish and when the section changes.
+  const busy = Object.values(activity).some((a) => a.state !== 'error');
+  const [monthSpend, setMonthSpend] = useState<number | null>(null);
+  useEffect(() => {
+    if (busy) return;
+    let alive = true;
+    // A failed answer may have marked a key as rejected: the workspace notice reads it from here.
+    void reloadAccounts();
+    window.orquel.usage.summary().then(
+      (s) => alive && setMonthSpend(s.month),
+      () => alive && setMonthSpend(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [busy, settings.section, reloadAccounts]);
   const live = useMemo(
     () =>
       new Set(
@@ -329,6 +347,7 @@ export function App({ initial }: { initial: Settings }) {
     if (action === 'pickModel') openPalette();
     else if (action === 'compare') openCompare();
     else if (action === 'connect') openConnect();
+    else if (action === 'usage') update({ section: 'usage' });
     else {
       setSettingsPage(action === 'providers' ? 'providers' : 'appearance');
       update({ section: 'settings' });
@@ -357,7 +376,13 @@ export function App({ initial }: { initial: Settings }) {
   ) : accounts.state === 'loading' ? (
     <Preparing />
   ) : accountList.length ? (
-    <ProvidersView accounts={accountList} reload={reloadAccounts} onConnect={openConnect} />
+    <ProvidersView
+      accounts={accountList}
+      reload={reloadAccounts}
+      onConnect={openConnect}
+      selected={providerAccount}
+      onSelect={setProviderAccount}
+    />
   ) : (
     <NoProviders onConnect={openConnect} />
   );
@@ -541,6 +566,17 @@ export function App({ initial }: { initial: Settings }) {
       <Rail current={section} waiting={waiting} onSelect={(s) => update({ section: s })} />
       <main className="main" aria-label={t(`section.${section}`)}>
         {recovery === 'recovered' && <RecoveryNotice onDismiss={() => setRecovery('ok')} />}
+        {section === 'conversations' && workspace && !showRecoveryScreen && (
+          <KeyNotice
+            accounts={accountList}
+            onNewKey={(accountId) => {
+              setProviderAccount(accountId);
+              setSettingsPage('providers');
+              update({ section: 'settings' });
+            }}
+            onSwitch={openPalette}
+          />
+        )}
         {showRecoveryScreen && locked ? (
           <LockedScreen />
         ) : showRecoveryScreen ? (
@@ -592,7 +628,18 @@ export function App({ initial }: { initial: Settings }) {
           <BrowserPage model={browser} onOpenChat={openChat} />
         ) : section === 'usage' ? (
           <div className="settings-page usage-page">
-            <UsageView onCompare={openCompare} />
+            <UsageView
+              onCompare={openCompare}
+              priceHints={settings.priceHints}
+              onPriceHints={(priceHints) => update({ priceHints })}
+              onOpenAccount={(accountId) => {
+                // The usage page may have just changed its cap: show the account as it is now.
+                void reloadAccounts();
+                setProviderAccount(accountId);
+                setSettingsPage('providers');
+                update({ section: 'settings' });
+              }}
+            />
           </div>
         ) : section === 'conversations' && workspace ? null : section === 'conversations' &&
           accounts.state === 'ok' &&
@@ -641,7 +688,9 @@ export function App({ initial }: { initial: Settings }) {
       <StatusBar
         accounts={accountList}
         activity={activity}
+        spend={monthSpend}
         onOpen={() => onChatAction('providers')}
+        onOpenUsage={() => onChatAction('usage')}
       />
       {connect.open && (
         <ConnectDialog

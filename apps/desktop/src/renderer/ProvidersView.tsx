@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from './ConfirmDialog';
 import { LimitsText } from './ConnectDialog';
 import { arrowFocus } from './keyboard';
-import { formatWhen } from './format';
+import { formatUsd, formatWhen } from './format';
+import { CapDialog } from './CapDialog';
 import { errorText, formatTokens, mainModels, PROVIDERS, providerOf } from './providers';
 
 const GLYPH: Record<Support, string> = {
@@ -33,12 +34,20 @@ type Props = {
   accounts: AccountInfo[];
   reload: () => Promise<void>;
   onConnect: (p?: ProviderId) => void;
+  /** The account shown; undefined = the first one. Kept by the app so other pages can open one. */
+  selected: string | undefined;
+  onSelect: (id: string) => void;
 };
 
 /** Settings › providers: accounts grouped by provider, and the selected one's key, limits and models. */
-export function ProvidersView({ accounts, reload, onConnect }: Props) {
+export function ProvidersView({
+  accounts,
+  reload,
+  onConnect,
+  selected,
+  onSelect: setSelected,
+}: Props) {
   const { t } = useTranslation();
-  const [selected, setSelected] = useState<string>();
   const current = accounts.find((a) => a.id === selected) ?? accounts[0];
   const providers = new Set(accounts.map((a) => a.provider)).size;
 
@@ -115,6 +124,7 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
   const [newKey, setNewKey] = useState('');
   const [savingKey, setSavingKey] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [editingCap, setEditingCap] = useState(false);
 
   const loadModels = (refresh: boolean) =>
     window.orquel.models.list(account.id, refresh).then(
@@ -378,8 +388,28 @@ function AccountDetail({ account, reload }: { account: AccountInfo; reload: () =
                 : t('providers.limits.unknown')}
             </dd>
           </div>
+          <div className="fact-card">
+            <dt className="mute">{t('usage.cap.card')}</dt>
+            <dd>
+              {account.cap === null
+                ? t('usage.cap.noneShort')
+                : t('usage.cap.perMonth', { amount: formatUsd(account.cap, i18n.language) })}
+            </dd>
+            <dd className="mute small">
+              {account.cap !== null && `${t('usage.cap.warnAt', { percent: account.capWarn })} · `}
+              <button type="button" className="link" onClick={() => setEditingCap(true)}>
+                {t(account.cap === null ? 'usage.cap.set' : 'usage.cap.change')}
+              </button>
+            </dd>
+          </div>
         </dl>
       )}
+      <CapDialog
+        key={editingCap ? account.id : ''}
+        account={editingCap ? account : null}
+        onClose={() => setEditingCap(false)}
+        onSaved={() => void reload()}
+      />
 
       <div className="section-head">
         <h3 className="section-title">{t('providers.detail.models')}</h3>

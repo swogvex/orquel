@@ -97,6 +97,8 @@ export function TasksView({ accounts }: { accounts: AccountInfo[] }) {
       return t('tasks.state.skipped');
     if (task.state === 'queued' && task.retryAt !== null && task.retryAt > now)
       return t('tasks.state.retry', { seconds: Math.ceil((task.retryAt - now) / 1000) });
+    if (task.state === 'paused' && (task.error?.kind === 'cap' || task.error?.kind === 'cap_other'))
+      return `${t('tasks.state.paused')} · ${errorText(t, task.error)}`;
     if (task.state === 'failed' && task.error)
       return `${t('tasks.state.failed')} · ${errorText(t, task.error)}`;
     return t(`tasks.state.${task.state}`);

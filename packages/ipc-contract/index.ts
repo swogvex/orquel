@@ -171,6 +171,13 @@ export const ModelInfo = z.strictObject({
   /** true = the provider states it costs nothing (price 0 or a documented free tier); false = paid;
    *  null = not stated. Never guessed. */
   free: z.boolean().nullable(),
+  /** List price in USD per 1M tokens for a short request, as the provider states it live
+   *  (OpenRouter) or as our dated table has it; null = not stated. Lists cached before it existed
+   *  read as null. */
+  price: z
+    .strictObject({ input: z.number().nonnegative(), output: z.number().nonnegative() })
+    .nullable()
+    .default(null),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 
@@ -184,6 +191,14 @@ export const ApiLimits = z.strictObject({
   readAt: z.number().int(),
 });
 export type ApiLimits = z.infer<typeof ApiLimits>;
+
+/** A monthly cap: a cent to a million dollars, in cents. */
+export const UsdCap = z
+  .number()
+  .min(0.01)
+  .max(1_000_000)
+  .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, 'whole cents');
+export const CapWarn = z.number().int().min(1).max(100);
 
 export const AccountInfo = z.strictObject({
   id: AccountId,
@@ -199,8 +214,49 @@ export const AccountInfo = z.strictObject({
   keyState: z.enum(['ok', 'rejected', 'unknown']),
   /** Region or endpoint address for Qwen and custom endpoints; null for everyone else. */
   baseUrl: BaseUrl,
+  /** Monthly spend cap in USD (null = none) and the percentage of it that warns first. */
+  cap: UsdCap.nullable(),
+  capWarn: CapWarn,
 });
 export type AccountInfo = z.infer<typeof AccountInfo>;
+
+/**
+ * Spend per account, computed here from the tokens each answer reported and our dated prices (USD).
+ * `unpriced` counts this month's requests nobody states a price for: they are not in `month`.
+ */
+export const UsageAccount = z.strictObject({
+  accountId: AccountId,
+  month: z.number().nonnegative(),
+  today: z.number().nonnegative(),
+  unpriced: z.number().int().nonnegative(),
+  /** Requests and tokens this month, priced or not. */
+  requests: z.number().int().nonnegative(),
+  tokens: z.number().int().nonnegative(),
+  /** Spend per local day, the last 14 days, oldest first (today last). */
+  days: z.array(z.number().nonnegative()).length(14),
+  /** End-of-month spend at this month's pace so far; null before any spend. */
+  projected: z.number().nonnegative().nullable(),
+});
+export type UsageAccount = z.infer<typeof UsageAccount>;
+export const CapPolicy = z.enum(['pause', 'suggest', 'warn']);
+export type CapPolicy = z.infer<typeof CapPolicy>;
+export const UsageSummary = z.strictObject({
+  /** What happens at an account's cap: its work pauses, the same naming another account, or a warning only. */
+  capPolicy: CapPolicy,
+  month: z.number().nonnegative(),
+  today: z.number().nonnegative(),
+  tokensToday: z.number().int().nonnegative(),
+  accounts: z.array(UsageAccount),
+  /** When the price table was checked against the providers' pages (YYYY-MM-DD). */
+  pricesCheckedAt: z.string().max(10),
+});
+export type UsageSummary = z.infer<typeof UsageSummary>;
+export const UsageCapInput = z.strictObject({
+  accountId: AccountId,
+  cap: UsdCap.nullable(),
+  capWarn: CapWarn,
+});
+export type UsageCapInput = z.infer<typeof UsageCapInput>;
 
 export const ProviderErrorKind = z.enum([
   'auth',
@@ -213,6 +269,8 @@ export const ProviderErrorKind = z.enum([
   'network',
   'bad_request',
   'unavailable', // local runtime not running
+  'cap', // the account reached its monthly spend cap (Orquel's own, not the provider's)
+  'cap_other', // the same, and another account of this provider still has room
 ]);
 export type ProviderErrorKind = z.infer<typeof ProviderErrorKind>;
 
@@ -292,7 +350,7 @@ export const ToMain = z.discriminatedUnion('type', [
   /** Something that lives in the main window: settings, providers, connect dialog. */
   z.strictObject({
     type: z.literal('action'),
-    action: z.enum(['providers', 'settings', 'connect', 'compare']),
+    action: z.enum(['providers', 'settings', 'connect', 'compare', 'usage']),
   }),
   /** An answer's preview, opened as a tab of the main window (a detached window has no tabs). */
   z.strictObject({ type: z.literal('artifact'), ...ArtifactRef.shape }),
@@ -1317,6 +1375,10 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('chat.compare'), ...CompareInput.shape, key: ApiKey.nullable() }),
   z.strictObject({ cmd: z.literal('conversations.keep'), ...KeepInput.shape }),
   z.strictObject({ cmd: z.literal('arena.stats'), ...ArenaStatsInput.shape }),
+  z.strictObject({ cmd: z.literal('usage.summary') }),
+  z.strictObject({ cmd: z.literal('usage.setCap'), ...UsageCapInput.shape }),
+  z.strictObject({ cmd: z.literal('usage.exportCsv') }),
+  z.strictObject({ cmd: z.literal('usage.setPolicy'), policy: CapPolicy }),
   z.strictObject({ cmd: z.literal('arena.clear') }),
   /** Paths come from the native open dialog in main, never from the page. */
   z.strictObject({
@@ -1486,6 +1548,10 @@ export const CoreResult = {
   'chat.compare': z.null(),
   'conversations.keep': z.null(),
   'arena.stats': ArenaStats,
+  'usage.summary': UsageSummary,
+  'usage.setCap': z.null(),
+  'usage.exportCsv': ExportResult,
+  'usage.setPolicy': z.null(),
   'arena.clear': z.null(),
   'import.preview': ImportPreview,
   'import.run': ImportResult,

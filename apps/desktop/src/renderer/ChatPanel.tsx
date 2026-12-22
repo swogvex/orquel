@@ -53,7 +53,7 @@ type Turn = UserTurn | AssistantTurn;
 export type Activity = { state: 'waiting' | 'streaming' | 'error'; error?: ProviderErrorInfo };
 
 /** What the chat asks the app to do (things that live outside the panel). */
-export type ChatAction = 'pickModel' | 'providers' | 'connect' | 'settings' | 'compare';
+export type ChatAction = 'pickModel' | 'providers' | 'connect' | 'settings' | 'compare' | 'usage';
 
 /** Slash commands, typed at the start of the message box; the keyboard reaches everything. */
 const COMMANDS = [
@@ -1073,8 +1073,9 @@ function ErrorBox({
   const keyIssue = error.kind === 'auth' || error.kind === 'entitlement';
   // Busy (429) or overloaded (503): another model usually answers right away.
   const busy = error.kind === 'rate_limit' || error.kind === 'server';
-  // Retrying cannot help a bad key, an empty account or a missing model.
-  const retryHelps = !keyIssue && error.kind !== 'credit' && error.kind !== 'not_found';
+  const capped = error.kind === 'cap' || error.kind === 'cap_other';
+  // Retrying cannot help a bad key, an empty account, a missing model or a reached cap.
+  const retryHelps = !keyIssue && !capped && error.kind !== 'credit' && error.kind !== 'not_found';
   return (
     <div className="error-box" role="alert">
       <p className="danger">
@@ -1097,8 +1098,9 @@ function ErrorBox({
           button(t('chat.addCredit', { host: meta.keyHost }), () => {
             if (meta.billingLink) void window.orquel.links.open(meta.billingLink);
           })}
-        {(error.kind === 'not_found' || busy) &&
+        {(error.kind === 'not_found' || busy || error.kind === 'cap_other') &&
           button(t('chat.pickModel'), () => onAction('pickModel'))}
+        {capped && button(t('chat.openUsage'), () => onAction('usage'))}
       </div>
     </div>
   );

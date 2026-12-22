@@ -19,6 +19,7 @@ const CHOICES = {
   textSize: [12, 13, 14, 16],
   motion: ['system', 'reduce', 'full'],
   providerTint: [true, false],
+  priceHints: [true, false],
   language: ['en', 'es'],
   section: SECTIONS,
 } as const;
@@ -35,6 +36,7 @@ export const DEFAULTS: Omit<Settings, 'language'> = {
   textSize: 13,
   motion: 'system',
   providerTint: true,
+  priceHints: true,
   section: 'conversations',
 };
 

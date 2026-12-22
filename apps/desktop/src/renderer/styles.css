@@ -822,6 +822,212 @@ h1 {
   }
 }
 
+/* ── usage › spend per account ─────────────────────────── */
+
+.usage-spend {
+  margin-block-start: var(--space-9);
+}
+.spend {
+  min-inline-size: 0;
+}
+.spend-hint {
+  display: block;
+  margin-block-end: var(--space-4);
+}
+.fact-cards.spend-totals {
+  margin-block-end: var(--space-4);
+}
+.spend-total {
+  font-size: var(--text-16);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* Cards fill the row: two side by side from ~52rem, one below; never a lone half-empty column. */
+.spend-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.spend-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+}
+/* Label at the start, value at the end, one line; the label truncates first. */
+.spend-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+.spend-row > :first-child {
+  min-inline-size: 0;
+}
+.spend-name {
+  margin: 0;
+  font-size: var(--text-13);
+  font-weight: 700;
+}
+.spend-pace {
+  flex: none;
+  font-size: var(--text-11);
+}
+/* Facts of a card: one shared two-column grid (subgrid), hairline rows like settings facts, so
+   every label starts and every value ends on the same line in every card. */
+.spend-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 0;
+  border-block-start: 1px solid var(--line);
+}
+.spend-item {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: 36px;
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--line);
+}
+.spend-item dt {
+  min-inline-size: 0;
+  color: var(--mute);
+}
+.spend-item dd {
+  display: grid;
+  justify-items: end;
+  margin: 0;
+  text-align: end;
+}
+.spend-item-wide dd {
+  grid-column: 1 / -1;
+  justify-items: stretch;
+  text-align: start;
+}
+.spend-sub {
+  white-space: nowrap;
+}
+.spend-item dd.spend-amount {
+  display: block;
+  white-space: nowrap;
+}
+.spend-amount strong {
+  font-size: var(--text-16);
+}
+/* Spend against the cap: the fill colour follows the state, which the text above also says. */
+.spend-meter {
+  --meter-fill: var(--live);
+  display: block;
+  inline-size: 100%;
+  block-size: 8px;
+  appearance: none;
+  border: 0 solid;
+  background: var(--line);
+  overflow: clip;
+}
+.spend-meter-attention {
+  --meter-fill: var(--attention);
+}
+.spend-meter-danger {
+  --meter-fill: var(--danger);
+}
+.spend-meter::-webkit-meter-inner-element {
+  display: block;
+}
+.spend-meter::-webkit-meter-bar {
+  block-size: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.spend-meter::-webkit-meter-optimum-value {
+  background: var(--meter-fill);
+}
+.spend-meter::-webkit-meter-suboptimum-value {
+  background: var(--meter-fill);
+}
+.spend-meter::-webkit-meter-even-less-good-value {
+  background: var(--meter-fill);
+}
+@media (forced-colors: active) {
+  .spend-meter {
+    border: 1px solid CanvasText;
+  }
+}
+/* 14 bars, oldest first; a day without spend keeps a hairline so the scale stays readable. */
+.spark {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  inline-size: calc(14 * 8px + 13 * 2px);
+  block-size: 20px;
+}
+.spark-bar {
+  flex: 1 1 0;
+  min-block-size: 1px;
+  background: var(--live);
+}
+.spark-empty {
+  background: var(--line-strong);
+}
+.spend-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 28px;
+}
+.spend-open {
+  margin-inline-start: auto;
+}
+.cap-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 12ch;
+  gap: var(--space-4);
+}
+.cap-field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+/* The box is the wrapper: the unit and the text share it, focus and errors show on its border. */
+.cap-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 36px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+}
+.cap-input:focus-within {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+.cap-input:has([aria-invalid='true']) {
+  border-color: var(--danger);
+}
+.cap-input .field {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 34px;
+  padding-inline: 0;
+}
+/* The form already spaces its rows: one gap before the buttons, not two. */
+.cap-dialog .dialog-actions {
+  margin-block-start: 0;
+}
+
 /* ── usage › personal arena ────────────────────────────── */
 
 .main > .usage-page {
@@ -1092,6 +1298,21 @@ h1 {
   margin: 0;
   font-size: var(--text-13);
   font-weight: 700;
+}
+/* The message wraps in its own column; the actions stay on the right, centred against it. */
+.key-notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: var(--space-2);
+  padding-inline-end: var(--space-4);
+}
+.key-notice-sub {
+  font-weight: 400;
+}
+.key-notice-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .recovery-actions {
@@ -1519,7 +1740,7 @@ h1 {
 
 /* Fixed height: the box never grows or shrinks while lists load or the selection changes. */
 .palette {
-  inline-size: min(780px, calc(100vw - 2 * var(--space-6)));
+  inline-size: min(860px, calc(100vw - 2 * var(--space-6)));
   block-size: min(640px, calc(100vh - 2 * var(--space-9)));
   margin-block-start: var(--space-9);
   padding: 0;
@@ -1552,7 +1773,7 @@ h1 {
   display: grid;
   /* Fixed rem widths, never ch/em: the header uses a smaller font than the rows, and ch would make
      its columns narrower than the cells below. */
-  grid-template-columns: minmax(0, 1fr) repeat(5, 2.75rem) 4.5rem;
+  grid-template-columns: minmax(0, 1fr) repeat(5, 2.75rem) 4.5rem 7.5rem;
   align-items: center;
   gap: var(--space-2);
   min-block-size: 34px;
@@ -1597,6 +1818,20 @@ abbr.palette-cap {
 }
 .palette-row .num {
   text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+/* The cap policy and price settings: their own block under the cards, same gap as above them. */
+.spend-policy {
+  margin-block-start: var(--space-6);
+  border-block-start: 1px solid var(--line);
+}
+.palette-fact {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-block-start: 1px solid var(--line);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .palette-group {
   padding: var(--space-3) var(--space-4) var(--space-1);
@@ -2277,6 +2512,11 @@ abbr.palette-cap {
 }
 .status-button:hover {
   color: var(--ink);
+}
+/* Spend sits at the far end of the bar, apart from the provider dots. */
+.status-spend {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
 }
 .dot {
   font-size: 0.75em;

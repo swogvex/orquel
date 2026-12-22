@@ -176,6 +176,7 @@ describe('chat completions adapter', () => {
       tier: 'main' as const,
       params: null,
       free: null,
+      price: null,
     };
     const parts = await collect(
       adapter.send({ ...base, model: 'deepseek-flash', info, effort: 'high' }),

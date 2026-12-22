@@ -2,6 +2,7 @@ import type { AccountInfo, ProviderId } from '@orquel/ipc-contract';
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Activity } from './ChatPanel';
+import { formatUsd } from './format';
 import { errorText, PROVIDERS } from './providers';
 
 type DotState = 'ready' | 'waiting' | 'streaming' | 'error';
@@ -9,7 +10,10 @@ type DotState = 'ready' | 'waiting' | 'streaming' | 'error';
 type Props = {
   accounts: AccountInfo[];
   activity: Partial<Record<ProviderId, Activity>>;
+  /** Spend this month in USD, estimated on this pc; null while unknown, absent in other windows. */
+  spend?: number | null;
   onOpen: () => void;
+  onOpenUsage?: () => void;
 };
 
 /**
@@ -19,8 +23,8 @@ type Props = {
  * All dots share one rhythm: every animation is pinned to the document clock (3.2 s breath = two
  * 1.6 s pulses), so dots added later or changing state never drift apart.
  */
-export function StatusBar({ accounts, activity, onOpen }: Props) {
-  const { t } = useTranslation();
+export function StatusBar({ accounts, activity, spend, onOpen, onOpenUsage }: Props) {
+  const { t, i18n } = useTranslation();
   const bar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     for (const dot of bar.current?.querySelectorAll('.dot') ?? [])
@@ -61,6 +65,16 @@ export function StatusBar({ accounts, activity, onOpen }: Props) {
         <span className="status-item">
           <span aria-hidden="true">○</span> {t('status.noProviders')}
         </span>
+      )}
+      {spend != null && onOpenUsage && accounts.length > 0 && (
+        <button
+          type="button"
+          className="status-item status-button status-spend"
+          title={t('status.spendHint')}
+          onClick={onOpenUsage}
+        >
+          {t('status.spend', { amount: formatUsd(spend, i18n.language) })}
+        </button>
       )}
     </footer>
   );
