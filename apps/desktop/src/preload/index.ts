@@ -3,6 +3,7 @@ import type { BrowserKey, BrowserState, ChatEvent, ToMain } from '@orquel/ipc-co
 import { CH, type OrquelApi } from '../shared/ipc';
 import type { Settings } from '../shared/settings';
 import type { Access } from '../shared/access';
+import type { Updates } from '../shared/updates';
 
 /** Subscribes `cb` to a main → page channel; the unsubscribe returns nothing (no emitter clone). */
 function listen<T>(channel: string, cb: (value: T) => void): () => void {
@@ -58,6 +59,15 @@ const api: OrquelApi = {
       return off;
     },
     onNeeded: (cb) => listen<undefined>(CH.licenceNeeded, () => cb()),
+  },
+  updates: {
+    onChange: (cb) => {
+      const off = listen<Updates>(CH.updatesChanged, cb);
+      void ipcRenderer.invoke(CH.updates).then((u: Updates) => cb(u));
+      return off;
+    },
+    check: () => ipcRenderer.invoke(CH.updatesCheck),
+    plan: (plan) => ipcRenderer.invoke(CH.updatesPlan, plan),
   },
   settings: {
     get: () => ipcRenderer.invoke(CH.getSettings),

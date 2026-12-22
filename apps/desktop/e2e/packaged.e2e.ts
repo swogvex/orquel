@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { UPDATE_PUBLIC_KEY } from '../src/main/update-public-key';
 import type { OrquelApi } from '../src/shared/ipc';
 
 // The packaged app (`pnpm package`), as it is installed: things only true once it is packaged.
@@ -76,6 +77,8 @@ test('the packaged app starts, stores encrypted data and ignores development swi
       ELECTRON_RENDERER_URL: 'http://127.0.0.1:9/',
       NODE_OPTIONS: '--require=./does-not-exist.js',
       ORQUEL_TEST_HELLO: 'verified',
+      ORQUEL_TEST_UPDATES: 'C:/does-not-exist.yml',
+      ORQUEL_TEST_UPDATE_KEY: 'not-a-key',
     },
     ['--inspect=0'],
   );
@@ -86,6 +89,11 @@ test('the packaged app starts, stores encrypted data and ignores development swi
   expect(backups.filter((b) => b.reason === 'manual')).toHaveLength(1);
   expect(readFileSync(join(userData, 'orquel.db')).subarray(0, 6).toString()).not.toBe('SQLite');
   expect(output()).not.toContain('Debugger listening');
+  // The update key is the one built in, never the test's.
+  const update = await page.evaluate(
+    `new Promise((resolve) => window.orquel.updates.onChange((u) => resolve(u.state)))`,
+  );
+  expect(update).toBe(UPDATE_PUBLIC_KEY ? 'idle' : 'off');
 });
 
 test('the exe cannot be used as a plain Node to run other code', async () => {
@@ -126,10 +134,10 @@ test('the installer stays under its 120 MB budget', () => {
   expect(statSync(installer()).size).toBeLessThan(120 * 1024 * 1024);
 });
 
-test('installs for this user, starts, and uninstalls without touching the data', async () => {
+test('installs for this user, updates in place, and uninstalls without touching the data', async () => {
   // It changes the PC it runs on, so only on CI, where Windows is new each time.
   test.skip(!process.env['CI'], 'installs the app: CI only');
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const home = join(process.env['LOCALAPPDATA'] ?? '', 'Programs/orquel');
   expect(spawnSync(installer(), ['/S'], { timeout: 90_000 }).status).toBe(0);
   const exe = join(home, 'orquel.exe');
@@ -146,9 +154,23 @@ test('installs for this user, starts, and uninstalls without touching the data',
   mkdirSync(data, { recursive: true });
   writeFileSync(join(data, 'keep.txt'), 'mine');
 
+  // An update, the way the app starts it once it has closed: silent, and it opens the app again.
+  const cache = join(process.env['LOCALAPPDATA'] ?? '', 'orquel-updater');
+  const isRunning = () =>
+    spawnSync('tasklist', ['/FI', 'IMAGENAME eq orquel.exe', '/NH'], { encoding: 'utf8' }).stdout;
+  expect(isRunning()).not.toContain('orquel.exe');
+  spawnSync(installer(), ['--updated', '/S', '--force-run'], { timeout: 90_000 });
+  await expect.poll(isRunning, { timeout: 60_000 }).toContain('orquel.exe');
+  expect(spawnSync('reg', ['query', PROTOCOL]).status).toBe(0);
+  expect(readFileSync(join(data, 'keep.txt'), 'utf8')).toBe('mine');
+  expect(existsSync(cache)).toBe(true);
+  spawnSync('taskkill', ['/F', '/T', '/IM', 'orquel.exe']);
+  await expect.poll(isRunning).not.toContain('orquel.exe');
+
   // The uninstaller copies itself elsewhere and returns at once, so wait for its result.
   spawnSync(join(home, 'Uninstall orquel.exe'), ['/S'], { timeout: 60_000 });
   await expect.poll(() => existsSync(exe), { timeout: 60_000 }).toBe(false);
   await expect.poll(() => spawnSync('reg', ['query', PROTOCOL]).status).not.toBe(0);
   expect(readFileSync(join(data, 'keep.txt'), 'utf8')).toBe('mine');
+  expect(existsSync(cache)).toBe(false);
 });

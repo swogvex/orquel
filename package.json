@@ -20,7 +20,9 @@
     "e2e": "pnpm build && playwright test",
     "bench": "node scripts/bench-idle.mjs",
     "licence:keygen": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/licence.mjs keygen",
-    "licence:issue": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/licence.mjs issue"
+    "licence:issue": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/licence.mjs issue",
+    "update:keygen": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/update.mjs keygen",
+    "update:sign": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/update.mjs sign"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

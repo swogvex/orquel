@@ -70,12 +70,14 @@ import type {
   TaskList,
   TestInput,
   TestResult,
+  UpdatePlan,
 } from '@orquel/ipc-contract';
 import type { Settings, SettingsPatch } from './settings';
 import type { HelloResult } from './lock';
 import type { About, ActivateResult } from './licence';
 import type { Notice } from './notice';
 import type { Access } from './access';
+import type { InstallResult, Updates } from './updates';
 
 /** IPC channel names; the only messages main accepts from the renderer. */
 export const CH = {
@@ -196,6 +198,10 @@ export const CH = {
   access: 'access:get',
   accessChanged: 'access:changed',
   licenceNeeded: 'licence:needed',
+  updates: 'updates:get',
+  updatesChanged: 'updates:changed',
+  updatesCheck: 'updates:check',
+  updatesPlan: 'updates:plan',
   fromWindow: 'window:from-window',
   settingsChanged: 'settings:changed',
   browserRun: 'browser:run',
@@ -248,6 +254,14 @@ export interface OrquelApi {
     onChange(cb: (access: Access) => void): () => void;
     /** Main refused something this window asked for: it needs a licence. */
     onNeeded(cb: () => void): () => void;
+  };
+  /** Settings › updates. Main checks the owner's signature; the page only shows and chooses. */
+  updates: {
+    /** Calls back with the state now and on every change; returns an unsubscribe. */
+    onChange(cb: (updates: Updates) => void): () => void;
+    check(): Promise<void>;
+    /** `now` closes Orquel, installs and opens it again; never with work running (`busy`). */
+    plan(plan: UpdatePlan): Promise<InstallResult>;
   };
   settings: {
     get(): Promise<Settings>;

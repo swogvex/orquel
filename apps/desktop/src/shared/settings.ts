@@ -27,6 +27,7 @@ const CHOICES = {
   notifySound: [true, false],
   lock: [false, true],
   lockMinutes: [5, 15, 30, 60],
+  autoUpdate: [true, false],
   language: ['en', 'es'],
   section: SECTIONS,
 } as const;
@@ -51,6 +52,7 @@ export const DEFAULTS: Omit<Settings, 'language'> = {
   notifySound: false,
   lock: false,
   lockMinutes: 15,
+  autoUpdate: true,
   section: 'conversations',
 };
 

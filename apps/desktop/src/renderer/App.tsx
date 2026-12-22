@@ -27,6 +27,7 @@ import { CloseDialog } from './CloseDialog';
 import { AppLock, useLocked } from './AppLock';
 import { askLicence, useGate } from './access';
 import { LicenceDialog } from './LicenceDialog';
+import { useUpdates } from './UpdatesPage';
 import {
   arrangement,
   MAX_COMPARED_MODELS,
@@ -146,6 +147,7 @@ export function App({ initial }: { initial: Settings }) {
   const [paletteRequest, setPaletteRequest] = useState(0);
   const openPalette = () => setPaletteRequest((n) => n + 1);
   const { free, gate } = useGate();
+  const updates = useUpdates();
   const [layout, change] = useReducer(
     layoutReducer,
     null,
@@ -732,6 +734,13 @@ export function App({ initial }: { initial: Settings }) {
           spend={monthSpend}
           onOpen={() => onChatAction('providers')}
           onOpenUsage={() => onChatAction('usage')}
+          updateReady={
+            updates?.state === 'ready' && !updates.onQuit ? updates.next?.version : undefined
+          }
+          onOpenUpdates={() => {
+            setSettingsPage('updates');
+            update({ section: 'settings' });
+          }}
         />
         {/* Main asks before closing while tasks run (the tray keeps them going if chosen). */}
         <CloseDialog />

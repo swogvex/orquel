@@ -14,6 +14,9 @@ type Props = {
   spend?: number | null;
   onOpen: () => void;
   onOpenUsage?: () => void;
+  /** A newer version is downloaded and waits for a choice. */
+  updateReady?: string | undefined;
+  onOpenUpdates?: () => void;
 };
 
 /**
@@ -23,7 +26,15 @@ type Props = {
  * All dots share one rhythm: every animation is pinned to the document clock (3.2 s breath = two
  * 1.6 s pulses), so dots added later or changing state never drift apart.
  */
-export function StatusBar({ accounts, activity, spend, onOpen, onOpenUsage }: Props) {
+export function StatusBar({
+  accounts,
+  activity,
+  spend,
+  onOpen,
+  onOpenUsage,
+  updateReady,
+  onOpenUpdates,
+}: Props) {
   const { t, i18n } = useTranslation();
   const bar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -65,6 +76,15 @@ export function StatusBar({ accounts, activity, spend, onOpen, onOpenUsage }: Pr
         <span className="status-item">
           <span aria-hidden="true">○</span> {t('status.noProviders')}
         </span>
+      )}
+      {updateReady && (
+        <button
+          type="button"
+          className="status-item status-button status-update"
+          onClick={onOpenUpdates}
+        >
+          <span aria-hidden="true">↑</span> {t('status.update', { version: updateReady })}
+        </button>
       )}
       {spend != null && onOpenUsage && accounts.length > 0 && (
         <button

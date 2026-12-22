@@ -370,6 +370,10 @@ export type ToMain = z.infer<typeof ToMain>;
 export const CloseChoice = z.enum(['cancel', 'stop', 'background']);
 export type CloseChoice = z.infer<typeof CloseChoice>;
 /** A pasted licence key (main checks its signature; the length cap only stops abuse). */
+/** When to install a downloaded update: close now and come back, when Orquel closes, or not. */
+export const UpdatePlan = z.enum(['now', 'quit', 'cancel']);
+export type UpdatePlan = z.infer<typeof UpdatePlan>;
+
 export const LicenceKey = z.string().max(400);
 
 /** Unsent text of a conversation (or of a new one, by the id it will get); '' deletes it. */
@@ -1447,6 +1451,7 @@ export const CoreRequest = z.discriminatedUnion('cmd', [
   z.strictObject({ cmd: z.literal('drafts.save'), ...DraftSave.shape }),
   z.strictObject({ cmd: z.literal('backup.list') }),
   z.strictObject({ cmd: z.literal('backup.create') }),
+  z.strictObject({ cmd: z.literal('backup.beforeUpdate') }),
   z.strictObject({ cmd: z.literal('backup.restore'), id: BackupId }),
   z.strictObject({ cmd: z.literal('backup.delete'), id: BackupId }),
   z.strictObject({ cmd: z.literal('app.recoveryStatus') }),
@@ -1616,6 +1621,7 @@ export const CoreResult = {
   'drafts.save': z.null(),
   'backup.list': z.array(BackupInfo),
   'backup.create': BackupInfo,
+  'backup.beforeUpdate': z.null(),
   'backup.restore': z.null(),
   'backup.delete': z.null(),
   'licence.sync': AccessState,
