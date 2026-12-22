@@ -3,11 +3,13 @@ import OpenAI from 'openai';
 import { mapError } from './openai';
 import { SNAPSHOT, withRegistry } from './registry';
 import {
+  limitsFrom,
   parseArgs,
   ProviderError,
   unknownModel,
   type LoopMessage,
   type ProviderAdapter,
+  type StreamPart,
 } from './types';
 
 /** Ids that name embedding, speech, image or moderation models: they cannot chat. */
@@ -15,6 +17,9 @@ const NOT_CHAT =
   /(embed|rerank|tts|whisper|transcri|speech|moderation|ocr|image-gen|dall-e|imagen|sora|video|audio-preview)/i;
 
 type Raw = Record<string, unknown>;
+/** OpenAI's header names; providers that do not send them simply report no limits. */
+const limits = (headers: Headers) =>
+  limitsFrom(headers, 'x-ratelimit-limit-requests', 'x-ratelimit-limit-tokens');
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null);
 const list = (v: unknown): string[] =>
@@ -163,12 +168,12 @@ export function compatAdapter(fetchImpl: typeof fetch, cfg: CompatConfig): Provi
       try {
         const api = client(key, baseUrl, 0);
         if (cfg.verifyPath) await api.get(cfg.verifyPath, { signal: signal ?? null });
-        const page = await api.models.list({ signal });
+        const { data: page, response } = await api.models.list({ signal }).withResponse();
         const raw: Raw[] = [];
         for await (const m of page) raw.push(m as unknown as Raw);
         const models = (cfg.models ?? ((r) => basicModels(cfg.provider, r)))(raw.slice(0, 2000));
         models.sort((a, b) => a.id.localeCompare(b.id));
-        return { models, limits: null };
+        return { models, limits: limits(response.headers) };
       } catch (error) {
         throw fail(error);
       }
@@ -179,31 +184,36 @@ export function compatAdapter(fetchImpl: typeof fetch, cfg: CompatConfig): Provi
         effort !== null && cfg.effort !== undefined && (info?.efforts.includes(effort) ?? false);
       let stream;
       try {
-        stream = await client(key, baseUrl, 2).chat.completions.create(
-          {
-            model,
-            messages: [
-              ...(system ? [{ role: 'system' as const, content: system }] : []),
-              ...toChat(messages),
-            ],
-            stream: true,
-            ...(tools?.length
-              ? {
-                  tools: tools.map((t) => ({
-                    type: 'function' as const,
-                    function: {
-                      name: t.name,
-                      description: t.description,
-                      parameters: t.parameters,
-                    },
-                  })),
-                }
-              : {}),
-            ...(cfg.usage ? { stream_options: { include_usage: true } } : {}),
-            ...(useEffort && cfg.effort ? cfg.effort(effort) : {}),
-          },
-          { signal },
-        );
+        const res = await client(key, baseUrl, 2)
+          .chat.completions.create(
+            {
+              model,
+              messages: [
+                ...(system ? [{ role: 'system' as const, content: system }] : []),
+                ...toChat(messages),
+              ],
+              stream: true,
+              ...(tools?.length
+                ? {
+                    tools: tools.map((t) => ({
+                      type: 'function' as const,
+                      function: {
+                        name: t.name,
+                        description: t.description,
+                        parameters: t.parameters,
+                      },
+                    })),
+                  }
+                : {}),
+              ...(cfg.usage ? { stream_options: { include_usage: true } } : {}),
+              ...(useEffort && cfg.effort ? cfg.effort(effort) : {}),
+            },
+            { signal },
+          )
+          .withResponse();
+        stream = res.data;
+        const l = limits(res.response.headers);
+        if (l) yield { type: 'limits', limits: l } satisfies StreamPart;
       } catch (error) {
         throw fail(error);
       }

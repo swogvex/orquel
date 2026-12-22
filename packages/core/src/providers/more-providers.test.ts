@@ -194,6 +194,33 @@ describe('chat completions adapter', () => {
     ]);
   });
 
+  it('reads the request and token limits when the provider sends them, none otherwise', async () => {
+    const limited = { 'x-ratelimit-limit-requests': '500', 'x-ratelimit-limit-tokens': '30000' };
+    const adapter = compatAdapter(
+      fakeFetch((url) => {
+        const res =
+          url.pathname === '/models'
+            ? json({ object: 'list', data: [{ id: 'grok-5', object: 'model' }] })
+            : sse([{ choices: [{ index: 0, delta: { content: 'ok' }, finish_reason: 'stop' }] }]);
+        for (const [k, v] of Object.entries(limited)) res.headers.set(k, v);
+        return res;
+      }),
+      { provider: 'xai', baseURL: 'https://api.x.ai/v1' },
+    );
+    expect((await adapter.listModels('xai-test-key')).limits).toMatchObject({
+      requests: 500,
+      tokens: 30_000,
+    });
+    const parts = await collect(adapter.send({ ...base, model: 'grok-5' }));
+    expect(parts[0]).toMatchObject({ type: 'limits', limits: { requests: 500, tokens: 30_000 } });
+
+    const plain = compatAdapter(
+      fakeFetch(() => json({ object: 'list', data: [{ id: 'deepseek-flash' }] })),
+      { provider: 'deepseek', baseURL: 'https://api.deepseek.com' },
+    );
+    expect((await plain.listModels('sk-test')).limits).toBeNull();
+  });
+
   it('reads 402 insufficient balance as no credit', async () => {
     const adapter = compatAdapter(
       fakeFetch(() =>
