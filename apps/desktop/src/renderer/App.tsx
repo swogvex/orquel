@@ -372,9 +372,6 @@ export function App({ initial }: { initial: Settings }) {
     };
   });
   useEffect(() => window.orquel.window.onFromWindow((m) => fromWindow.current(m)), []);
-  // Main asks before closing while tasks run (the tray keeps them going if chosen).
-  const [closeAsk, setCloseAsk] = useState(0);
-  useEffect(() => window.orquel.window.onCloseAsk(setCloseAsk), []);
 
   const providersPage = damaged ? (
     <p className="empty-body">{t('providers.unavailable')}</p>
@@ -714,7 +711,8 @@ export function App({ initial }: { initial: Settings }) {
           onOpen={() => onChatAction('providers')}
           onOpenUsage={() => onChatAction('usage')}
         />
-        <CloseDialog active={closeAsk} onClose={() => setCloseAsk(0)} />
+        {/* Main asks before closing while tasks run (the tray keeps them going if chosen). */}
+        <CloseDialog />
         {connect.open && (
           <ConnectDialog
             initialProvider={connect.provider}

@@ -1,5 +1,5 @@
 import type { CloseChoice } from '@orquel/ipc-contract';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isBackdropClick } from './dialog';
 
@@ -8,21 +8,29 @@ import { isBackdropClick } from './dialog';
  * them and close (they come back as interrupted, ready to resume), or cancel. Cancel has the focus:
  * it is the choice that changes nothing.
  */
-export function CloseDialog({ active, onClose }: { active: number; onClose: () => void }) {
+export function CloseDialog() {
   const { t } = useTranslation();
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
   const choice = useRef<CloseChoice>('cancel');
   const cancel = useRef<HTMLButtonElement>(null);
+  const [active, setActive] = useState(0);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (active > 0 && !dialog?.open) {
-      dialog?.showModal();
-      // showModal would focus the × first; cancel is the safe choice.
-      cancel.current?.focus();
-    }
-  }, [active]);
+  // Opened straight from each ask, not from a state change: a quick second ask can arrive before
+  // the first dialog's close event, and an unchanged count would then never reopen it.
+  useEffect(
+    () =>
+      window.orquel.window.onCloseAsk((count) => {
+        setActive(count);
+        const dialog = ref.current;
+        if (dialog && !dialog.open) {
+          dialog.showModal();
+          // showModal would focus the × first; cancel is the safe choice.
+          cancel.current?.focus();
+        }
+      }),
+    [],
+  );
 
   const pick = (c: CloseChoice) => {
     choice.current = c;
@@ -39,7 +47,6 @@ export function CloseDialog({ active, onClose }: { active: number; onClose: () =
       onClose={() => {
         void window.orquel.window.closeChoice(choice.current);
         choice.current = 'cancel';
-        onClose();
       }}
     >
       <div className="dialog-top">
