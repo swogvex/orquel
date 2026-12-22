@@ -73,6 +73,7 @@ import type {
 } from '@orquel/ipc-contract';
 import type { Settings, SettingsPatch } from './settings';
 import type { HelloResult } from './lock';
+import type { About, ActivateResult } from './licence';
 
 /** IPC channel names; the only messages main accepts from the renderer. */
 export const CH = {
@@ -187,6 +188,8 @@ export const CH = {
   lockUnlock: 'lock:unlock',
   lockEnable: 'lock:enable',
   lockNow: 'lock:now',
+  about: 'app:about',
+  licenceActivate: 'licence:activate',
   fromWindow: 'window:from-window',
   settingsChanged: 'settings:changed',
   browserRun: 'browser:run',
@@ -224,6 +227,12 @@ export interface OrquelApi {
     /** Turns the lock on after one successful Windows Hello check (no lock-out by surprise). */
     enable(): Promise<HelloResult>;
     lockNow(): Promise<void>;
+  };
+  /** Settings › about: the version and the licence on this PC. */
+  about: {
+    get(): Promise<About>;
+    /** Checks the key offline (nothing is sent) and keeps it when it is valid and in date. */
+    activate(key: string): Promise<ActivateResult>;
   };
   settings: {
     get(): Promise<Settings>;

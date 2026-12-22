@@ -49,6 +49,7 @@ import {
   ReviewInput,
   ToMain,
   CloseChoice,
+  LicenceKey,
   ConversationListInput,
   ConversationUpdate,
   ArenaStatsInput,
@@ -96,6 +97,11 @@ import {
 } from '@orquel/ipc-contract';
 import { createBackground, isActive, type Place } from './background';
 import { parseAnswer, verifyHello } from './hello';
+import { maskKey, verifyLicence } from './licence';
+import { LICENCE_PUBLIC_KEY } from './licence-public-key';
+// From the build, not app.getVersion(): that one is Electron's own when main is started by path.
+import { version as APP_VERSION } from '../../package.json';
+import type { ActivateResult, LicenceStatus } from '../shared/licence';
 import { translate } from './i18n';
 import { HELLO_RESULTS, type HelloResult } from '../shared/lock';
 import { randomUUID } from 'node:crypto';
@@ -148,6 +154,23 @@ const trustedOrigins = new Set([APP_ORIGIN, ...(devUrl ? [new URL(devUrl).origin
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const windowFile = () => join(app.getPath('userData'), 'window-state.json');
+const licenceFile = () => join(app.getPath('userData'), 'licence.json');
+// Tests sign their own keys; a packaged app only ever trusts the owner's public key.
+const licencePublicKey = () =>
+  (!app.isPackaged && process.env['ORQUEL_TEST_LICENCE_KEY']) || LICENCE_PUBLIC_KEY;
+
+/** The licence saved on this PC, checked again on every read (an edited file is just "none"). */
+async function savedLicence(): Promise<LicenceStatus> {
+  const saved = await readJson(licenceFile());
+  const key = saved && typeof saved === 'object' ? (saved as { key?: unknown }).key : undefined;
+  const verified = typeof key === 'string' ? verifyLicence(key, licencePublicKey()) : null;
+  if (!verified || typeof key !== 'string') return { state: 'none' };
+  return {
+    state: verified.expired ? 'expired' : 'active',
+    ...verified.licence,
+    masked: maskKey(key),
+  };
+}
 let settings: Settings;
 let core: ReturnType<typeof startCore>;
 let secrets: ReturnType<typeof createSecretStore>;
@@ -316,6 +339,25 @@ function registerIpc() {
     noInput(input);
     if (settings.lock) setLocked(true);
   });
+  onCore(CH.about, async (input) => {
+    noInput(input);
+    return {
+      version: APP_VERSION,
+      ready: licencePublicKey() !== '',
+      licence: await savedLicence(),
+    };
+  });
+  onCore(CH.licenceActivate, async (input): Promise<ActivateResult> => {
+    const key = parse(LicenceKey, input);
+    if (locked) throw new Error('locked');
+    if (!licencePublicKey()) return { ok: false, error: 'notReady' };
+    const verified = verifyLicence(key, licencePublicKey());
+    if (!verified) return { ok: false, error: 'invalid' };
+    // An expired key is not kept: it would replace one that may still work.
+    if (verified.expired) return { ok: false, error: 'expired' };
+    await writeJson(licenceFile(), { key: key.trim(), activatedAt: new Date().toISOString() });
+    return { ok: true, licence: await savedLicence() };
+  });
   onCore(CH.listConversations, async (input) =>
     core.request({ cmd: 'conversations.list', ...parse(ConversationListInput, input) }),
   );
@@ -328,7 +370,21 @@ function registerIpc() {
   // The core writes the file's text; the user picks where it goes (nothing is written otherwise).
   onCore(CH.exportConversation, async (input, sender) => {
     const request = parse(ExportInput, input);
-    const { filename, content } = await core.request({ cmd: 'conversations.export', ...request });
+    const lang = settings.language;
+    const word = (key: string) => translate(lang, `exportFile.${key}`);
+    const { filename, content } = await core.request({
+      cmd: 'conversations.export',
+      ...request,
+      labels: {
+        lang,
+        you: word('you'),
+        model: word('model'),
+        empty: word('empty'),
+        stopped: word('stopped'),
+        cutShort: word('cutShort'),
+        failed: word('failed'),
+      },
+    });
     const win = BrowserWindow.fromWebContents(sender);
     const filters = {
       markdown: [{ name: 'Markdown', extensions: ['md'] }],

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { Settings, SettingsPatch } from '../shared/settings';
 import { arrowFocus } from './keyboard';
 import { StorageView } from './StorageView';
+import { AboutPage } from './AboutPage';
 
 export const SETTINGS_PAGES = [
   'appearance',
@@ -12,6 +13,7 @@ export const SETTINGS_PAGES = [
   'notifications',
   'privacy',
   'storage',
+  'about',
 ] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
@@ -86,6 +88,8 @@ export function SettingsView({
           providers
         ) : page === 'permissions' ? (
           permissions
+        ) : page === 'about' ? (
+          <AboutPage />
         ) : page === 'privacy' ? (
           <PrivacyPage settings={settings} update={update} />
         ) : page === 'notifications' ? (

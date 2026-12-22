@@ -45,6 +45,10 @@ const api: OrquelApi = {
     enable: () => ipcRenderer.invoke(CH.lockEnable),
     lockNow: () => ipcRenderer.invoke(CH.lockNow),
   },
+  about: {
+    get: () => ipcRenderer.invoke(CH.about),
+    activate: (key) => ipcRenderer.invoke(CH.licenceActivate, key),
+  },
   settings: {
     get: () => ipcRenderer.invoke(CH.getSettings),
     set: (patch) => ipcRenderer.invoke(CH.setSettings, patch),

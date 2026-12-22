@@ -17,7 +17,9 @@
     "legacy-scan": "DISABLE_TELEMETRY=1 pnpm dlx modern-web-guidance@1.0.2 legacy-scan .",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm i18n:check && pnpm audit --audit-level=high && pnpm legacy-scan",
     "e2e": "pnpm build && playwright test",
-    "bench": "node scripts/bench-idle.mjs"
+    "bench": "node scripts/bench-idle.mjs",
+    "licence:keygen": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/licence.mjs keygen",
+    "licence:issue": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/licence.mjs issue"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

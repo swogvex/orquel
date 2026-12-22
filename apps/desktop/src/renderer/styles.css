@@ -580,6 +580,47 @@ h1 {
   color: var(--mute);
   font-size: var(--text-11);
 }
+/* A read-only value on the right of a setting row (version, licence state). */
+.setting-value {
+  justify-self: end;
+  color: var(--mute);
+  text-align: end;
+}
+.setting-value[data-state='active'] {
+  color: var(--live);
+}
+.setting-value[data-state='expired'] {
+  color: var(--danger);
+}
+
+/* Settings › about: the key field shows the whole key (no masking while typing, L04 defect 4). */
+.licence-form {
+  display: grid;
+  gap: var(--space-2);
+  padding-block-start: var(--space-6);
+}
+.licence-key {
+  resize: none;
+  line-height: 1.5;
+  word-break: break-all;
+}
+/* One line kept free for the answer, so nothing below moves when it appears. */
+.licence-status {
+  min-block-size: 1lh;
+  color: var(--mute);
+  font-size: var(--text-11);
+}
+.licence-status[data-tone='ok'] {
+  color: var(--live);
+}
+.licence-status[data-tone='bad'] {
+  color: var(--danger);
+}
+.licence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 
 .segmented {
   display: grid;
@@ -688,8 +729,9 @@ h1 {
     justify-self: start;
     max-inline-size: 100%;
   }
-  /* A switch is small: it stays beside its label instead of a line of its own. */
-  .setting:has(> .switch) {
+  /* A switch or a short value is small: it stays beside its label, not on a line of its own. */
+  .setting:has(> .switch),
+  .setting:has(> .setting-value) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 }
@@ -1484,6 +1526,10 @@ h1 {
 }
 .field[aria-invalid='true'] {
   border-color: var(--danger);
+}
+/* Focus must not hide the error: the outline turns red too. */
+.field[aria-invalid='true']:focus-visible {
+  outline-color: var(--danger);
 }
 .field-bare {
   border: 0;

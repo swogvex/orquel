@@ -183,6 +183,41 @@
         "hint": "también en el menú de la bandeja",
         "button": "bloquear ahora"
       }
+    },
+    "about": {
+      "title": "acerca de",
+      "subtitle": "la versión de orquel en este pc y su licencia.",
+      "version": {
+        "label": "versión",
+        "beta": "{version} · beta"
+      },
+      "licence": {
+        "label": "licencia",
+        "none": "sin licencia en este pc",
+        "noneHint": "la beta es gratis hasta el lanzamiento: aún no necesitas licencia. después, orquel será de pago único.",
+        "active": "activa · {kind}",
+        "expired": "terminó el {date}",
+        "expiredHint": "orquel sigue funcionando durante la beta. añade una clave nueva abajo.",
+        "forever": "no caduca",
+        "until": "válida hasta el {date}",
+        "issued": "emitida el {date}",
+        "kind": {
+          "personal": "licencia personal",
+          "gift": "licencia regalada"
+        }
+      },
+      "key": {
+        "label": "clave de licencia",
+        "hint": "empieza por ORQL. pégala entera, tal como llegó en el email.",
+        "activate": "activar en este pc",
+        "checking": "comprobando…",
+        "done": "activada: {kind}",
+        "invalid": "esta clave no es válida. vuelve a copiarla entera: empieza por ORQL.",
+        "expired": "esta clave ha terminado. pide una nueva.",
+        "notReady": "esta versión aún no puede comprobar licencias.",
+        "empty": "pega primero una clave."
+      },
+      "offline": "se comprueba solo en este pc: no se envía nada y sigue funcionando sin conexión."
     }
   },
   "recovery": {
@@ -1751,5 +1786,13 @@
     "tasks": "{count, plural, =0 {ninguna tarea en curso} one {# tarea sigue en marcha en segundo plano} other {# tareas siguen en marcha en segundo plano}}",
     "approvals": "{count, plural, one {# aprobación te espera} other {# aprobaciones te esperan}}",
     "footer": "se bloquea tras {minutes} min sin uso · ajustes › privacidad"
+  },
+  "exportFile": {
+    "you": "tú",
+    "model": "modelo",
+    "empty": "(vacío)",
+    "stopped": "detenida",
+    "cutShort": "cortada: la respuesta llegó al límite de longitud del modelo",
+    "failed": "falló"
   }
 }
