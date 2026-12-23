@@ -101,6 +101,29 @@ test('the packaged app starts, stores encrypted data and ignores development swi
   expect(update).toBe(UPDATE_PUBLIC_KEY ? 'idle' : 'off');
 });
 
+// Started from a terminal or by a test, a program inherits its output; from the Start menu there is
+// none, and 0.1.0-beta.1 first closed at once there. Windows' own service starts it the same way.
+test('opens without a terminal, as from the Start menu, and stores its data', async () => {
+  const userData = temp();
+  writeFileSync(join(userData, 'settings.json'), JSON.stringify({ autoUpdate: false }));
+  const command = `"${EXE}" "--user-data-dir=${userData}"`;
+  const { stdout } = spawnSync('powershell', [
+    '-NoProfile',
+    '-Command',
+    `(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='${command}'}).ProcessId`,
+  ]);
+  const pid = Number(stdout.toString());
+  expect(pid).toBeGreaterThan(0);
+  try {
+    // Written by the core process once the key is safe on disk (~10 s on a first start).
+    await expect
+      .poll(() => existsSync(join(userData, 'orquel.db')), { timeout: 40_000 })
+      .toBe(true);
+  } finally {
+    spawnSync('taskkill', ['/F', '/T', '/PID', String(pid)]);
+  }
+});
+
 test('the exe cannot be used as a plain Node to run other code', async () => {
   const proof = join(temp(), 'ran.txt');
   const script = `require('fs').writeFileSync(${JSON.stringify(proof)}, 'ran')`;
