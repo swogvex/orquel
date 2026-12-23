@@ -194,7 +194,8 @@ test('a crash with intact data shows a notice that can be dismissed', async () =
   await expect.poll(() => existsSync(join(dir, 'backups'))).toBe(true);
   // A real crash: every Orquel process dies at once, with no clean shutdown.
   stopStrays(dir);
-  await new Promise((r) => setTimeout(r, 500));
+  // Windows removes Chromium's lock file once the last process is gone.
+  await expect.poll(() => existsSync(join(dir, 'lockfile')), { timeout: 20_000 }).toBe(false);
 
   const { app, page } = await launch(dir);
   const notice = page.getByRole('region', { name: 'the last session did not close properly' });
