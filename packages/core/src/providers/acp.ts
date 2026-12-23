@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ModelInfo } from '@orquel/ipc-contract';
+import { startToolServer, TOOL_SERVER, type ToolServer } from '../agent/tool-server';
 import {
   afterExit,
   CLIS,
@@ -21,7 +22,8 @@ import { ProviderError, unknownModel, type ProviderAdapter, type StreamPart } fr
  * External agent over the Agent Client Protocol (agentclientprotocol.com): JSON-RPC on the CLI's
  * stdin/stdout. The CLI lists the models the user's own plan allows (`session/new`), answers a prompt
  * in chunks, and reports token usage. Orquel runs one fresh session per answer, offers no file system
- * or terminal to the agent, and turns down every permission request, so it stays a chat.
+ * or terminal to the agent, and turns down every permission request but those for Orquel's own tools
+ * (which ask by Orquel's rules).
  */
 export interface AcpAgent {
   provider: CliProvider;
@@ -34,6 +36,15 @@ export interface AcpAgent {
    * request) and will not send a prompt if the agent does not confirm it.
    */
   askMode?: string;
+  /** How this CLI takes Orquel's tools; without it (never seen working) it stays a chat. */
+  tools?: {
+    /** Flags with the tools' names, instead of `noToolArgs`. */
+    args?: (names: string[]) => string[];
+    /** Whether a permission request is for one of Orquel's tools, by what the CLI itself reports. */
+    isOurs?: (call: { name?: unknown; kind?: unknown }, names: string[]) => boolean;
+  };
+  /** Flags for an answer without tools. */
+  noToolArgs?: readonly string[];
   /** Settings passed as variables, for CLIs that turn their tools off only in config. */
   env?: Readonly<Record<string, string>>;
 }
@@ -47,7 +58,6 @@ export const COPILOT: AcpAgent = {
   provider: 'copilot',
   args: [
     '--acp',
-    '--available-tools',
     '--no-custom-instructions',
     '--disable-builtin-mcps',
     '--disable-client-telemetry',
@@ -59,6 +69,13 @@ export const COPILOT: AcpAgent = {
     '--deny-tool=memory',
   ],
   modelArgs: (model) => ['--model', model],
+  noToolArgs: ['--available-tools'],
+  tools: {
+    args: (names) => [
+      `--available-tools=${names.map((n) => `${TOOL_SERVER}-${n}`).join(',')}`,
+      `--allow-tool=${TOOL_SERVER}`,
+    ],
+  },
 };
 
 /**
@@ -71,6 +88,10 @@ export const ANTIGRAVITY: AcpAgent = {
   provider: 'antigravity',
   args: ['acp', '--disable-telemetry'],
   askMode: 'default',
+  tools: {
+    isOurs: ({ name, kind }, names) =>
+      kind === 'other' && names.some((n) => name === `mcp_${TOOL_SERVER}_${n}`),
+  },
 };
 
 /** Mistral Vibe's own ACP server (`vibe-acp` 3.2.1, winget MistralAI.MistralVibe.ACP), signed in with the user's plan. */
@@ -85,6 +106,7 @@ export const VIBE: AcpAgent = {
 };
 
 /** Kimi Code 2.9.0 (`kimi acp`, read 2026-12-05): models and thinking as config options; `default` = manual approvals. */
+// No tools yet: it connects to Orquel's server, but no answer could be checked (plan without access).
 export const KIMI: AcpAgent = { provider: 'kimi', args: ['acp'], askMode: 'default' };
 
 /** How long a CLI may take to start and open a session before Orquel stops it. */
@@ -106,6 +128,7 @@ class Rpc {
     private readonly child: ChildProcess,
     onNotify: (method: string, params: Record<string, unknown>) => void,
     private readonly stderr: () => string = () => '',
+    private readonly isOurs: (call: Record<string, unknown>) => boolean = () => false,
   ) {
     child.stdin?.on('error', () => {});
     this.done = (async () => {
@@ -137,13 +160,25 @@ class Rpc {
     this.child.stdin?.write(JSON.stringify({ jsonrpc: '2.0', method, params }) + '\n');
   }
 
-  /** The agent asking us something: permissions are refused, anything else is not offered. */
+  /** The agent asking us something: only Orquel's own tools may run, anything else is not offered. */
   private answer(id: unknown, method: string, params: unknown) {
+    const { toolCall, options } = (params ?? {}) as {
+      toolCall?: Record<string, unknown>;
+      options?: { optionId?: unknown; kind?: unknown }[];
+    };
+    // Saying no lets it go on and answer; "cancelled" would end the answer there.
+    const kind = toolCall && this.isOurs(toolCall) ? 'allow_once' : 'reject_once';
+    const choice = (Array.isArray(options) ? options : []).find((o) => o.kind === kind);
     const reply =
       method === 'session/request_permission'
-        ? { result: { outcome: { outcome: 'cancelled' } } }
+        ? {
+            result: {
+              outcome: choice
+                ? { outcome: 'selected', optionId: choice.optionId }
+                : { outcome: 'cancelled' },
+            },
+          }
         : { error: { code: -32601, message: 'not offered' } };
-    void params;
     this.child.stdin?.write(JSON.stringify({ jsonrpc: '2.0', id, ...reply }) + '\n');
   }
 }
@@ -224,6 +259,7 @@ async function open(
   onNotify: (m: string, p: Record<string, unknown>) => void,
   onChild: (child: ChildProcess) => void = () => {},
   signal?: AbortSignal,
+  ours?: { server: ToolServer; names: string[] },
 ) {
   let child: ChildProcess;
   try {
@@ -243,7 +279,12 @@ async function open(
   child.stderr?.on('data', (c: Buffer) => {
     stderr = (stderr + c.toString('utf8')).slice(-600);
   });
-  const rpc = new Rpc(child, onNotify, () => stderr);
+  const rpc = new Rpc(
+    child,
+    onNotify,
+    () => stderr,
+    (call) => !!ours && (agent.tools?.isOurs?.(call, ours.names) ?? false),
+  );
   const call = (method: string, params: unknown) =>
     Promise.race([rpc.call(method, params), missing]);
   // Setup has a time limit and obeys stop/pause; a CLI that fails or hangs here is stopped, never left running.
@@ -267,7 +308,19 @@ async function open(
       limit,
     ]);
     const session = (await Promise.race([
-      call('session/new', { cwd, mcpServers: [] }),
+      call('session/new', {
+        cwd,
+        mcpServers: ours
+          ? [
+              {
+                type: 'http',
+                name: TOOL_SERVER,
+                url: ours.server.url,
+                headers: [{ name: 'Authorization', value: `Bearer ${ours.server.token}` }],
+              },
+            ]
+          : [],
+      }),
       limit,
     ])) as Session;
     if (typeof session?.sessionId !== 'string')
@@ -335,7 +388,7 @@ export function acpAdapter(
 
   return {
     async listModels(_key, signal) {
-      const conn = await open(agent, spawner, cwd(), [], () => {});
+      const conn = await open(agent, spawner, cwd(), [...(agent.noToolArgs ?? [])], () => {});
       const stop = () => killTree(conn.child);
       signal?.addEventListener('abort', stop, { once: true });
       try {
@@ -346,16 +399,22 @@ export function acpAdapter(
       }
     },
 
-    async *send({ model, effort, messages, signal, system }) {
+    async *send({ model, effort, messages, signal, system, tools, callTool }) {
       if (!SAFE_MODEL.test(model)) throw ProviderError.of('not_found');
       const turn = queue.then(() => undefined);
       let release = () => {};
       queue = new Promise<void>((r) => (release = r));
+      let server: ToolServer | null = null;
       try {
         await turn;
         if (signal.aborted) return;
-        yield* answer(agent, spawner, cwd(), model, effort, toPrompt(messages, system), signal);
+        if (agent.tools && tools?.length && callTool)
+          server = await startToolServer(tools, callTool);
+        const ours = server ? { server, names: (tools ?? []).map((t) => t.name) } : undefined;
+        const prompt = toPrompt(messages, system);
+        yield* answer(agent, spawner, cwd(), model, effort, prompt, signal, ours);
       } finally {
+        server?.close();
         release();
       }
     },
@@ -370,6 +429,7 @@ async function* answer(
   effort: string | null,
   prompt: string,
   signal: AbortSignal,
+  ours?: { server: ToolServer; names: string[] },
 ): AsyncGenerator<StreamPart> {
   // Chunks arrive as notifications; they are handed out in order as the generator is read.
   const parts: StreamPart[] = [];
@@ -392,7 +452,10 @@ async function* answer(
       agent,
       spawner,
       runDir,
-      agent.modelArgs?.(model) ?? [],
+      [
+        ...(ours ? (agent.tools?.args?.(ours.names) ?? []) : (agent.noToolArgs ?? [])),
+        ...(agent.modelArgs?.(model) ?? []),
+      ],
       (method, params) => {
         if (method !== 'session/update') return;
         const u = params['update'] as
@@ -406,6 +469,7 @@ async function* answer(
       },
       (c) => (child = c),
       signal,
+      ours,
     );
   } catch (error) {
     removeRun();

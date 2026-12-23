@@ -238,10 +238,10 @@ describe('skill precedence', () => {
     expect(turn?.context?.skills[0]?.name).toBe('style');
   });
 
-  it('sends nothing extra when no skill applies', async () => {
+  it('mentions no skill when none applies', async () => {
     const { send, systems, events } = setup();
     await send();
-    expect(systems[0]).toBeUndefined();
+    expect(systems[0]).not.toMatch(/skill/i);
     expect(events.some((e) => e.type === 'context')).toBe(false);
   });
 });

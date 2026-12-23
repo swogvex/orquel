@@ -124,12 +124,12 @@ export function openSignIn(provider: ProviderId, now = Date.now()): void {
 
 /** One prompt from the whole conversation: the CLI keeps no session of ours, so it gets the history each time. */
 export function toPrompt(loop: LoopMessage[], system?: string): string {
-  // CLIs are never offered Orquel's tools, so only plain messages reach them.
+  // A CLI runs its own tool loop (tool-server.ts), so only plain messages reach it from here.
   const messages = loop.filter(
     (m): m is ChatMessage => m.role === 'user' || m.role === 'assistant',
   );
-  // A CLI has no system field of ours: the user's instructions lead the prompt (the chat says so).
-  const lead = system ? `Instructions from the user's Orquel skills:\n\n${system}\n\n---\n\n` : '';
+  // A CLI has no system field of ours: the instructions lead the prompt (the chat says so).
+  const lead = system ? `Instructions for this chat:\n\n${system}\n\n---\n\n` : '';
   if (messages.length === 1) return lead + (messages[0]?.content ?? '');
   // shortcut: the history travels as a transcript; switch to `--resume` sessions if answers suffer.
   const turns = messages.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`);

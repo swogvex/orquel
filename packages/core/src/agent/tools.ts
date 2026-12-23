@@ -133,6 +133,8 @@ export interface ToolRun {
   runId: string;
   signal: AbortSignal;
   untrusted: boolean;
+  /** The model has read this person's files or a command's output: opening a page then asks. */
+  private?: boolean;
   /** The model changed a file in this run: listed commands (which may run project scripts) ask. */
   wrote: boolean;
   /** Each change of a call's state, for the chat. */
@@ -317,10 +319,10 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
             e.kind === 'dir' ? `${e.name}/` : e.kind === 'link' ? `${e.name} (link)` : e.name,
           )
           .join('\n') + (truncated ? '\n… more entries not shown' : '');
-      run.untrusted = true;
+      run.untrusted = run.private = true;
     } else if (tool === 'read_file') {
       answer = readText(run.project, step.path);
-      run.untrusted = true;
+      run.untrusted = run.private = true;
     } else if (tool === 'write_file') {
       writeText(run.project, step.path, content, keep);
       run.wrote = true;
@@ -343,7 +345,7 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
       );
       // A command may change anything in the folder, and its output is text from outside.
       run.wrote = true;
-      run.untrusted = true;
+      run.untrusted = run.private = true;
       step.exitCode = result.exitCode;
       step.output = result.output.slice(-20_000);
       if (run.signal.aborted) throw new CoreError('failed');

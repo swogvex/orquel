@@ -8,8 +8,8 @@ import type { SendRequest, StreamPart } from './types';
 
 /** A fake Codex: per command, the lines it prints and its exit code. */
 function fakeCodex(script: (args: string[]) => { lines: string[]; code?: number } | 'missing') {
-  const calls: { args: string[]; stdin: string }[] = [];
-  const spawner: Spawner = (_bin, args) => {
+  const calls: { args: string[]; stdin: string; env?: Readonly<Record<string, string>> }[] = [];
+  const spawner: Spawner = (_bin, args, _cwd, env) => {
     const child = new EventEmitter() as ChildProcess & EventEmitter;
     const stdout = new PassThrough();
     const stdin = new PassThrough();
@@ -21,7 +21,7 @@ function fakeCodex(script: (args: string[]) => { lines: string[]; code?: number 
       signalCode: null,
       pid: undefined,
     });
-    const call = { args, stdin: '' };
+    const call = { args, stdin: '', ...(env ? { env } : {}) };
     calls.push(call);
     stdin.on('data', (c: Buffer) => (call.stdin += c.toString()));
     const out = script(args);
@@ -110,6 +110,23 @@ describe('codex cli', () => {
     await expect(codexAdapter(() => '.', none.spawner).listModels(null)).rejects.toMatchObject({
       info: { kind: 'unavailable' },
     });
+  });
+
+  it("gets orquel's tools, with the token out of the command line", async () => {
+    const { spawner, calls } = fakeCodex(() => ({ lines: ok }));
+    const tools = [{ name: 'read_file', description: 'Reads', parameters: { type: 'object' } }];
+    const callTool = () => Promise.resolve('text');
+    await collect(codexAdapter(() => '.', spawner).send(req({ tools, callTool })));
+    const { args, env } = calls[0] ?? { args: [] as string[] };
+    expect(args.some((a) => /^mcp_servers\.orquel\.url="http:\/\/127\.0\.0\.1:/.test(a))).toBe(
+      true,
+    );
+    expect(args).toContain('mcp_servers.orquel.default_tools_approval_mode="approve"');
+    expect(args[args.indexOf('shell_tool') - 1]).toBe('--disable'); // its own stay off
+    expect(args.at(-1)).toBe('-');
+    const token = env?.['ORQUEL_TOOLS_TOKEN'] ?? '';
+    expect(token).toHaveLength(64);
+    expect(args.join(' ')).not.toContain(token);
   });
 
   it('answers with every tool off, read-only, nothing saved, the prompt on stdin', async () => {

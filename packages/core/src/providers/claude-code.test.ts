@@ -9,9 +9,9 @@ import { ProviderError, type SendRequest, type StreamPart } from './types';
 /** A fake CLI: records its arguments and stdin, then prints `lines` (or fails to start). */
 function fakeCli(
   script: (args: string[]) => string[] | 'missing',
-  calls: { args: string[]; stdin: string }[] = [],
+  calls: { args: string[]; stdin: string; env?: Readonly<Record<string, string>> }[] = [],
 ) {
-  const spawner: Spawner = (_bin, args) => {
+  const spawner: Spawner = (_bin, args, _cwd, env) => {
     const child = new EventEmitter() as ChildProcess & EventEmitter;
     const stdout = new PassThrough();
     const stdin = new PassThrough();
@@ -24,7 +24,7 @@ function fakeCli(
       signalCode: null,
       pid: undefined,
     });
-    const call = { args, stdin: '' };
+    const call = { args, stdin: '', ...(env ? { env } : {}) };
     calls.push(call);
     stdin.on('data', (c: Buffer) => (call.stdin += c.toString()));
     const out = script(args);
@@ -121,9 +121,33 @@ describe('claude code cli', () => {
         '--strict-mcp-config',
       ]),
     );
-    expect(args.slice(-4)).toEqual(['--model', 'sonnet', '--effort', 'high']);
+    expect(args.slice(-5)).toEqual(['--model', 'sonnet', '--effort', 'high', '--safe-mode']);
+    expect(args).not.toContain('--mcp-config');
     expect(args).not.toContain('hi'); // never on the command line
     expect(stdin).toBe('hi');
+  });
+
+  it("gets orquel's tools and nothing else, with the token out of the command line", async () => {
+    const { spawner, calls } = fakeCli(() => [result()]);
+    const tools = [{ name: 'read_file', description: 'Reads', parameters: { type: 'object' } }];
+    const callTool = () => Promise.resolve('text');
+    await collect(claudeCodeAdapter(() => '.', spawner).send(req({ tools, callTool })));
+    const { args, env } = calls[0] ?? { args: [] as string[] };
+    const after = (flag: string) => args[args.indexOf(flag) + 1];
+    expect(after('--tools')).toBe(''); // its own stay off
+    expect(args).toContain('--strict-mcp-config');
+    expect(after('--setting-sources')).toBe('');
+    expect(after('--allowedTools')).toBe('mcp__orquel');
+    expect(args).not.toContain('--safe-mode'); // it would refuse our server
+    const config = after('--mcp-config') ?? '';
+    const server = (JSON.parse(config) as { mcpServers: Record<string, { url: string }> })
+      .mcpServers['orquel'];
+    expect(server?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+    const token = env?.['ORQUEL_TOOLS_TOKEN'] ?? '';
+    expect(token).toHaveLength(64);
+    expect(args.join(' ')).not.toContain(token);
+    // The server is gone with the answer.
+    await expect(fetch(server?.url ?? '')).rejects.toThrow();
   });
 
   it('never turns a page value into a flag', async () => {
@@ -221,9 +245,9 @@ describe('cli environment and prompt', () => {
     expect(p).toContain('User: I am Ana\n\nAssistant: Hi Ana\n\nUser: name?');
   });
 
-  it('puts the skills first, as a CLI has no system field of ours', () => {
+  it('puts the instructions first, as a CLI has no system field of ours', () => {
     const p = toPrompt([{ role: 'user', content: 'hi' }], 'Be brief.');
-    expect(p.startsWith("Instructions from the user's Orquel skills:\n\nBe brief.")).toBe(true);
+    expect(p.startsWith('Instructions for this chat:\n\nBe brief.')).toBe(true);
     expect(p.endsWith('hi')).toBe(true);
   });
 });

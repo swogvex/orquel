@@ -66,11 +66,13 @@ export function useBrowser() {
   };
   const select = (id: number) => setChosen((c) => ({ ...c, [profile]: id }));
   const [full, setFull] = useState(false);
-  /** The new tab's id, or null when the profile is full or it failed. */
-  const open = () =>
+  /** The new tab's id (on `url`, or empty), or null when the profile is full or it failed. */
+  const open = (url?: string) =>
     window.orquel.browser.run({ type: 'open', profile }).then(
       (id) => {
         setFull(id === null);
+        if (id !== null && url)
+          void window.orquel.browser.run({ type: 'navigate', tab: id, input: url });
         return id;
       },
       () => {

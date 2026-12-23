@@ -57,9 +57,11 @@ export interface SendRequest {
   messages: LoopMessage[];
   effort: string | null;
   signal: AbortSignal;
-  /** Offered only when the model reports tool use and the chat works in a project. */
+  /** What this chat may use: files with a project, pages with the browser, the user's MCP servers. */
   tools?: ToolSpec[];
-  /** Instructions from the user's skills (and memory); a CLI gets them at the top of its prompt. */
+  /** Runs one of `tools` with every rule and approval, for a CLI that keeps its own tool loop. */
+  callTool?: (call: ToolCall) => Promise<string>;
+  /** Orquel's own lines, the user's skills and memory; a CLI gets them at the top of its prompt. */
   system?: string | undefined;
 }
 

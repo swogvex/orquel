@@ -80,6 +80,21 @@ describe('browser tools', () => {
     expect(run.flags.untrusted).toBe(true);
   });
 
+  it('asks before opening an address once files were read: it could carry their text away', async () => {
+    const { call, asked, run, acted } = setup(FIELD, 'deny');
+    run.flags.private = true;
+    expect(await call('open_page', { url: 'https://example.com/?q=secret' })).toBe(
+      'refused: the user said no',
+    );
+    expect(asked()[0]).toMatchObject({
+      rule: 'untrusted',
+      path: 'https://example.com/?q=secret',
+    });
+    expect(acted()).toEqual([]);
+    await call('read_page', {}); // the page already open is only read
+    expect(asked()).toHaveLength(1);
+  });
+
   it('never opens other schemes, nor addresses main refuses', async () => {
     const { call, acted } = setup();
     expect(await call('open_page', { url: 'file:///C:/Windows/win.ini' })).toMatch(/^refused/);

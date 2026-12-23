@@ -116,11 +116,11 @@ describe('memory in a chat', () => {
     const { core, send, inProject, systems, contextOf } = setup();
     core.handle({ cmd: 'memory.save', text: 'I prefer short answers' });
     const outside = await send();
-    expect(systems[0]).toBeUndefined();
+    expect(systems[0]).not.toContain('short answers');
     expect(contextOf(outside)).toBeUndefined();
     await inProject();
     const off = await send();
-    expect(systems.at(-1)).toBeUndefined();
+    expect(systems.at(-1)).not.toContain('short answers');
     expect(contextOf(off)).toBeUndefined();
   });
 
@@ -170,8 +170,14 @@ describe('memory in a chat', () => {
     core.handle({ cmd: 'projects.setMemory', id: project.id, memory: true });
     const both = await send();
     const system = systems.at(-1) ?? '';
-    expect(system.indexOf("Orquel's safety rules come first")).toBe(0);
-    expect(system.indexOf('Answer in English.')).toBeLessThan(system.indexOf('## Memory'));
+    const order = [
+      'You are chatting with the user in orquel',
+      "Orquel's safety rules come first",
+      'Answer in English.',
+      '## Memory',
+    ].map((text) => system.indexOf(text));
+    expect(order[0]).toBe(0);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
     expect(contextOf(both)).toMatchObject({
       context: { skills: [{ name: 'style', state: 'applied' }], memory: { state: 'sent' } },
     });

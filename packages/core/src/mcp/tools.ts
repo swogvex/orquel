@@ -23,7 +23,7 @@ export interface McpRun {
   runId: string;
   signal: AbortSignal;
   /** Shared with the answer's other tools: once a result is read, sensitive actions ask. */
-  flags: { untrusted: boolean };
+  flags: { untrusted: boolean; private?: boolean };
   onStep: (step: ToolStep) => void;
 }
 
@@ -129,7 +129,7 @@ export async function runMcpTool(run: McpRun, call: ToolCall): Promise<string> {
   try {
     const result = await callTool(conn, target.tool, args as Record<string, unknown>, run.signal);
     // Whatever a server returns is untrusted from now on.
-    run.flags.untrusted = true;
+    run.flags.untrusted = run.flags.private = true;
     log(decision, result.isError ? 'failed' : 'ok');
     const text = fence(result.text, 'tool');
     return result.isError
