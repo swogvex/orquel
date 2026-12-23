@@ -4,7 +4,7 @@ import { createPublicKey, sign, verify, type KeyObject } from 'node:crypto';
 // Node runs this file straight from the script, so it keeps to erasable TypeScript and imports
 // nothing local.
 //
-// It sits in the release's own update file (beta.yml) and covers everything the app acts on or
+// It sits in the release's own update file (latest.yml) and covers everything the app acts on or
 // shows: version, installer name, its SHA-512 and the notes. Who can publish on GitHub but does not
 // hold the owner's key cannot make an update this app takes.
 

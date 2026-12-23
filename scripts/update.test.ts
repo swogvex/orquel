@@ -42,7 +42,7 @@ it('scripts/update.mjs makes one key and signs a release the app accepts', () =>
   const version = '1.0.0-beta.2';
   const url = `orquel-setup-${version}.exe`;
   const sha512 = createHash('sha512').update('installer').digest('base64');
-  const yml = join(dist, 'beta.yml');
+  const yml = join(dist, 'latest.yml');
   writeFileSync(join(dist, url), 'installer');
   writeFileSync(yml, `version: ${version}\nfiles:\n  - url: ${url}\n    sha512: ${sha512}\n`);
   expect(run('sign', dist)).toContain('not found');
