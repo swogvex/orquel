@@ -109,8 +109,7 @@ test('trial, free mode and the way back with a key', async () => {
       ),
     ).toBe('ok');
     await rail(page, /conversations/).click();
-    await page.getByRole('button', { name: 'browser in this chat' }).click();
-    await send(page, 'in the trial');
+    await send(page, 'in the trial'); // the browser is on in a new chat
     expect(seen.at(-1)?.tools).toContain('open_page');
     expect(JSON.stringify(seen.at(-1)?.messages)).toContain('SECRET-SKILL-TEXT');
     await page.keyboard.press('Control+\\');

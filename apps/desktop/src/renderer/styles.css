@@ -2388,6 +2388,7 @@ abbr.palette-cap {
 }
 .turn {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 .turn-who {
@@ -2431,8 +2432,19 @@ abbr.palette-cap {
   font-size: var(--text-11);
   opacity: 0;
 }
-.turn:is(:hover, :focus-within) .turn-action {
+.turn:is(:hover, :focus-within) > .turn-head .turn-action,
+.md-code-box:is(:hover, :focus-within) .turn-action,
+.turn-action[data-reported] {
   opacity: 1;
+}
+/* The word, not its padding, ends on the lane's edge, like the column under it. */
+.turn-head > .turn-action {
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+/* As wide as the longest word it shows, so "copied" never moves anything. */
+.copy-button {
+  min-inline-size: 11ch;
+  text-align: end;
 }
 .turn-edit {
   display: grid;
@@ -4935,6 +4947,22 @@ abbr.palette-cap {
 .md .md-table {
   margin: 0 0 var(--space-3);
 }
+.md li > :is(ul, ol, p, blockquote, .md-code-box, .md-table) {
+  margin-block: var(--space-1);
+}
+/* In a chat, a line break the model wrote is a line break, and the text fills the panel's lane. */
+.turn .md {
+  min-inline-size: 0;
+  max-inline-size: none;
+  margin-inline: 0;
+}
+.turn .md :is(p, li) {
+  white-space: pre-line;
+}
+.turn .md > :last-child,
+.turn .md > .md-code-box:last-child > .md-code {
+  margin-block-end: 0;
+}
 .md ul,
 .md ol {
   padding-inline-start: var(--space-6);
@@ -4945,6 +4973,7 @@ abbr.palette-cap {
   color: var(--mute);
 }
 .md code {
+  font-family: inherit;
   padding: 0 var(--space-1);
   background: var(--panel);
 }
@@ -4955,6 +4984,16 @@ abbr.palette-cap {
   background: var(--bg);
   font: inherit;
   font-size: var(--text-11);
+}
+.md-code-box {
+  position: relative;
+}
+.md-code-box .copy-button {
+  position: absolute;
+  /* Centred on the first line. */
+  inset-block-start: calc(var(--space-3) + 0.5lh - 12px);
+  inset-inline-end: 1px;
+  background: var(--bg);
 }
 .md-code code {
   padding: 0;
@@ -4979,6 +5018,7 @@ abbr.palette-cap {
   border-block-start: 1px solid var(--line);
 }
 .md-link {
+  color: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
 }

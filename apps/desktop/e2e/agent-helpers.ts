@@ -15,7 +15,7 @@ export type Turn = { call?: { name: string; arguments: Record<string, unknown> }
  * A local Ollama with one model, qwen3:14b, that reports tool use and plays the turns `next` gives
  * (the app reaches it through ORQUEL_OLLAMA_URL). Resolves undefined when the port is taken.
  */
-export const startOllama = (port: number, next: (sent: Sent) => Turn) =>
+export const startOllama = (port: number, next: (sent: Sent) => Turn, tools = true) =>
   new Promise<Server | undefined>((resolve) => {
     const server = createServer((req, res) => {
       let body = '';
@@ -26,7 +26,7 @@ export const startOllama = (port: number, next: (sent: Sent) => Turn) =>
         if (req.url === '/api/tags') return json({ models: [{ name: 'qwen3:14b' }] });
         if (req.url === '/api/show')
           return json({
-            capabilities: ['completion', 'tools'],
+            capabilities: tools ? ['completion', 'tools'] : ['completion'],
             model_info: { 'qwen3.context_length': 40960 },
           });
         if (req.url !== '/api/chat') return res.writeHead(404).end();
@@ -125,8 +125,6 @@ export async function chatWithBrowser(port: number, local: boolean, args: string
       .getByRole('option', { name: /qwen3:14b/ })
       .dblclick();
     const toggle = page.getByRole('button', { name: 'browser in this chat' });
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   } catch (error) {
     await close();

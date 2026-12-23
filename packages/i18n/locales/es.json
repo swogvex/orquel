@@ -864,7 +864,9 @@
       "hintOn": "navegador encendido · el modelo abre páginas en una pestaña propia; enviar un formulario o descargar siempre pregunta",
       "name": "navegador en este chat"
     },
-    "openUsage": "uso y gasto"
+    "openUsage": "uso y gasto",
+    "chatOnly": "este modelo solo conversa: aquí no puede abrir enlaces ni archivos",
+    "emptyAnswer": "el modelo terminó sin escribir una respuesta. vuelve a preguntar o prueba otro modelo."
   },
   "app": {
     "preparing": "preparando el almacenamiento cifrado…",
@@ -1870,5 +1872,12 @@
     "kept": "no se borra nada: lo que configuraste vuelve con tu clave. tu historial, exportar y las copias son siempre gratis.",
     "enterKey": "introducir clave",
     "why": "qué necesita licencia"
+  },
+  "copy": {
+    "copy": "copiar",
+    "copied": "copiado",
+    "failed": "no copiado",
+    "answer": "copiar la respuesta",
+    "code": "copiar el código"
   }
 }

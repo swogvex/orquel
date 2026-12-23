@@ -355,6 +355,15 @@ export function App({ initial }: { initial: Settings }) {
     dispatch({ type: 'open', conversationId: id, inNewTab: false });
     update({ section: 'conversations' });
   };
+  const openLinkNow = useRef<(url: string) => void>(() => {});
+  useEffect(() => {
+    openLinkNow.current = (url) => {
+      // The tab first: the browser page opens an empty one when it finds none.
+      void browser.open(url).then(() => update({ section: 'browser' }));
+    };
+  });
+  // One function for the whole session, so answers already drawn are not drawn again.
+  const openLink = useCallback((url: string) => openLinkNow.current(url), []);
   const openCompare = () =>
     gate(() => {
       update({ section: 'conversations' });
@@ -504,6 +513,7 @@ export function App({ initial }: { initial: Settings }) {
         hidden={section !== 'conversations' || !shown}
         compact={several}
         onArtifact={(artifact) => dispatch({ type: 'openArtifact', artifact })}
+        onLink={openLink}
         actions={
           <>
             {tab.conversationId && (

@@ -228,6 +228,7 @@ test('skills: write, install, version, filter, and reach the model', async () =>
       .getByRole('dialog', { name: 'model' })
       .getByRole('option', { name: /qwen3:14b/ })
       .dblclick();
+    await page.getByRole('button', { name: 'browser in this chat' }).click(); // off: no tools at all
     const box = page.getByRole('combobox', { name: 'message' });
     await box.fill('hello');
     await box.press('Enter');

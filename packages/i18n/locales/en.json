@@ -864,7 +864,9 @@
       "hintOn": "browser on · the model opens pages in a tab of its own; sending a form or downloading always asks",
       "name": "browser in this chat"
     },
-    "openUsage": "usage and spend"
+    "openUsage": "usage and spend",
+    "chatOnly": "this model only chats: it cannot open links or files here",
+    "emptyAnswer": "the model finished without writing an answer. ask again, or try another model."
   },
   "app": {
     "preparing": "preparing encrypted storage…",
@@ -1870,5 +1872,12 @@
     "kept": "nothing is deleted: what you set up comes back with your key. your history, export and backups are always free.",
     "enterKey": "enter a key",
     "why": "what needs a licence"
+  },
+  "copy": {
+    "copy": "copy",
+    "copied": "copied",
+    "failed": "not copied",
+    "answer": "copy the answer",
+    "code": "copy the code"
   }
 }

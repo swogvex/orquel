@@ -16,6 +16,8 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { ApprovalCard } from './ApprovalCard';
 import { ChatField } from './ChatField';
+import { CopyButton } from './CopyButton';
+import { Markdown } from './markdown';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ReviewDialog } from './ReviewDialog';
 import { Obi } from './Obi';
@@ -121,6 +123,8 @@ type Props = {
   actions?: ReactNode;
   /** Opens an answer's HTML or Markdown block in a tab of its own; no previews without it. */
   onArtifact?: ((ref: ArtifactRef) => void) | undefined;
+  /** Opens an address of an answer in the browser; addresses are plain text without it. */
+  onLink?: ((url: string) => void) | undefined;
 };
 
 /** One panel: messages, streaming answers, stop, retry, slash commands and the composer. */
@@ -142,6 +146,7 @@ export function ChatPanel({
   compact = false,
   actions,
   onArtifact,
+  onLink,
 }: Props) {
   const { t } = useTranslation();
   const id = useId();
@@ -163,7 +168,8 @@ export function ChatPanel({
   // Project folders, and the one each conversation (or new chat) works in.
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectOf, setProjectOf] = useState<Record<string, string | null>>({});
-  // Whether each conversation's model may use the browser (its own tab), off unless turned on.
+  // Whether each conversation's model may use the browser (its own tab): on in a new chat, so a link
+  // can be pasted and read; a saved one keeps what it had.
   const [browserOf, setBrowserOf] = useState<Record<string, boolean>>({});
   // The chat's changes waiting in its own worktree (git projects), and the review dialog.
   const [review, setReview] = useState<{
@@ -208,7 +214,7 @@ export function ChatPanel({
   };
   // Free mode: the model gets no browser and no files, so the switch reads off and asks.
   const { free, gate } = useGate();
-  const browserOn = !free && (browserOf[key] ?? false);
+  const browserOn = !free && (browserOf[key] ?? conversationId === null);
   const toggleBrowser = () => {
     const next = !browserOn;
     setBrowserOf((all) => ({ ...all, [key]: next }));
@@ -261,6 +267,25 @@ export function ChatPanel({
   const usable = choice && account ? choice : null;
   const meta = account ? providerOf(account.provider) : undefined;
   const streamId = [...writing].find(([, c]) => c === key)?.[0] ?? null;
+  // The model in use cannot use tools: said before a link or a file is asked of it. Read again after
+  // each answer, which may be what showed it.
+  const [chatOnly, setChatOnly] = useState<string | null>(null);
+  const picked = usable ? `${usable.accountId}:${usable.model}` : null;
+  useEffect(() => {
+    if (!usable || !picked || streamId) return;
+    let stale = false;
+    window.orquel.models.list(usable.accountId).then(
+      (models) => {
+        const lacks = models.find((m) => m.id === usable.model)?.tools === 'unsupported';
+        if (!stale) setChatOnly(lacks ? picked : null);
+      },
+      () => undefined,
+    );
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `picked` stands for the choice
+  }, [picked, streamId]);
   // Obi beside the composer speaks for the conversation on screen.
   const [justFinished, finish] = useJustFinished();
   const answer = turns.findLast((turn) => turn.role === 'assistant');
@@ -477,6 +502,8 @@ export function ChatPanel({
     onActivity(account.provider, { state: 'waiting' });
     stick.current = true;
     const before = turns;
+    // From here the chat is a saved one: it keeps what the switch showed.
+    if (isNew) setBrowserOf((all) => ({ ...all, [conversation]: browserOn }));
     setScreen({ key: conversation, turns: [...history, { ...turn, streamId: sid }], failure: '' });
     window.orquel.chat
       .send({
@@ -490,7 +517,7 @@ export function ChatPanel({
         editOf,
         // A new chat's project goes with its first message (it does not exist before).
         ...(isNew && projectOf[conversation] ? { projectId: projectOf[conversation] } : {}),
-        ...(isNew && !free && browserOf[conversation] ? { browser: true } : {}),
+        ...(isNew && !free ? { browser: browserOn } : {}),
       })
       .then(
         () => {
@@ -737,16 +764,21 @@ export function ChatPanel({
                 className="turn turn-assistant"
                 aria-busy={turn.state === 'streaming'}
               >
-                <p className="turn-who">
-                  <span className={providerOf(turn.provider).tint}>{turn.model}</span>
-                  {turn.state === 'streaming' && (
-                    <span className="live">
-                      {' '}
-                      <span aria-hidden="true">▶</span>{' '}
-                      {t(turn.reasoning && !turn.content ? 'chat.thinking' : 'chat.answering')}
-                    </span>
+                <div className="turn-head">
+                  <p className="turn-who">
+                    <span className={providerOf(turn.provider).tint}>{turn.model}</span>
+                    {turn.state === 'streaming' && (
+                      <span className="live">
+                        {' '}
+                        <span aria-hidden="true">▶</span>{' '}
+                        {t(turn.reasoning && !turn.content ? 'chat.thinking' : 'chat.answering')}
+                      </span>
+                    )}
+                  </p>
+                  {turn.content && turn.state !== 'streaming' && (
+                    <CopyButton text={turn.content} label={t('copy.answer')} />
                   )}
-                </p>
+                </div>
                 {turn.context && turn.context.skills.length > 0 && (
                   <AnswerSkills context={turn.context} />
                 )}
@@ -761,9 +793,16 @@ export function ChatPanel({
                   <ToolSteps steps={turn.steps} projectName={project?.name ?? null} />
                 )}
                 {turn.undoable && turn.id && !turn.streamId && <UndoChanges answerId={turn.id} />}
-                {turn.content && <p className="turn-text">{turn.content}</p>}
+                {turn.content && (
+                  <div className="md">
+                    <Markdown source={turn.content} onLink={onLink} />
+                  </div>
+                )}
                 {onArtifact && turn.id && turn.state === 'done' && !turn.streamId && (
                   <Artifacts text={turn.content} messageId={turn.id} onOpen={onArtifact} />
+                )}
+                {turn.state === 'done' && !turn.content && !turn.streamId && (
+                  <p className="mute small">{t('chat.emptyAnswer')}</p>
                 )}
                 {turn.state === 'cancelled' && <p className="mute small">{t('chat.stopped')}</p>}
                 {turn.state === 'max_tokens' && (
@@ -895,6 +934,10 @@ export function ChatPanel({
             </span>
           ) : reviewNotice ? (
             <p className="composer-hint live small">{reviewNotice}</p>
+          ) : picked && chatOnly === picked ? (
+            <p className="composer-hint attention small truncate" title={t('chat.chatOnly')}>
+              {t('chat.chatOnly')}
+            </p>
           ) : (
             !compact && (
               <p className="composer-hint mute small">
