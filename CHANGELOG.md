@@ -11,6 +11,7 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 - Ready for launch, not active in the beta: 14 days with everything, then a free mode. One chat with any
   model stays free, with no message limit, and so do your history, export and backups; several models at
   once, tasks, and models that act on your PC need a licence. The trial's start stays on your PC.
+- Install guide (INSTALL.md, INSTALL.es.md), and the licence of every component inside the app.
 - Windows installer: installs for your user only, no admin rights, and uninstalling keeps your data. The
   installed app refuses to start if its files were changed and cannot be used to run other code.
 - Integrated browser ([w]): tabs, a personal profile agents never use and one per project for agents,
@@ -49,11 +50,6 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
   place. Neither ever approves or runs anything. The notice for a rejected key counts the tasks that
   failed on it or are waiting. Request and token limits are read from every OpenAI-compatible
   provider that sends them.
-### Fixed
-- A conversation moved back from the archive or restored shows in the list even if you change view at once.
-- A notice no longer stays on top of the buttons of the approval it announces.
-- The app no longer downloads a spellchecker dictionary from Google at its first start: nothing
-  leaves this PC unless you send a message to a provider.
 - Connect AI providers with your own API key: Anthropic (Claude), OpenAI (GPT) and local models with
   Ollama (found automatically, no key). The key is tested before saving and kept encrypted on this PC.
 - Settings › providers: accounts per provider, preferred account, rename, test connection, disconnect,
@@ -84,3 +80,18 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 - The window remembers its size, position and last section, and comes back on screen if a monitor is
   gone.
 - Windows high contrast and keyboard-only use; every control has a screen-reader label.
+### Fixed
+- With thousands of conversations, the list opens about 20 times faster and searching takes half the time.
+- A conversation moved back from the archive or restored shows in the list even if you change view at once.
+- A notice no longer stays on top of the buttons of the approval it announces.
+- The app no longer downloads a spellchecker dictionary from Google at its first start.
+- Every list opens with the same arrow and in the app's own style, chat headers fit with several panels
+  open, and settings, tasks and compare line up at every window size.
+### Security
+- After a model has read a file, a page or a command's output, the listed commands that run the
+  project's own code (tests, builds, linters) ask first. Those that only read (git status, searches) do not.
+- Git never starts a program named in a project's own settings when Orquel makes a chat's copy or runs
+  a listed git command, nor fetches missing objects.
+- Adding an MCP server that runs a program asks in a Windows dialog showing the exact command.
+- A web page opens a new tab only after you click or press a key; `orquel://` links cannot carry app
+  switches; the size limit of an import counts nested zips together.

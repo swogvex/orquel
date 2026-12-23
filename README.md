@@ -64,7 +64,7 @@ pay for. Orquel adds no markup.
 
 ## ── features
 
-`✓` available in the development build · `▸` being built now · `○` planned for 1.0
+Everything here works in the development build.
 
 | | feature | what you get |
 |:-:|---|---|
@@ -75,13 +75,13 @@ pay for. Orquel adds no markup.
 | `✓` | **honest capabilities** | each model shows what it really supports; unknown stays unknown |
 | `✓` | **search & import** | full-text search over every conversation; import your ChatGPT and Claude exports |
 | `✓` | **local & encrypted** | encrypted database, automatic backups, restore, recycle bin for conversations |
-| `▸` | **permission manager** | one set of rules for every model: free, ask or blocked, per project and provider |
-| `▸` | **approvals inbox** | every sensitive action waits for your answer, with the diff or the command in front of you |
-| `▸` | **undo agent changes** | a copy before an agent changes a file; one click puts everything back |
-| `▸` | **activity log** | who did what, when, on which file, under which rule · export to CSV or JSON |
-| `○` | **integrated browser** | isolated profiles; watch the agent act; forms and downloads ask first |
-| `○` | **skills & mcp** | SKILL.md skills and MCP tools shared by every model that supports tools |
-| `○` | **spend & caps** | local spend per key, monthly caps and the limits each provider reports |
+| `✓` | **permission manager** | one set of rules for every model: free, ask or blocked, per project and provider |
+| `✓` | **approvals inbox** | every sensitive action waits for your answer, with the diff or the command in front of you |
+| `✓` | **undo agent changes** | a copy before an agent changes a file; one click puts everything back |
+| `✓` | **activity log** | who did what, when, on which file, under which rule · export to CSV or JSON |
+| `✓` | **integrated browser** | isolated profiles; watch the agent act; forms and downloads ask first |
+| `✓` | **skills & mcp** | SKILL.md skills and MCP tools shared by every model that supports tools |
+| `✓` | **spend & caps** | local spend per key, monthly caps and the limits each provider reports |
 
 <details>
 <summary><b>providers</b></summary>
@@ -105,8 +105,8 @@ through Orquel's permission manager, never through the CLI's own "skip permissio
 
 ## ── install
 
-> `[!]` There is no installer yet. The private beta for Windows 10 and 11 is planned for early 2027,
-> as a per-user installer that needs no admin rights and updates itself from inside the app.
+> `[!]` No version is published yet. The private beta for Windows 10 and 11 is planned for early 2027.
+> The installer needs no admin rights and the app updates itself: [how to install](INSTALL.md).
 
 Until then you can build it yourself to evaluate it:
 
@@ -136,11 +136,11 @@ Then, inside the app:
 
 ## ── roadmap
 
-<p align="center"><img src="assets/readme/roadmap.svg" alt="Roadmap: foundation and models are done, agents are in progress: the task engine is done, permissions and undo come next, then extend and ship" width="100%"></p>
+<p align="center"><img src="assets/readme/roadmap.svg" alt="Roadmap: foundation, models, agents and extend are done; ship is in progress, starting with the private beta" width="100%"></p>
 
 - [x] specification and design
 - [x] foundation · models · workspace · task engine
-- [ ] permissions & undo · browser · skills & mcp · accounts & spend
+- [x] permissions & undo · browser · skills & mcp · accounts & spend
 - [ ] private beta (Windows) — early 2027
 - [ ] public launch
 - [ ] 1.x — desktop control, scheduled tasks, global launcher
@@ -190,10 +190,10 @@ pnpm package    # make the Windows installer (unsigned)
 |---|---|
 | **keys** | sealed with Windows DPAPI for your Windows user · never in plain text, logs or backups |
 | **data** | encrypted database on your disk · no Orquel account · no telemetry |
-| **network** | only the providers you connect and your local runtimes · nothing else is contacted |
+| **network** | the providers, MCP servers and pages you use · GitHub for updates (can be switched off) · [full list](PRIVACY.md) |
 | **agents** | one permission manager · approvals · recycle bin · undo |
 | **web content** | text from pages, files and tools is treated as untrusted and can never widen rights |
-| **updates** | signed and verified before they install (from the beta on) |
+| **updates** | signed by Orquel and verified before they install |
 
 Found a vulnerability? Please read [SECURITY.md](SECURITY.md) and do not open a public issue.
 Accessibility: [ACCESSIBILITY.md](ACCESSIBILITY.md) · privacy: [PRIVACY.md](PRIVACY.md).

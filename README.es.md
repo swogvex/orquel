@@ -64,7 +64,7 @@ Orquel no añade recargo.
 
 ## ── funciones
 
-`✓` disponible en la versión de desarrollo · `▸` en construcción ahora · `○` prevista para la 1.0
+Todo lo de esta tabla funciona en la versión de desarrollo.
 
 | | función | qué te da |
 |:-:|---|---|
@@ -75,13 +75,13 @@ Orquel no añade recargo.
 | `✓` | **capacidades honestas** | cada modelo muestra lo que de verdad admite; lo desconocido se queda en desconocido |
 | `✓` | **buscar e importar** | búsqueda de texto en todas las conversaciones; importa tus exportaciones de ChatGPT y Claude |
 | `✓` | **local y cifrado** | base de datos cifrada, copias automáticas, restaurar y papelera de conversaciones |
-| `▸` | **gestor de permisos** | unas mismas reglas para todos los modelos: libre, preguntar o bloqueado, por proyecto y proveedor |
-| `▸` | **bandeja de aprobaciones** | cada acción delicada espera tu respuesta, con el diff o el comando delante |
-| `▸` | **deshacer cambios del agente** | una copia antes de que un agente cambie un archivo; un clic lo devuelve todo |
-| `▸` | **registro de actividad** | quién hizo qué, cuándo, en qué archivo y con qué regla · exporta a CSV o JSON |
-| `○` | **navegador integrado** | perfiles aislados; ves al agente actuar; formularios y descargas preguntan antes |
-| `○` | **skills y mcp** | skills SKILL.md y herramientas MCP compartidas por todos los modelos que usan herramientas |
-| `○` | **gasto y topes** | gasto local por clave, topes mensuales y los límites que informa cada proveedor |
+| `✓` | **gestor de permisos** | unas mismas reglas para todos los modelos: libre, preguntar o bloqueado, por proyecto y proveedor |
+| `✓` | **bandeja de aprobaciones** | cada acción delicada espera tu respuesta, con el diff o el comando delante |
+| `✓` | **deshacer cambios del agente** | una copia antes de que un agente cambie un archivo; un clic lo devuelve todo |
+| `✓` | **registro de actividad** | quién hizo qué, cuándo, en qué archivo y con qué regla · exporta a CSV o JSON |
+| `✓` | **navegador integrado** | perfiles aislados; ves al agente actuar; formularios y descargas preguntan antes |
+| `✓` | **skills y mcp** | skills SKILL.md y herramientas MCP compartidas por todos los modelos que usan herramientas |
+| `✓` | **gasto y topes** | gasto local por clave, topes mensuales y los límites que informa cada proveedor |
 
 <details>
 <summary><b>proveedores</b></summary>
@@ -106,8 +106,8 @@ del propio CLI.
 
 ## ── instalar
 
-> `[!]` Todavía no hay instalador. La beta privada para Windows 10 y 11 está prevista para principios de
-> 2027, con un instalador por usuario que no pide administrador y se actualiza desde la propia app.
+> `[!]` Todavía no hay ninguna versión publicada. La beta privada para Windows 10 y 11 está prevista para
+> principios de 2027. El instalador no pide administrador y la app se actualiza sola: [cómo instalarla](INSTALL.es.md).
 
 Mientras tanto puedes compilarlo tú para evaluarlo:
 
@@ -138,11 +138,11 @@ Después, dentro de la app:
 
 ## ── hoja de ruta
 
-<p align="center"><img src="assets/readme/roadmap.es.svg" alt="Hoja de ruta: la base y los modelos están hechos, los agentes están en curso: el motor de tareas está hecho y ahora van los permisos y deshacer, después ampliar y publicar" width="100%"></p>
+<p align="center"><img src="assets/readme/roadmap.es.svg" alt="Hoja de ruta: la base, los modelos, los agentes y ampliar están hechos; publicar está en curso y empieza por la beta privada" width="100%"></p>
 
 - [x] especificación y diseño
 - [x] base · modelos · espacio de trabajo · motor de tareas
-- [ ] permisos y deshacer · navegador · skills y mcp · cuentas y gasto
+- [x] permisos y deshacer · navegador · skills y mcp · cuentas y gasto
 - [ ] beta privada (Windows) — principios de 2027
 - [ ] lanzamiento público
 - [ ] 1.x — control del escritorio, tareas programadas, lanzador global
@@ -192,10 +192,10 @@ pnpm package    # crear el instalador de Windows (sin firmar)
 |---|---|
 | **claves** | selladas con DPAPI de Windows para tu usuario · nunca en texto plano, registros ni copias |
 | **datos** | base de datos cifrada en tu disco · sin cuenta de Orquel · sin telemetría |
-| **red** | solo los proveedores que conectas y tus modelos locales · no se contacta nada más |
+| **red** | los proveedores, servidores MCP y páginas que usas · GitHub para actualizar (se puede apagar) · [lista completa](PRIVACY.md) |
 | **agentes** | un único gestor de permisos · aprobaciones · papelera · deshacer |
 | **contenido web** | el texto de páginas, archivos y herramientas se trata como no fiable y nunca amplía permisos |
-| **actualizaciones** | firmadas y verificadas antes de instalarse (desde la beta) |
+| **actualizaciones** | firmadas por Orquel y verificadas antes de instalarse |
 
 ¿Has encontrado una vulnerabilidad? Lee [SECURITY.md](SECURITY.md) y no abras una issue pública.
 Accesibilidad: [ACCESSIBILITY.md](ACCESSIBILITY.md) · privacidad: [PRIVACY.md](PRIVACY.md).
