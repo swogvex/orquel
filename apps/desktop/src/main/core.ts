@@ -69,7 +69,8 @@ export function startCore(
   const child = utilityProcess.fork(join(__dirname, 'core-host.js'), [], {
     serviceName: 'orquel-core',
     // The core's log (stderr) joins main's, so its error causes are visible when diagnosing.
-    stdio: ['ignore', 'inherit', 'pipe'],
+    // Never 'inherit': opened from the Start menu there is no output to inherit, and Chromium aborts.
+    stdio: ['ignore', 'ignore', 'pipe'],
     // The core gets no secrets: only Windows' own folders and the named user variables the provider
     // CLIs it starts need to find their sign-in and settings (Antigravity and Vibe stop without them).
     env: {
