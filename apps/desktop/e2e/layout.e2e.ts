@@ -129,3 +129,43 @@ test('lists, chat headers and permission rows keep their edges at every size', a
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   }
 });
+
+// The real radio behind each option is hidden, not gone. Out of its label it made the whole window
+// scroll when an option low on the page was chosen: the title bar left and a black strip came in.
+test('choosing an option never moves the window', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orquel-e2e-'));
+  const app = await electron.launch({
+    args: [MAIN, `--user-data-dir=${dir}`, '--lang=en-US'],
+  });
+  const page = await app.firstWindow();
+  try {
+    await page.locator('.shell').waitFor();
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.setContentSize(960, 640),
+    );
+    const moved = () =>
+      page.evaluate(() => {
+        const root = document.scrollingElement as Element;
+        const shell = document.querySelector('.shell') as Element;
+        return [root.scrollTop, shell.scrollTop, root.scrollHeight - root.clientHeight];
+      });
+    await page.keyboard.press('Control+,');
+    const sections = page.getByRole('navigation', { name: 'settings sections' });
+    await expect(sections).toBeVisible();
+    for (const section of await sections.getByRole('button').all()) {
+      const name = await section.innerText();
+      await section.click();
+      expect(await moved(), name).toEqual([0, 0, 0]);
+      const groups = page.locator('.settings-column .segmented');
+      for (let i = 0; i < (await groups.count()); i++) {
+        await groups.nth(i).locator('.segment').last().click();
+        expect(await moved(), `${name}, group ${i}`).toEqual([0, 0, 0]);
+        await page.keyboard.press('ArrowLeft');
+        expect(await moved(), `${name}, group ${i} by keyboard`).toEqual([0, 0, 0]);
+      }
+    }
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
