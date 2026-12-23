@@ -9,7 +9,7 @@ coverage/
 !.env.example
 
 # private AI workspace — backed up in a private repo, never public
-docs/
+/docs/
 CLAUDE.md
 START-AQUI.md
 GUIA-APP.md
@@ -32,3 +32,6 @@ Thumbs.db
 .git-private/
 test-results/
 .orquel-projects-*/
+
+next-env.d.ts
+*.tsbuildinfo

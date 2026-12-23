@@ -19,6 +19,7 @@
     "@orquel/core": "workspace:*",
     "@orquel/i18n": "workspace:*",
     "@orquel/ipc-contract": "workspace:*",
+    "@orquel/ui": "workspace:*",
     "@orquel/tokens": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

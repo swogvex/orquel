@@ -163,8 +163,10 @@ Después, dentro de la app:
 ```text
 orquel/
 ├─ apps/desktop            app electron: main · preload · interfaz · proceso core
+├─ apps/web                web: inicio · docs · novedades (en · es)
 ├─ packages/core           proveedores · colas · tareas · permisos · almacenamiento
 ├─ packages/ipc-contract   puente validado entre la interfaz y el core
+├─ packages/ui             lo que comparten la app y la web: Obi · markdown
 ├─ packages/tokens         tokens de diseño
 └─ packages/i18n           en (origen) · es
 ```
@@ -228,8 +230,9 @@ modelos en la nube necesitan internet, como siempre.
 
 <details><summary><b>¿cuánto costará?</b></summary>
 
-Una licencia de pago único, sin suscripción. El precio se anuncia con el lanzamiento público. Los modelos
-se pagan a cada proveedor, como ya haces hoy.
+Nada durante la beta. En el lanzamiento, una licencia de pago único y sin suscripción: 49 $, que suben a
+99 $ cuando termine el periodo de lanzamiento. Un chat con cualquier modelo sigue siendo gratis. Los
+modelos se pagan a cada proveedor, como ya haces hoy.
 </details>
 
 <details><summary><b>¿versión para mac?</b></summary>

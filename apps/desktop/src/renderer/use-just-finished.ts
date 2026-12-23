@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { OBI_DONE_MS } from './obi-state';
+import { OBI_DONE_MS } from '@orquel/ui/obi-state';
 
 /** Obi's "done": `finish()` when an answer ends without error; true for OBI_DONE_MS after. */
 export function useJustFinished() {

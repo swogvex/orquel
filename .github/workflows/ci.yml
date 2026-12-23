@@ -1,5 +1,5 @@
-# Single CI for Orquel. It runs `pnpm check`, the same command you run locally, plus the app build and
-# the end-to-end tests against that build.
+# Single CI for Orquel. It runs `pnpm check`, the same command you run locally, plus the app and
+# website builds and the end-to-end tests against those builds.
 # Runs on pull requests: the pre-push hook covers local pushes, so merging to main runs nothing extra.
 # It also makes the Windows installer and tests the packaged app.
 # On a version tag it runs the same checks and leaves that installer in a DRAFT release, which nobody
@@ -55,6 +55,23 @@ jobs:
           path: release/
           if-no-files-found: error
           retention-days: 7
+
+  # At the same time as the app: the website shares its text, tokens and mascot, not its build.
+  web:
+    if: github.ref_type != 'tag'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm e2e:web
 
   # Apart from the build, so no package script ever runs with permission to write to the repository.
   draft:

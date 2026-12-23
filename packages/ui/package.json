@@ -1,0 +1,22 @@
+{
+  "name": "@orquel/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./markdown": "./markdown.tsx",
+    "./obi": "./obi.tsx",
+    "./obi-state": "./obi-state.ts",
+    "./obi.css": "./obi.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1"
+  }
+}

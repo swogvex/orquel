@@ -7,6 +7,7 @@ export default tseslint.config(
       '**/out/**',
       '**/dist/**',
       '**/node_modules/**',
+      '**/.next/**',
       'docs/**',
       '.claude/**',
       '.github/modernize/**',

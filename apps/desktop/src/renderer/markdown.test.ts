@@ -34,3 +34,9 @@ it('links web addresses only where something opens them, and always shows the ad
   expect(html('https://a.example')).not.toContain('href');
   expect(html('<img src=x onerror=alert(1)>', open)).not.toContain('<img');
 });
+
+it('keeps an escaped bar inside its table cell', () => {
+  expect(html('| a | b |\n|---|---|\n| `x \\| y` | z |')).toContain(
+    '<td><code>x | y</code></td><td>z</td>',
+  );
+});
