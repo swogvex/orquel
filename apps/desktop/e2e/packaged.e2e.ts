@@ -91,6 +91,9 @@ test('the packaged app starts, stores encrypted data and ignores development swi
   expect(backups.filter((b) => b.reason === 'manual')).toHaveLength(1);
   expect(readFileSync(join(userData, 'orquel.db')).subarray(0, 6).toString()).not.toBe('SQLite');
   expect(output()).not.toContain('Debugger listening');
+  // Nothing in an orquel:// link can be read as a switch: the link comes after "--".
+  const command = spawnSync('reg', ['query', `${PROTOCOL}\\shell\\open\\command`, '/ve']);
+  expect(command.stdout.toString()).toMatch(/orquel\.exe" "?--"? "%1"/);
   // The update key is the one built in, never the test's.
   const update = await page.evaluate(
     `new Promise((resolve) => window.orquel.updates.onChange((u) => resolve(u.state)))`,

@@ -438,6 +438,7 @@ function AddServerDialog({
     setState('busy');
     window.orquel.mcp.add(McpAddInput.parse(input)).then(
       (info) => {
+        if (!info) return setState('idle'); // the user said no in Windows' dialog
         onAdded(info);
         close();
       },

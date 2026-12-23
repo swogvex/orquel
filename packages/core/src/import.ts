@@ -193,18 +193,15 @@ export function fromClaude(raw: unknown): ImportedConversation[] {
 }
 
 /** The `conversations*.json` texts in the chosen files: zips (nested zips too) or plain JSON. */
-export function readExportFiles(paths: string[]): string[] {
+export function readExportFiles(paths: string[], max = MAX_IMPORT_BYTES): string[] {
   const texts: string[] = [];
+  let total = 0; // across every file and nested zip
   const fromZip = (bytes: Uint8Array, depth: number) => {
-    let total = 0;
     const entries = unzipSync(bytes, {
       // Only what is needed is inflated; anything else (images, html, other parts) is skipped.
       filter: (f) => {
         const wanted = CONVERSATIONS_JSON.test(f.name) || (depth === 0 && /\.zip$/i.test(f.name));
-        if (
-          wanted &&
-          (f.originalSize > MAX_IMPORT_BYTES || (total += f.originalSize) > MAX_IMPORT_BYTES)
-        )
+        if (wanted && (f.originalSize > max || (total += f.originalSize) > max))
           throw new CoreError('too-big');
         return wanted;
       },
@@ -215,7 +212,7 @@ export function readExportFiles(paths: string[]): string[] {
     }
   };
   for (const path of paths) {
-    if (statSync(path).size > MAX_IMPORT_BYTES) throw new CoreError('too-big');
+    if (statSync(path).size > max) throw new CoreError('too-big');
     const bytes = readFileSync(path);
     if (/\.json$/i.test(path)) texts.push(bytes.toString('utf8'));
     else fromZip(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), 0);

@@ -1265,7 +1265,7 @@
   },
   "allowlist": {
     "title": "commands that run without asking",
-    "hint": "a command runs at once when it starts with one of these. installs, code written on the command line, the network and consoles (cmd, powershell…) never do. after the model changes a file, these ask too.",
+    "hint": "a command runs at once when it starts with one of these. installs, code written on the command line, the network and consoles (cmd, powershell…) never do. tests, builds and linters run the project's own code, so they ask once the model has read a file, a page or a command's output. after the model changes a file, every command asks.",
     "newLabel": "command to add",
     "placeholder": "type to filter, or add e.g. pnpm test",
     "add": "add",
@@ -1615,6 +1615,14 @@
     "free": "in free mode, skills and mcp servers are switched off. they are kept, and come back with a licence."
   },
   "mcp": {
+    "confirm": {
+      "message": "add this program?",
+      "cut": "the command is longer than what fits here.",
+      "variables": "with these variables:",
+      "detail": "it runs on this PC with your user's permissions, each time a chat needs it. add it only if you trust where it comes from.",
+      "add": "add",
+      "cancel": "cancel"
+    },
     "title": "MCP servers",
     "subtitle": "tools from programs on this PC or from services, for every chat whose model can use tools",
     "add": "add server",
