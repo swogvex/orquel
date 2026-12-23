@@ -123,7 +123,7 @@ function setup(
     events.some((e) => e.streamId === streamId && e.type === 'done');
   const until = async (ok: () => boolean) => {
     // By clock, not by count: with the whole suite running, git worktree steps take seconds.
-    const end = Date.now() + 15_000; // under the 20 s test timeout, so this message wins
+    const end = Date.now() + (opts.git ? 60_000 : 15_000); // under the test timeout, so this message wins
     while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 5));
     if (!ok()) throw new Error('timed out');
   };
@@ -407,7 +407,7 @@ describe('file tools in a chat', () => {
     expect(out.stored.at(-1)).toMatchObject({ state: 'done', exitCode: 0 });
     expect(out.stored.at(-1)?.output).toContain('a.txt');
     for (const n of ['clean', 'monitor']) expect(existsSync(join(folder, '..', n)), n).toBe(false);
-  }, 30_000);
+  }, 90_000);
 
   it('a listed command asks when a link in the project leads outside it', async () => {
     // One command per answer: after any command, later listed ones ask anyway.
@@ -432,9 +432,9 @@ describe('file tools in a chat', () => {
   });
 });
 
-// Each case runs a dozen real git processes; on Windows (antivirus, busy CI runners) one can take
+// Each case runs up to 80 real git processes; on Windows (antivirus, busy CI runners) one can take
 // half a second, so the 5 s default is too tight for them.
-describe('worktrees', { timeout: 30_000 }, () => {
+describe('worktrees', { timeout: 90_000 }, () => {
   const work = (core: Core) =>
     (core['requireDb']().prepare('SELECT path FROM worktrees').get() as { path: string }).path;
 
