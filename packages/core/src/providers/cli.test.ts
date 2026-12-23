@@ -2,7 +2,9 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { STALE_RUN_MS, sweepRunFolders } from './cli';
+import { CLI_OFF } from '@orquel/ipc-contract';
+import { openSignIn, STALE_RUN_MS, sweepRunFolders } from './cli';
+import { createAdapters } from './service';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -37,5 +39,15 @@ describe('run folder sweep', () => {
 
   it('a missing folder is not an error', () => {
     expect(() => sweepRunFolders(join(tmpdir(), 'orquel-no-such-folder'))).not.toThrow();
+  });
+});
+
+describe('plans whose terms keep them out', () => {
+  it('are never started nor signed in to', async () => {
+    const adapters = createAdapters();
+    for (const id of CLI_OFF) {
+      await expect(adapters[id].listModels(null)).rejects.toThrow('unavailable');
+      expect(() => openSignIn(id)).toThrow('bad_request');
+    }
   });
 });

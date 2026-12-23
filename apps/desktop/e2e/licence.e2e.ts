@@ -51,7 +51,7 @@ test('settings › about: version, a licence checked offline, and every answer i
     await nav.getByText('about').click();
     const about = page.locator('.settings-column');
     await expect(about.getByRole('heading', { name: 'about' })).toBeVisible();
-    await expect(about).toContainText(/\d+\.\d+\.\d+ · beta/);
+    await expect(about).toContainText(/\d+\.\d+\.\d+\S* · beta/);
     await expect(about).toContainText('no licence on this pc');
 
     const field = page.getByRole('textbox', { name: 'licence key' });

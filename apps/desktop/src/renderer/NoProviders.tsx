@@ -2,7 +2,7 @@ import type { ProviderId } from '@orquel/ipc-contract';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { arrowFocus } from './keyboard';
-import { PROVIDERS, searchText } from './providers';
+import { OFFERED, searchText } from './providers';
 
 /**
  * Shown instead of the chat while no account exists: why a key is needed, and the provider list.
@@ -20,7 +20,7 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
 
   useEffect(() => {
     let live = true;
-    for (const p of PROVIDERS.filter((x) => x.local))
+    for (const p of OFFERED.filter((x) => x.local))
       window.orquel.accounts.test({ provider: p.id, key: null, baseUrl: null }).then(
         (r) => live && r.ok && setRunning((ids) => [...ids, p.id]),
         () => undefined,
@@ -30,10 +30,10 @@ export function NoProviders({ onConnect }: { onConnect: (p: ProviderId) => void 
     };
   }, []);
   // A CLI (Claude Code, Copilot) is the user's plan, not a local model: each gets its own line.
-  const firstLocal = PROVIDERS.find((p) => !p.cli && running.includes(p.id));
-  const plans = PROVIDERS.filter((p) => p.cli && running.includes(p.id));
+  const firstLocal = OFFERED.find((p) => !p.cli && running.includes(p.id));
+  const plans = OFFERED.filter((p) => p.cli && running.includes(p.id));
 
-  const filtered = PROVIDERS.filter((p) => searchText(p, t).includes(query.trim().toLowerCase()));
+  const filtered = OFFERED.filter((p) => searchText(p, t).includes(query.trim().toLowerCase()));
 
   return (
     <div className="no-providers">

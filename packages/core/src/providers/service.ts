@@ -34,7 +34,7 @@ import { CoreError } from '../errors';
 import { logActivity } from '../log/activity';
 import type { Db } from '../storage/db';
 import { anthropicAdapter } from './anthropic';
-import { acpAdapter, ANTIGRAVITY, COPILOT, VIBE, KIMI } from './acp';
+import { acpAdapter, ANTIGRAVITY, COPILOT, KIMI } from './acp';
 import { claudeCodeAdapter } from './claude-code';
 import { codexAdapter } from './codex';
 import { ollamaAdapter } from './ollama';
@@ -156,6 +156,15 @@ export function pinnedFetch(resolve: LookupAll = lookupAll): typeof fetch {
 
 export type Adapters = Record<ProviderId, ProviderAdapter>;
 
+/** A plan that may not be used from here: nothing starts, whatever the page asks. */
+const offAdapter: ProviderAdapter = {
+  listModels: () => Promise.reject(ProviderError.of('unavailable')),
+  // eslint-disable-next-line require-yield
+  async *send() {
+    throw ProviderError.of('unavailable');
+  },
+};
+
 export function createAdapters(
   rawFetch: typeof fetch = globalThis.fetch,
   // Tests that pass their own fetch use it for typed addresses too.
@@ -213,7 +222,8 @@ export function createAdapters(
     copilot: acpAdapter(COPILOT),
     codex: codexAdapter(),
     antigravity: acpAdapter(ANTIGRAVITY),
-    vibe: acpAdapter(VIBE),
+    // Built (VIBE in acp.ts) and switched off: see CLI_OFF.
+    vibe: offAdapter,
     kimi: acpAdapter(KIMI),
     custom: compatAdapter(userHosts, { provider: 'custom', baseURL: null, usage: true }),
   };

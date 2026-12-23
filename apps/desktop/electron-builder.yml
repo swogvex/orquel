@@ -33,7 +33,7 @@ extraFiles:
     to: THIRD_PARTY_NOTICES.md
 electronLanguages: [en-US, es]
 npmRebuild: false # ships N-API prebuilds
-# Where installed copies look for updates; it also makes beta.yml. `package` never uploads.
+# Where installed copies look for updates; it also makes latest.yml, which betas use too. `package` never uploads.
 publish:
   provider: github
   owner: swogvex

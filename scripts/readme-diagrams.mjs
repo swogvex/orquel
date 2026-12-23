@@ -199,7 +199,7 @@ const EN = {
       {
         name: 'ship',
         state: 'now',
-        items: ['private beta', 'website & waitlist', 'public launch'],
+        items: ['beta', 'website & waitlist', 'public launch'],
       },
     ],
   },
@@ -275,7 +275,7 @@ const ES = {
       {
         name: 'publicar',
         state: 'now',
-        items: ['beta privada', 'web y lista de espera', 'lanzamiento público'],
+        items: ['beta', 'web y lista de espera', 'lanzamiento público'],
       },
     ],
   },

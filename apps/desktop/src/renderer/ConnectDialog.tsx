@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isBackdropClick } from './dialog';
 import { wrap } from './keyboard';
-import { errorText, formatCount, PROVIDERS, providerOf, searchText } from './providers';
+import { errorText, formatCount, OFFERED, providerOf, searchText } from './providers';
 
 type Step = 'provider' | 'key' | 'done';
 /** Same rule as the contract's ApiKey (kept here so the page does not ship the schema library). */
@@ -132,7 +132,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
       );
   };
 
-  const filtered = PROVIDERS.filter((p) => searchText(p, t).includes(query.trim().toLowerCase()));
+  const filtered = OFFERED.filter((p) => searchText(p, t).includes(query.trim().toLowerCase()));
   const result = test.state === 'done' ? test.result : undefined;
   const stepNo = { provider: 1, key: 2, done: 3 }[step];
   const failed = result && !result.ok ? result.error : undefined;
@@ -189,7 +189,7 @@ export function ConnectDialog({ initialProvider, accounts, onConnected, onClose 
               onChange={(e) => {
                 setQuery(e.target.value);
                 // Keep a visible choice selected while filtering.
-                const next = PROVIDERS.filter((p) =>
+                const next = OFFERED.filter((p) =>
                   searchText(p, t).includes(e.target.value.trim().toLowerCase()),
                 );
                 if (next.length && !next.some((p) => p.id === provider))

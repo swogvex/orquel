@@ -3,7 +3,7 @@
 //   pnpm update:keygen            once: makes the update key (asks a passphrase)
 //   pnpm update:sign [folder]     signs the release in `folder` (default: apps/desktop/dist)
 //
-// Signing adds one line to the release's update file (beta.yml) with the notes and the signature;
+// Signing adds one line to the release's update file (latest.yml) with the notes and the signature;
 // upload that file again before publishing. The notes come from release-notes/<version>.en.md and .es.md.
 // It is a key of its own, not the licence one: losing or leaking one must not cost both.
 // ORQUEL_PUBLIC_KEY_FILE and ORQUEL_NOTES_DIR exist for the tests.

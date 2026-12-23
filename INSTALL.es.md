@@ -2,8 +2,6 @@
 
 <sub>[english](INSTALL.md)</sub>
 
-> Todavía no hay ninguna versión publicada. Esta guía es para la beta privada, prevista para principios de 2027.
-
 ## Qué necesitas
 - Windows 10 u 11 de 64 bits (x64).
 - Unos 500 MB libres en el disco. No hace falta ser administrador.

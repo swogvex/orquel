@@ -73,6 +73,11 @@ export const CliProvider = z.enum([
   'kimi',
 ]);
 export type CliProvider = z.infer<typeof CliProvider>;
+/**
+ * Plans whose terms do not let an app like this run their CLI: never offered nor started. Vibe:
+ * Mistral's terms (read 2026-12-23) forbid combining it with a product offered to others.
+ */
+export const CLI_OFF: readonly ProviderId[] = ['vibe'];
 
 /** Providers that run on this PC and need no key (local models, and every CLI: the user's own plan). */
 export const LOCAL_PROVIDERS: readonly ProviderId[] = [

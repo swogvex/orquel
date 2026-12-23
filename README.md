@@ -89,7 +89,7 @@ Everything here works in the development build.
 | how you connect | providers |
 |---|---|
 | **API key** | Anthropic · OpenAI · Google Gemini · xAI · DeepSeek · Mistral · Perplexity · Qwen · Moonshot (Kimi) · OpenRouter |
-| **your own plan**, through the provider's official CLI | Claude Code · Codex (ChatGPT) · GitHub Copilot · Antigravity (Google AI) · Mistral Vibe · Kimi Code |
+| **your own plan**, through the provider's official CLI | Claude Code · Codex (ChatGPT) · GitHub Copilot · Antigravity (Google AI) · Kimi Code |
 | **local**, works offline | Ollama · LM Studio · any OpenAI-compatible server by URL |
 
 With a plan, Orquel runs the CLI you installed and signed in to, so your plan does the work instead of
@@ -105,10 +105,10 @@ through Orquel's permission manager, never through the CLI's own "skip permissio
 
 ## ── install
 
-> `[!]` No version is published yet. The private beta for Windows 10 and 11 is planned for early 2027.
-> The installer needs no admin rights and the app updates itself: [how to install](INSTALL.md).
+The first beta for Windows 10 and 11 is on the [releases page](https://github.com/swogvex/orquel/releases).
+The installer needs no admin rights and the app updates itself: [how to install](INSTALL.md).
 
-Until then you can build it yourself to evaluate it:
+You can also build it yourself to evaluate it:
 
 ```powershell
 # needs Node.js 22.12 or newer and pnpm (corepack enable)
@@ -136,12 +136,12 @@ Then, inside the app:
 
 ## ── roadmap
 
-<p align="center"><img src="assets/readme/roadmap.svg" alt="Roadmap: foundation, models, agents and extend are done; ship is in progress, starting with the private beta" width="100%"></p>
+<p align="center"><img src="assets/readme/roadmap.svg" alt="Roadmap: foundation, models, agents and extend are done; ship is in progress, starting with the beta" width="100%"></p>
 
 - [x] specification and design
 - [x] foundation · models · workspace · task engine
 - [x] permissions & undo · browser · skills & mcp · accounts & spend
-- [ ] private beta (Windows) — early 2027
+- [x] beta (Windows)
 - [ ] public launch
 - [ ] 1.x — desktop control, scheduled tasks, global launcher
 - [ ] later — sync between PCs, macOS

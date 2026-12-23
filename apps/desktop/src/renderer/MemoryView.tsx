@@ -12,7 +12,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { formatWhen } from './format';
 import { arrowFocus } from './keyboard';
 import { askLicence, useGate } from './access';
-import { PROVIDERS } from './providers';
+import { OFFERED } from './providers';
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: Memory };
 const PROBLEMS = ['too-many', 'too-big', 'not-found'] as const;
@@ -206,7 +206,7 @@ export function MemoryView() {
               <legend className="section-title">{t('memory.providers.title')}</legend>
               <p className="mute small">{t('memory.providers.body')}</p>
               <div className="memory-provider-list">
-                {PROVIDERS.map((p) => {
+                {OFFERED.map((p) => {
                   const off = memory.data.excluded.includes(p.id);
                   return (
                     <label key={p.id} className="check memory-provider">
