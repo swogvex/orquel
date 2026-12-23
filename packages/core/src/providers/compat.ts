@@ -270,7 +270,8 @@ export function compatAdapter(fetchImpl: typeof fetch, cfg: CompatConfig): Provi
       }
       if (usage) yield { type: 'usage', ...usage };
       const calls = pending.filter(Boolean);
-      if (stopReason === 'tool_use' && calls.length) {
+      // Some servers (LM Studio, gateways) end a tool call with "stop".
+      if (calls.length && stopReason !== 'max_tokens') {
         const raw = {
           role: 'assistant',
           content: said || null,

@@ -30,6 +30,8 @@ function fakeAgent(
     code?: number;
     missing?: boolean;
     ask?: boolean;
+    /** Permission requests to make, by tool name and kind. */
+    asks?: { name: string; kind: string }[];
     /** Like Mistral Vibe: models and modes as config options, starting in an auto-edit mode. */
     vibe?: boolean;
     /** The agent refuses to change mode. */
@@ -146,6 +148,21 @@ function fakeAgent(
               method: 'session/request_permission',
               params: { sessionId: 's1' },
             });
+          for (const [i, toolCall] of (opts.asks ?? []).entries())
+            out({
+              jsonrpc: '2.0',
+              id: 100 + i,
+              method: 'session/request_permission',
+              params: {
+                sessionId: 's1',
+                toolCall,
+                options: [
+                  { optionId: 'always', kind: 'allow_always' },
+                  { optionId: 'yes', kind: 'allow_once' },
+                  { optionId: 'no', kind: 'reject_once' },
+                ],
+              },
+            });
           for (const text of opts.chunks ?? ['An', 'a'])
             out({
               jsonrpc: '2.0',
@@ -221,6 +238,46 @@ describe('acp agent (copilot)', () => {
     expect(received.find((m) => m.method === 'session/prompt')?.params).toMatchObject({
       prompt: [{ type: 'text', text: 'name?' }],
     });
+  });
+
+  const tools = [{ name: 'read_file', description: 'Reads', parameters: { type: 'object' } }];
+  const callTool = () => Promise.resolve('text');
+
+  it("offers orquel's tools and allows only those, once each time", async () => {
+    const asks = [
+      { name: 'mcp_orquel_read_file', kind: 'other' },
+      { name: 'run_command', kind: 'execute' },
+      { name: 'mcp_orquel_read_file', kind: 'execute' },
+      { name: 'mcp_orquel_other', kind: 'other' },
+    ];
+    const { spawner, calls } = fakeAgent({ asks });
+    await collect(acpAdapter(ANTIGRAVITY, cwd, spawner).send(req({ tools, callTool })));
+    const received = calls[0]?.received ?? [];
+    expect(received.find((m) => m.method === 'session/new')?.params).toMatchObject({
+      mcpServers: [{ type: 'http', name: 'orquel', headers: [{ name: 'Authorization' }] }],
+    });
+    const chosen = asks.map(
+      (_, i) =>
+        (received.find((m) => m.id === 100 + i)?.result as { outcome: { optionId: string } })
+          .outcome.optionId,
+    );
+    expect(chosen).toEqual(['yes', 'no', 'no', 'no']);
+
+    // Without tools in the chat nothing is allowed, whatever it is called.
+    const plain = fakeAgent({ asks });
+    await collect(acpAdapter(ANTIGRAVITY, cwd, plain.spawner).send(req()));
+    expect(plain.calls[0]?.received.find((m) => m.id === 100)?.result).toEqual({
+      outcome: { outcome: 'selected', optionId: 'no' },
+    });
+  });
+
+  it("copilot sees only orquel's tools; its own stay denied", async () => {
+    const { spawner, calls } = fakeAgent();
+    await collect(acpAdapter(COPILOT, cwd, spawner).send(req({ tools, callTool })));
+    const args = calls[0]?.args ?? [];
+    expect(args).toContain('--available-tools=orquel-read_file');
+    expect(args).toContain('--allow-tool=orquel');
+    expect(args).toContain('--deny-tool=shell');
   });
 
   it('turns down every permission the agent asks for', async () => {

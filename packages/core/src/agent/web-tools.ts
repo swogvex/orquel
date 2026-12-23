@@ -84,8 +84,11 @@ export interface WebRun {
   conversationId: string;
   runId: string;
   signal: AbortSignal;
-  /** Shared with the answer's file tools: once page text is read, sensitive actions ask. */
-  flags: { untrusted: boolean };
+  /**
+   * Shared with the answer's file tools: once page text is read, sensitive actions ask, and once
+   * files are read (`private`), so does opening an address, which could carry their text away.
+   */
+  flags: { untrusted: boolean; private?: boolean };
   /** Asks main to do it in the tab; rejects with a CoreError code it can explain. */
   browse: (
     request: BrowseRequest,
@@ -189,13 +192,15 @@ export async function runWebTool(run: WebRun, call: ToolCall): Promise<string> {
       category: step.category,
       untrusted: run.flags.untrusted,
     });
+    const leaves =
+      tool === 'open_page' && run.flags.private === true && verdict.verdict === 'allow';
     // Sending or downloading asks whatever the rules say: that is the reason the user sees.
-    step.rule = forced && verdict.verdict !== 'deny' ? forced : verdict.rule;
+    step.rule = forced && verdict.verdict !== 'deny' ? forced : leaves ? 'untrusted' : verdict.rule;
     if (verdict.verdict === 'deny') {
       log('blocked');
       return end('refused', 'refused: a permission rule blocks this', 'blocked');
     }
-    if (verdict.verdict === 'ask' || forced) {
+    if (verdict.verdict === 'ask' || forced || leaves) {
       // The user sees exactly what would be typed.
       if (tool === 'type_text') step.preview = String(data['text']).slice(0, MAX_PREVIEW);
       const { id, answer: asked } = run.approvals.ask(

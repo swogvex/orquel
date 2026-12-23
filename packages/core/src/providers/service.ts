@@ -13,6 +13,7 @@ import {
   type ToolStep,
   type ProviderErrorInfo,
   type ProviderId,
+  type Support,
   type TestResult,
 } from '@orquel/ipc-contract';
 import { z } from 'zod';
@@ -43,7 +44,14 @@ import { costOf, listPrice } from './prices';
 import { capBlock, recordUsage } from '../usage';
 import { googleAdapter } from './google';
 import { openaiAdapter, responsesAdapter } from './openai';
-import { ProviderError, type LoopMessage, type ProviderAdapter, type StreamPart } from './types';
+import {
+  ProviderError,
+  unknownModel,
+  type LoopMessage,
+  type ProviderAdapter,
+  type StreamPart,
+  type ToolCall,
+} from './types';
 import { FILE_TOOLS, FILE_TOOL_NAMES, runTool, type ToolRun } from '../agent/tools';
 import { runWebTool, WEB_TOOL_NAMES, WEB_TOOLS, type WebRun } from '../agent/web-tools';
 import { activeWorkspace, ensureWorkspace } from '../agent/worktrees';
@@ -60,6 +68,10 @@ export type AgentHost = Pick<ToolRun, 'approvals' | 'dataDir' | 'trash'> &
   Pick<WebRun, 'browse'> & { mcp?: McpManager | undefined };
 /** Tool rounds in one answer; a model that keeps calling tools past this is stopped. */
 const MAX_TOOL_STEPS = 25;
+/** The same for a CLI, which runs its own loop: tool calls in one answer. */
+const MAX_HOSTED_CALLS = 100;
+/** CLIs that take Orquel's tools, each checked with its real program (2026-12-23). */
+const TOOL_CLIS: readonly ProviderId[] = ['claude-code', 'codex', 'copilot', 'antigravity'];
 
 /** Model lists change rarely; refresh at most hourly unless the user asks. */
 const MODELS_TTL_MS = 60 * 60 * 1000;
@@ -159,7 +171,6 @@ export type Adapters = Record<ProviderId, ProviderAdapter>;
 /** A plan that may not be used from here: nothing starts, whatever the page asks. */
 const offAdapter: ProviderAdapter = {
   listModels: () => Promise.reject(ProviderError.of('unavailable')),
-  // eslint-disable-next-line require-yield
   async *send() {
     throw ProviderError.of('unavailable');
   },
@@ -229,6 +240,58 @@ export function createAdapters(
   };
 }
 
+/**
+ * What every chat tells its model: without it, models with tools still say they cannot open a link,
+ * and models without them send people to other apps.
+ */
+export function aboutChat(chat: {
+  canUseTools: boolean;
+  /** Free mode: tools need a licence. */
+  free: boolean;
+  /** The project chosen in this chat, by name. */
+  project: string | null;
+  files: boolean;
+  web: boolean;
+  /** Tools really go with this request. */
+  on: boolean;
+}): string {
+  const day = new Date().toLocaleDateString('en-CA');
+  const lines = [
+    `You are chatting with the user in orquel, a desktop app. Today is ${day}. Answer in the language the user writes in.`,
+  ];
+  const web = chat.on && chat.web;
+  const files = chat.on && chat.files;
+  if (web)
+    lines.push(
+      'You can use the web: open_page opens an address and read_page reads it. When the user gives a link, or asks about something recent or something to look up, do it yourself instead of saying you cannot. To search, open https://duckduckgo.com/?q=<words> and follow the results.',
+    );
+  if (files)
+    lines.push(
+      `You can work in the user's project folder ${JSON.stringify(chat.project ?? '')} with list_files, read_file, write_file, delete_file and run_command. Paths are relative to it. When the user asks about their project, look at the files yourself; to change them, do it with the tools. orquel asks the user for permission when it is needed, so do not ask twice.`,
+    );
+  if (chat.on)
+    lines.push(
+      'Only the tools you are given work here; do not try any other. A tool can take minutes while the user decides: always wait for its result before you answer.',
+    );
+  if (!chat.canUseTools || (!chat.on && (chat.web || chat.files)))
+    lines.push(
+      'This model has no tools in orquel: it cannot open links or files here. If the user needs that, tell them to choose another model at the top of the chat.',
+    );
+  else if (!chat.free) {
+    const off = [
+      ...(chat.web ? [] : ['web pages: turn on "browser" at the top of the chat']),
+      ...(chat.files
+        ? []
+        : ['files: add their folder in projects, then choose it at the top of the chat']),
+    ];
+    if (off.length)
+      lines.push(
+        `If the user needs something that is off in this chat, tell them how to turn it on in orquel (${off.join('; ')}). It works at once, in this same chat.`,
+      );
+  }
+  return lines.join('\n');
+}
+
 /** Any thrown value as a ProviderErrorInfo; details never leave the core. */
 export function toErrorInfo(error: unknown): ProviderErrorInfo {
   if (error instanceof ProviderError) return error.info;
@@ -278,6 +341,8 @@ export class ProviderService {
   private readonly rounds = new Map<string, ArenaModel[]>();
   /** Key verdicts from this session's calls; a restart starts from `unknown` again. */
   private readonly keyStates = new Map<string, 'ok' | 'rejected'>();
+  /** Models that answered only once the tools were left out (`account:model`), until the next start. */
+  private readonly refusedTools = new Set<string>();
 
   constructor(
     private readonly db: () => Db,
@@ -442,7 +507,11 @@ export class ProviderService {
     const live = refresh || (LOCAL_PROVIDERS.includes(provider) && !cli);
     // Prices from our table are added on the way out, so a newer table applies to cached lists too.
     const priced = (models: ModelInfo[]) =>
-      models.map((m) => ({ ...m, price: listPrice(provider, m) }));
+      models.map((m) => ({
+        ...m,
+        tools: this.toolSupport(provider, accountId, m),
+        price: listPrice(provider, m),
+      }));
     if (cached && !live && Date.now() - cached.fetchedAt < MODELS_TTL_MS)
       return priced(cached.models);
     try {
@@ -489,11 +558,14 @@ export class ProviderService {
     const controller = new AbortController();
     this.streams.set(input.streamId, controller);
     const info = this.cachedModels(input.accountId)?.models.find((m) => m.id === input.model);
+    const canUseTools =
+      this.toolSupport(provider, input.accountId, info ?? unknownModel(input.model)) !==
+      'unsupported';
     const steps = new Map<string, ToolStep>();
     const finish = (answer: Answer) =>
       finishTurn(this.db(), answerId, { ...answer, steps: [...steps.values()] });
     // File tools only in a chat that works in a project, browser tools only in one with the browser
-    // on, and both only with a model that reports tool use.
+    // on, and both only with a model that is not known to lack tool use.
     const { project_id: projectId, browser } = (this.db()
       .prepare('SELECT project_id, browser FROM conversations WHERE id = ?')
       .get(input.conversationId) ?? { project_id: null, browser: 0 }) as {
@@ -503,7 +575,7 @@ export class ProviderService {
     const project = projectId ? getProject(this.db(), projectId) : null;
     const agent = this.free ? undefined : this.agent;
     const tools: ToolRun | undefined =
-      project && agent && info?.tools === 'supported'
+      project && agent && canUseTools
         ? {
             ...agent,
             db: this.db(),
@@ -526,7 +598,7 @@ export class ProviderService {
           }
         : undefined;
     const web: WebRun | undefined =
-      browser === 1 && agent && info?.tools === 'supported'
+      browser === 1 && agent && canUseTools
         ? {
             db: this.db(),
             approvals: agent.approvals,
@@ -545,8 +617,8 @@ export class ProviderService {
             },
           }
         : undefined;
-    // MCP: the shared registry, in any chat whose model reports tool use; servers start on first use.
-    const servers = agent?.mcp && info?.tools === 'supported' ? listServers(this.db()) : [];
+    // MCP: the shared registry, in any chat whose model may use tools; servers start on first use.
+    const servers = agent?.mcp && canUseTools ? listServers(this.db()) : [];
     const mcp =
       agent?.mcp && servers.some((s) => s.enabled)
         ? {
@@ -583,10 +655,31 @@ export class ProviderService {
     });
     void this.run(
       provider,
-      { ...input, baseUrl, history, finish, tools, web, mcp, ...skills },
+      {
+        ...input,
+        baseUrl,
+        history,
+        finish,
+        tools,
+        web,
+        mcp,
+        ...skills,
+        about: { canUseTools, free: this.free, project: project?.name ?? null },
+      },
       info,
       controller.signal,
-    ).finally(() => this.streams.delete(input.streamId));
+    ).finally(() => {
+      this.streams.delete(input.streamId);
+      // A CLI that stopped halfway leaves no approval waiting for nobody.
+      controller.abort();
+    });
+  }
+
+  /** What Orquel knows about a model and tools: its provider's word, or what happened when tried. */
+  private toolSupport(provider: ProviderId, accountId: string, model: ModelInfo): Support {
+    if ((CliProvider.options as readonly string[]).includes(provider))
+      return TOOL_CLIS.includes(provider) ? 'supported' : 'unsupported';
+    return this.refusedTools.has(`${accountId}:${model.id}`) ? 'unsupported' : model.tools;
   }
 
   /**
@@ -727,6 +820,8 @@ export class ProviderService {
         | undefined;
       system?: string | undefined;
       context?: AnswerContext | null | undefined;
+      /** A chat (not a comparison): the model is told where it is and what it can do here. */
+      about?: Omit<Parameters<typeof aboutChat>[0], 'files' | 'web' | 'on'>;
     },
     info: ModelInfo | undefined,
     signal: AbortSignal,
@@ -751,26 +846,88 @@ export class ProviderService {
         : undefined;
       const mcp: McpRun | undefined =
         input.mcp && offered?.specs.length ? { ...input.mcp.run, offer: offered } : undefined;
-      const specs = [
+      let specs = [
         ...(input.tools ? FILE_TOOLS : []),
         ...(input.web ? WEB_TOOLS : []),
         ...(mcp ? mcp.offer.specs : []),
       ];
+      const callTool = async (call: ToolCall) => {
+        const web = (WEB_TOOL_NAMES as readonly string[]).includes(call.name);
+        const file = (FILE_TOOL_NAMES as readonly string[]).includes(call.name);
+        return web && input.web
+          ? runWebTool(input.web, call)
+          : mcp?.offer.tools.has(call.name)
+            ? runMcpTool(mcp, call)
+            : input.tools && (file || !web)
+              ? runTool(input.tools, call)
+              : 'error: that tool is not available in this chat';
+      };
+      // Words after the tools start a new paragraph.
+      const newParagraph = () => {
+        if (!content || content.endsWith('\n')) return;
+        content += '\n\n';
+        this.emit({ streamId, type: 'text', delta: '\n\n' });
+      };
+      // A CLI may ask for several at once; they run one by one, like everybody else's.
+      let hosted = Promise.resolve('');
+      let calls = 0;
+      const callHosted = (call: ToolCall) =>
+        (hosted = hosted
+          .catch(() => '')
+          .then(async () => {
+            if (signal.aborted) return 'error: the user stopped this answer';
+            if (++calls > MAX_HOSTED_CALLS)
+              return 'error: too many tool calls in one answer; answer with what you have';
+            const result = await callTool(call);
+            newParagraph();
+            return result;
+          }));
+      const system = () =>
+        [
+          input.about &&
+            aboutChat({
+              ...input.about,
+              files: !!input.tools,
+              web: !!input.web,
+              on: !!specs.length,
+            }),
+          input.system,
+        ]
+          .filter(Boolean)
+          .join('\n\n') || undefined;
+      const tried = `${input.accountId}:${input.model}`;
+      let retried = false;
       // One request per step: when the model stops to call tools, they run and it is asked again.
       for (let step = 0; ; step++) {
         let asked: Extract<StreamPart, { type: 'calls' }> | null = null;
-        const parts = this.adapters[provider].send({
-          key: input.key,
-          baseUrl: input.baseUrl,
-          model: input.model,
-          info,
-          messages: history,
-          effort: input.effort,
-          signal,
-          system: input.system,
-          ...(specs.length ? { tools: specs } : {}),
-        });
-        for await (const part of parts) {
+        const send = () =>
+          this.adapters[provider].send({
+            key: input.key,
+            baseUrl: input.baseUrl,
+            model: input.model,
+            info,
+            messages: history,
+            effort: input.effort,
+            signal,
+            system: system(),
+            ...(specs.length ? { tools: specs, callTool: callHosted } : {}),
+          });
+        const parts = async function* () {
+          try {
+            yield* send();
+          } catch (error) {
+            // Nobody said whether this model takes tools, and it does not: ask again without them.
+            const refused =
+              error instanceof ProviderError &&
+              (error.info.kind === 'bad_request' || error.info.kind === 'not_found');
+            if (!refused || step > 0 || content || !specs.length || info?.tools === 'supported')
+              throw error;
+            specs = [];
+            retried = true;
+            yield* send();
+          }
+        };
+        for await (const part of parts()) {
           if (signal.aborted) break;
           if (part.type === 'text' || part.type === 'reasoning') {
             if (content.length + reasoning.length + part.delta.length > MAX_ANSWER_CHARS) {
@@ -797,24 +954,12 @@ export class ProviderService {
         history = [...history, { role: 'calls', raw: asked.raw, calls: asked.calls }];
         for (const call of asked.calls) {
           if (signal.aborted) break;
-          const web = (WEB_TOOL_NAMES as readonly string[]).includes(call.name);
-          const file = (FILE_TOOL_NAMES as readonly string[]).includes(call.name);
-          const content =
-            web && input.web
-              ? await runWebTool(input.web, call)
-              : mcp?.offer.tools.has(call.name)
-                ? await runMcpTool(mcp, call)
-                : input.tools && (file || !web)
-                  ? await runTool(input.tools, call)
-                  : 'error: that tool is not available in this chat';
-          history.push({ role: 'result', call, content });
+          history.push({ role: 'result', call, content: await callTool(call) });
         }
-        // Words after the tools start a new paragraph.
-        if (content && !content.endsWith('\n')) {
-          content += '\n\n';
-          this.emit({ streamId, type: 'text', delta: '\n\n' });
-        }
+        newParagraph();
       }
+      // It answered once the tools were gone: from now on it is known, and the chat says so.
+      if (retried && !signal.aborted) this.refusedTools.add(tried);
       if (stopReason === 'tool_use') stopReason = 'end';
       if (signal.aborted) stopReason = 'cancelled';
       else if (stopReason !== 'max_tokens') this.keyStates.set(input.accountId, 'ok');

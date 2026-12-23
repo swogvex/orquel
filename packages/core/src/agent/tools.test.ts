@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Core } from '../core';
 import { createAdapters } from '../providers/service';
 import type { LoopMessage, SendRequest, ToolCall } from '../providers/types';
-import { unknownModel } from '../providers/types';
+import { ProviderError, unknownModel } from '../providers/types';
 
 const KEY = 'e'.repeat(64);
 const ACCOUNT = '00000000-0000-4000-8000-0000000000a1';
@@ -43,8 +43,11 @@ afterEach(() => {
  */
 function setup(
   script: Omit<ToolCall, 'id'>[],
-  tools: 'supported' | 'unknown' = 'supported',
-  opts: { git?: boolean } = {},
+  tools: 'supported' | 'unknown' | 'unsupported' = 'supported',
+  opts: {
+    git?: boolean;
+    /** The API answers 400 to a request with tools. */ refuses?: boolean;
+  } = {},
 ) {
   const data = mkdtempSync(join(tmpdir(), 'orquel-tools-'));
   const work = mkdtempSync(join(process.cwd(), '.orquel-projects-'));
@@ -68,6 +71,7 @@ function setup(
     listModels: async () => ({ models: [], limits: null }),
     async *send(req) {
       requests.push(req);
+      if (opts.refuses && req.tools) throw ProviderError.of('bad_request', 400);
       const results = req.messages.filter(
         (m): m is Extract<LoopMessage, { role: 'result' }> => m.role === 'result',
       );
@@ -174,7 +178,7 @@ function setup(
 }
 
 describe('file tools in a chat', () => {
-  it('are only offered in a project, to a model that reports tool use', async () => {
+  it('are offered in a project, unless the model is known to lack tool use', async () => {
     const { send, requests, inProject } = setup([{ name: 'list_files', args: { path: '' } }]);
     await send('hola');
     expect(requests.at(-1)?.tools).toBeUndefined();
@@ -191,7 +195,67 @@ describe('file tools in a chat', () => {
     const other = setup([{ name: 'list_files', args: { path: '' } }], 'unknown');
     other.inProject();
     await other.send('hola');
-    expect(other.requests.at(-1)?.tools).toBeUndefined();
+    expect(other.requests.at(-1)?.tools).toHaveLength(5);
+
+    const without = setup([], 'unsupported');
+    without.inProject();
+    await without.send('hola');
+    expect(without.requests.at(-1)?.tools).toBeUndefined();
+    expect(without.requests.at(-1)?.system).toContain('This model has no tools in orquel');
+  });
+
+  it('a model that turns out not to take tools still answers, and is remembered', async () => {
+    const { send, requests, inProject, core } = setup([], 'unknown', { refuses: true });
+    inProject();
+    const first = await send('hola');
+    expect([first.state, first.text]).toEqual(['done', 'read: ']);
+    expect(requests.map((r) => Boolean(r.tools))).toEqual([true, false]);
+    expect(requests[0]?.system).toContain('project folder "site"');
+    expect(requests[1]?.system).toContain('This model has no tools in orquel');
+    await send('otra vez');
+    expect(requests.map((r) => Boolean(r.tools))).toEqual([true, false, false]);
+    const model = unknownModel('qwen3:14b');
+    expect(core['providers']['toolSupport']('ollama', ACCOUNT, model)).toBe('unsupported');
+  });
+
+  it('a model that does take tools keeps its error: nothing is hidden', async () => {
+    const { send, requests, inProject } = setup([], 'supported', { refuses: true });
+    inProject();
+    expect((await send('hola')).state).toBe('error');
+    expect(requests).toHaveLength(1);
+  });
+
+  it('a plan CLI runs its own loop: same tools, approvals and steps, one at a time', async () => {
+    const { send, core, folder, inProject } = setup([]);
+    writeFileSync(join(folder, 'notes.txt'), 'hola');
+    let most = 0;
+    let running = 0;
+    core['providers']['adapters'].ollama.send = async function* (req) {
+      const call = async (name: string, args: object) => {
+        most = Math.max(most, ++running);
+        const text = (await req.callTool?.({ id: crypto.randomUUID(), name, args })) ?? '';
+        running--;
+        return text;
+      };
+      yield { type: 'text', delta: 'Voy a mirar.' };
+      const read = await call('read_file', { path: 'notes.txt' });
+      const wrote = await call('write_file', { path: 'b.txt', content: 'x' });
+      const none = await call('format_disk', {});
+      yield { type: 'text', delta: [read, wrote, none].join(' | ') };
+      yield { type: 'done', stopReason: 'end' };
+    };
+    inProject();
+    const asked: string[] = [];
+    const answer = await send('hola', (step) => (asked.push(step.tool), 'deny'));
+    expect(asked).toEqual(['write_file']);
+    expect(answer.text).toMatch(/^Voy a mirar\.\n\n.*hola/s);
+    expect(answer.text).toContain('error');
+    expect(answer.stored.map((s) => [s.tool, s.state])).toEqual([
+      ['read_file', 'done'],
+      ['write_file', 'refused'],
+      ['read_file', 'failed'], // an unknown tool never runs
+    ]);
+    expect(most).toBe(1);
   });
 
   it('reads freely, asks before writing, and replays the model turn with each result', async () => {

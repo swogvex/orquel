@@ -1,13 +1,14 @@
 import type { ChildProcess } from 'node:child_process';
 import type { ModelInfo } from '@orquel/ipc-contract';
+import { startToolServer, TOKEN_ENV, TOOL_SERVER, type ToolServer } from '../agent/tool-server';
 import { CLIS, cliFolder, defaultSpawn, jsonLines, killTree, toPrompt, type Spawner } from './cli';
 import { ProviderError, unknownModel, type ProviderAdapter, type StreamPart } from './types';
 
 /**
  * External agent (ADR-025): runs the user's own, unmodified Claude Code CLI so their plan does the
- * work. Chat only: every built-in tool, MCP server, slash command and user customization is off, and
- * nothing is saved as a CLI session. Orquel never reads the CLI's credentials; it only asks
- * `claude auth status` whether someone is signed in.
+ * work. Every built-in tool, the user's MCP servers, slash commands and customizations are off, and
+ * nothing is saved as a CLI session: the only tools it can get are Orquel's own. Orquel never reads
+ * the CLI's credentials; it only asks `claude auth status` whether someone is signed in.
  */
 
 /** Aliases `claude --help` documents for `--model` (2.1.337, read 2026-12-04). */
@@ -27,12 +28,37 @@ export const CHAT_ARGS = [
   'none',
   '--strict-mcp-config',
   '--disable-slash-commands',
-  '--safe-mode',
   // A chat, not a coding agent. The CLI still appends its own environment lines (folder, OS); they
   // only reach the user's own account, and no documented flag removes them.
   '--system-prompt',
-  'You are Claude, chatting with the user in a desktop chat app. You have no tools in this chat.',
+  'You are Claude, talking with the user in orquel, a desktop chat app.',
 ];
+/** `--safe-mode` also refuses the server we pass, so with tools the user's settings are left out by name. */
+const toolArgs = (server: ToolServer) => [
+  '--setting-sources',
+  '',
+  '--mcp-config',
+  JSON.stringify({
+    mcpServers: {
+      [TOOL_SERVER]: {
+        type: 'http',
+        url: server.url,
+        headers: { Authorization: `Bearer \${${TOKEN_ENV}}` },
+      },
+    },
+  }),
+  '--allowedTools',
+  `mcp__${TOOL_SERVER}`,
+];
+const toolEnv = (server: ToolServer) => ({
+  [TOKEN_ENV]: server.token,
+  // An approval waits as long as the user needs; long pages and files arrive whole.
+  MCP_TOOL_TIMEOUT: String(24 * 60 * 60 * 1000),
+  CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: '0',
+  MAX_MCP_OUTPUT_TOKENS: '200000',
+  CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+  CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
+});
 
 /** Runs the CLI once; ENOENT = not installed. Resolves with its stdout lines and exit code. */
 function run(
@@ -41,10 +67,11 @@ function run(
   cwd: string,
   stdin: string | null,
   signal?: AbortSignal,
+  env?: Readonly<Record<string, string>>,
 ) {
   let child: ChildProcess;
   try {
-    child = spawner(CLIS['claude-code'].binary(), args, cwd);
+    child = spawner(CLIS['claude-code'].binary(), args, cwd, env);
   } catch {
     throw ProviderError.of('unavailable');
   }
@@ -113,7 +140,7 @@ export function claudeCodeAdapter(
       return { models, limits: null };
     },
 
-    async *send({ model, effort, messages, signal, system }) {
+    async *send({ model, effort, messages, signal, system, tools, callTool }) {
       // Never let a value from the page become a flag: only the documented aliases and levels pass.
       if (!isAlias(model)) throw ProviderError.of('not_found');
       const args = [...CHAT_ARGS, '--model', model];
@@ -122,11 +149,16 @@ export function claudeCodeAdapter(
       const turn = queue.then(() => undefined);
       let release = () => {};
       queue = new Promise<void>((r) => (release = r));
+      let server: ToolServer | null = null;
       try {
         await turn;
         if (signal.aborted) return;
-        yield* stream(spawner, args, cwd(), toPrompt(messages, system), signal);
+        if (tools?.length && callTool) server = await startToolServer(tools, callTool);
+        args.push(...(server ? toolArgs(server) : ['--safe-mode']));
+        const env = server ? toolEnv(server) : undefined;
+        yield* stream(spawner, args, cwd(), toPrompt(messages, system), signal, env);
       } finally {
+        server?.close();
         release();
       }
     },
@@ -139,8 +171,9 @@ async function* stream(
   cwd: string,
   prompt: string,
   signal: AbortSignal,
+  env?: Readonly<Record<string, string>>,
 ): AsyncGenerator<StreamPart> {
-  const proc = run(spawner, args, cwd, prompt, signal);
+  const proc = run(spawner, args, cwd, prompt, signal, env);
   let finished = false;
   try {
     for await (const event of jsonLines(proc.child)) {

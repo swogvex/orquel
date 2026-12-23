@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
 import type { ModelInfo } from '@orquel/ipc-contract';
+import { startToolServer, TOKEN_ENV, TOOL_SERVER, type ToolServer } from '../agent/tool-server';
 import { CLIS, cliFolder, defaultSpawn, jsonLines, killTree, toPrompt, type Spawner } from './cli';
 import { ProviderError, unknownModel, type ProviderAdapter, type StreamPart } from './types';
 
@@ -7,8 +8,8 @@ import { ProviderError, unknownModel, type ProviderAdapter, type StreamPart } fr
  * External agent (ADR-025): the user's own, unmodified Codex CLI signed in with their ChatGPT plan.
  * OpenAI documents `codex exec` reusing the saved ChatGPT sign-in "to use ChatGPT/Codex rate limits
  * instead of API billing" (learn.chatgpt.com/docs/non-interactive-mode, read 2026-12-05). Orquel only
- * starts it; Codex owns its login. Chat only: every tool that could run commands, browse, use the
- * computer or plugins is switched off with Codex's own flags, the sandbox is read-only, the folder is
+ * starts it; Codex owns its login. The only tools it can get are Orquel's own: every one that could
+ * run commands, browse, use the computer or plugins is switched off with Codex's own flags, the sandbox is read-only, the folder is
  * empty, user config and rules are ignored, and nothing is saved as a Codex session.
  */
 
@@ -40,6 +41,15 @@ export const EXEC_ARGS = [
     'tool_suggest',
   ].flatMap((feature) => ['--disable', feature]),
 ];
+/** Codex would refuse every call (nobody answers its prompts here): Orquel's own rules decide instead. */
+const toolArgs = (server: ToolServer) =>
+  [
+    `url="${server.url}"`,
+    `bearer_token_env_var="${TOKEN_ENV}"`,
+    'default_tools_approval_mode="approve"',
+    // An approval waits as long as the user needs.
+    `tool_timeout_sec=${24 * 60 * 60}`,
+  ].flatMap((setting) => ['--config', `mcp_servers.${TOOL_SERVER}.${setting}`]);
 const SAFE = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
 
 /** Runs a short Codex command and returns its stdout (capped); ENOENT = not installed. */
@@ -128,20 +138,25 @@ export function codexAdapter(
       return { models: parseCatalog(catalog.out), limits: null };
     },
 
-    async *send({ model, effort, messages, signal, system }) {
+    async *send({ model, effort, messages, signal, system, tools, callTool }) {
       if (!SAFE.test(model)) throw ProviderError.of('not_found');
       const args = [...EXEC_ARGS, '--model', model];
       if (effort !== null && SAFE.test(effort))
         args.push('--config', `model_reasoning_effort="${effort}"`);
-      args.push('-'); // the prompt comes on stdin, never on the command line
       const turn = queue.then(() => undefined);
       let release = () => {};
       queue = new Promise<void>((r) => (release = r));
+      let server: ToolServer | null = null;
       try {
         await turn;
         if (signal.aborted) return;
-        yield* run(spawner, args, cwd(), toPrompt(messages, system), signal);
+        if (tools?.length && callTool) server = await startToolServer(tools, callTool);
+        if (server) args.push(...toolArgs(server));
+        args.push('-'); // the prompt comes on stdin, never on the command line
+        const env = server ? { [TOKEN_ENV]: server.token } : undefined;
+        yield* run(spawner, args, cwd(), toPrompt(messages, system), signal, env);
       } finally {
+        server?.close();
         release();
       }
     },
@@ -154,10 +169,11 @@ async function* run(
   cwd: string,
   prompt: string,
   signal: AbortSignal,
+  env?: Readonly<Record<string, string>>,
 ): AsyncGenerator<StreamPart> {
   let child: ChildProcess;
   try {
-    child = spawner(CLIS.codex.binary(), args, cwd);
+    child = spawner(CLIS.codex.binary(), args, cwd, env);
   } catch {
     throw ProviderError.of('unavailable');
   }
