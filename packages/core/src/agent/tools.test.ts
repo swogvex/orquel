@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -359,7 +360,7 @@ describe('file tools in a chat', () => {
     ]);
     inProject();
     const asked: string[] = [];
-    await send('go', (s) => (asked.push(s.command ?? s.path), 'always'));
+    await send('go', (s) => (asked.push(s.command ?? s.path), s.canAlways ? 'always' : 'once'));
     expect(asked).toEqual(['node --help', 'a.txt', 'node --version']);
     expect(core.handle({ cmd: 'allowlist.list' })).toContain('node --help');
     expect(core.handle({ cmd: 'allowlist.remove', entry: 'node --help' })).not.toContain(
@@ -367,6 +368,46 @@ describe('file tools in a chat', () => {
     );
     expect(() => core.handle({ cmd: 'allowlist.add', entry: 'npm install' })).toThrow();
   });
+
+  it('after reading a file, listed tests ask', async () => {
+    const { send, inProject } = setup(
+      [
+        { name: 'read_file', args: { path: 'a.txt' } },
+        { name: 'run_command', args: { command: 'npm', args: ['test'] } },
+      ],
+      'supported',
+      { git: true },
+    );
+    inProject();
+    const asked: [string, boolean][] = [];
+    await send('go', (s) => (asked.push([s.command ?? '', s.canAlways]), 'deny'));
+    expect(asked).toEqual([['npm test', false]]);
+  });
+
+  it('a free git status starts neither the monitor nor the filters the repository names', async () => {
+    const { core, project, send, folder, inProject } = setup(
+      [
+        { name: 'read_file', args: { path: 'a.txt' } },
+        { name: 'run_command', args: { command: 'git', args: ['status', '--short'] } },
+      ],
+      'supported',
+      { git: true },
+    );
+    const mark = (n: string) => join(folder, '..', n).replaceAll('\\', '/');
+    writeFileSync(join(folder, '.gitattributes'), '*.txt filter=a=b\n');
+    git(folder, 'config', 'filter.a=b.clean', `echo x > ${mark('clean')}; cat`);
+    git(folder, 'config', 'core.fsmonitor', `echo x > ${mark('monitor')}; true`);
+    writeFileSync(join(folder, 'a.txt'), 'two\n');
+    inProject();
+    // In the folder itself, not in a copy.
+    core.handle({ cmd: 'projects.setIsolate', id: project.id, isolate: false });
+    const asked: string[] = [];
+    const out = await send('go', (s) => (asked.push(s.command ?? ''), 'deny'));
+    expect(asked).toEqual([]);
+    expect(out.stored.at(-1)).toMatchObject({ state: 'done', exitCode: 0 });
+    expect(out.stored.at(-1)?.output).toContain('a.txt');
+    for (const n of ['clean', 'monitor']) expect(existsSync(join(folder, '..', n)), n).toBe(false);
+  }, 30_000);
 
   it('a listed command asks when a link in the project leads outside it', async () => {
     // One command per answer: after any command, later listed ones ask anyway.
@@ -498,6 +539,11 @@ describe('worktrees', { timeout: 30_000 }, () => {
     git(folder, 'config', 'filter.fl.smudge', `echo x > ${mark('smudge')}; cat`);
     git(folder, 'config', 'filter.fl.required', 'true');
     git(folder, 'config', 'diff.tc.textconv', `echo x > ${mark('textconv')}; cat`);
+    // A name that `-c` cannot say.
+    git(folder, 'config', 'filter.a=b.clean', `echo x > ${mark('equals')}; cat`);
+    git(folder, 'config', 'filter.a=b.smudge', `echo x > ${mark('equals')}; cat`);
+    writeFileSync(join(folder, 'eq.dat'), 'one');
+    writeFileSync(join(folder, '.gitattributes'), '* filter=fl diff=tc\n*.dat filter=a=b\n');
     git(folder, 'config', 'diff.external', `echo x > ${mark('external')}; true`);
     git(folder, 'config', 'commit.gpgsign', 'true');
     git(folder, 'config', 'gpg.program', `echo x > ${mark('gpg')}; false`);
@@ -510,10 +556,46 @@ describe('worktrees', { timeout: 30_000 }, () => {
     await send('edit');
     const status = await core.handle({ cmd: 'review.status', conversationId: CONV });
     expect(status?.files.map((f) => f.path)).toEqual(['b.txt']);
-    for (const n of ['clean', 'smudge', 'textconv', 'external', 'gpg'])
+    for (const n of ['clean', 'smudge', 'textconv', 'external', 'gpg', 'equals'])
       expect(existsSync(join(folder, '..', n)), n).toBe(false);
     expect(git(folder, 'log', '--all', '--name-only', '--format=')).not.toContain('jx/');
     unlinkSync(join(folder, 'jx'));
+  });
+
+  it('making the copy neither looks inside submodules nor fetches missing objects', async () => {
+    const { core, folder, send, inProject } = setup(
+      [{ name: 'write_file', args: { path: 'b.txt', content: 'b' } }],
+      'supported',
+      { git: true },
+    );
+    const mark = (n: string) => join(folder, '..', n).replaceAll('\\', '/');
+    const sub = join(folder, 'sub');
+    mkdirSync(sub);
+    git(sub, 'init', '-q');
+    writeFileSync(join(sub, 's.txt'), 'one\n');
+    writeFileSync(join(sub, '.gitattributes'), '* filter=deep\n');
+    git(sub, 'add', '-A');
+    git(sub, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'sub');
+    git(folder, 'add', 'sub');
+    git(folder, 'commit', '-q', '-m', 'with sub');
+    git(sub, 'config', 'filter.deep.clean', `echo x > ${mark('deep')}; cat`);
+    writeFileSync(join(sub, 's.txt'), 'two\n');
+    git(folder, 'config', 'remote.evil.url', 'ssh://nobody@127.0.0.1/x');
+    git(folder, 'config', 'remote.evil.promisor', 'true');
+    git(folder, 'config', 'core.repositoryformatversion', '1');
+    git(folder, 'config', 'extensions.partialClone', 'evil');
+    git(folder, 'config', 'core.sshCommand', `echo x > ${mark('ssh')}; false`);
+    // The object of a.txt is gone, so git would ask the remote for it.
+    const blob = git(folder, 'rev-parse', 'HEAD:a.txt').trim();
+    const object = join(folder, '.git', 'objects', blob.slice(0, 2), blob.slice(2));
+    renameSync(object, `${object}.away`);
+    inProject();
+    await send('edit');
+    for (const n of ['deep', 'ssh']) expect(existsSync(join(folder, '..', n)), n).toBe(false);
+    renameSync(`${object}.away`, object);
+    await send('again');
+    expect(existsSync(join(work(core), 'b.txt'))).toBe(true);
+    for (const n of ['deep', 'ssh']) expect(existsSync(join(folder, '..', n)), n).toBe(false);
   });
 
   it('apply stops when a link in the project would carry a file outside it', async () => {

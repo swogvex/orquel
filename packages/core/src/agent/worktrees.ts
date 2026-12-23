@@ -23,10 +23,11 @@ import { dirname, join } from 'node:path';
 import { CoreError } from '../errors';
 import { logActivity } from '../log/activity';
 import { getProject, isInside } from '../projects';
-import { cliEnv, killTree } from '../providers/cli';
+import { killTree } from '../providers/cli';
 import type { Db } from '../storage/db';
 import { findProgram } from './commands';
 import { resolveIn } from './files';
+import { quietGitArgs, quietGitEnv } from './git';
 
 /** A project as an agent sees it: in a worktree, `path` is the project's folder inside it. */
 export type Workspace = Project & { worktreeId?: string | null };
@@ -54,45 +55,6 @@ interface Row {
 const folder = (dataDir: string) => join(dataDir, 'worktrees');
 
 /**
- * The clean/smudge filters and diff drivers the repository's config names, switched off one by one
- * (`-c filter.x.clean=` …): git would run them on checkout, add and diff. Reading config runs nothing.
- */
-function quietDrivers(bin: string, cwd: string): Promise<string[]> {
-  return new Promise((resolve) => {
-    const child = spawn(
-      bin,
-      [
-        '-c',
-        'core.fsmonitor=false',
-        'config',
-        '--name-only',
-        '--get-regexp',
-        String.raw`^(filter|diff)\..+\.(clean|smudge|process|textconv|command)$`,
-      ],
-      { cwd, env: { ...cliEnv(), GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' }, windowsHide: true },
-    );
-    let out = '';
-    child.stdout.on('data', (c: Buffer) => (out += c.toString('utf8')));
-    child.on('error', () => resolve([]));
-    child.on('close', () =>
-      resolve(
-        out
-          .split('\n')
-          .map((k) => k.trim())
-          .filter(Boolean)
-          .flatMap((k) => {
-            const off = ['-c', `${k}=`];
-            // A "required" filter with no program would stop git: it is made optional too.
-            if (k.startsWith('filter.'))
-              off.push('-c', `${k.slice(0, k.lastIndexOf('.'))}.required=false`);
-            return off;
-          }),
-      ),
-    );
-  });
-}
-
-/**
  * Runs git without a shell. Hooks and the file-system monitor are off (both run programs the
  * repository names), prompts are off, and paths are never read as patterns unless marked.
  */
@@ -106,8 +68,6 @@ async function git(
 ): Promise<{ code: number | null; out: Buffer; err: string; truncated: boolean }> {
   const safe = [
     '-c',
-    'core.fsmonitor=false',
-    '-c',
     `core.hooksPath=${join(dataDir, 'no-hooks')}`,
     '-c',
     'core.longpaths=true',
@@ -120,15 +80,12 @@ async function git(
     'gc.auto=0',
     '-c',
     'maintenance.auto=false',
-    ...(await quietDrivers(bin, cwd)),
   ];
-  // External diff tools and text converters come from the repository's config: never ours to run.
-  const run =
-    args[0] === 'diff' ? ['diff', '--no-ext-diff', '--no-textconv', ...args.slice(1)] : args;
+  const env = await quietGitEnv(bin, cwd);
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, [...safe, ...run], {
+    const child = spawn(bin, [...safe, ...quietGitArgs(args)], {
       cwd,
-      env: { ...cliEnv(), GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C' },
+      env,
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     });

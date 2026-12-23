@@ -359,7 +359,8 @@ test('review: a chat in a git project changes its own copy; the review applies i
     await box.fill('write the notes');
     await box.press('Enter');
     await page.locator('.approval-card').getByRole('button', { name: 'allow once' }).click();
-    await expect(page.locator('.turn').last()).toContainText('saved');
+    // Making the copy runs a dozen git processes: seconds on a busy PC.
+    await expect(page.locator('.turn').last()).toContainText('saved', { timeout: 30_000 });
     // The folder is untouched; the composer says what waits, without moving.
     expect(readFileSync(join(folder, NOTES), 'utf8')).toBe('old notes');
     const composer = page.locator('.composer');

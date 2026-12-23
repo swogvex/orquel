@@ -23,10 +23,13 @@ import {
   commandLine,
   findProgram,
   isAllowed,
+  isGitRead,
   MAX_ARGS,
+  onlyReads,
   parseEntry,
   runProgram,
 } from './commands';
+import { quietGitArgs, quietGitEnv } from './git';
 import { keepOriginal } from './snapshots';
 import type { Workspace } from './worktrees';
 
@@ -219,20 +222,23 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
       return end('failed', `error: ${command} was not found on this computer`, 'not-found');
     }
   }
+  const listed = tool === 'run_command' && isAllowed(run.db, command, args);
+  // Nothing to add when it is on the list already and asks for another reason.
+  if (listed) step.canAlways = false;
   const verdict = decide(run.db, {
     provider: run.provider,
     projectId: run.project.id,
     category: step.category,
     untrusted: run.untrusted,
     allowlisted:
-      tool === 'run_command' &&
+      listed &&
       !run.wrote &&
-      isAllowed(run.db, command, args) &&
       // A listed read walks into links; one that leads out of the project makes it ask.
       !(await linkLeaves(run.project.path, [
         run.project.path,
         getProject(run.db, run.project.id)?.path ?? run.project.path,
       ])),
+    onlyReads: onlyReads(command, args),
   });
   step.rule = alwaysAsk && verdict.verdict === 'allow' ? 'install' : verdict.rule;
   if (verdict.verdict === 'deny') {
@@ -281,6 +287,8 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
     }
     decision = 'allowed';
   }
+  // Before the copy is made: that takes seconds, and the card must not look unanswered.
+  run.onStep({ ...step, state: 'running' });
   // The first change of a chat in a git project moves it into its own worktree (reads before it saw
   // the same files: the worktree starts from the folder as it is, uncommitted changes included).
   if (run.isolate && step.category !== 'read') {
@@ -296,7 +304,6 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
       return end('failed', 'error: the separate copy of the project could not be made', 'worktree');
     }
   }
-  run.onStep({ ...step, state: 'running' });
 
   const keep = (target: Parameters<typeof keepOriginal>[4]) =>
     keepOriginal(run.db, run.dataDir, run.runId, run.project, target);
@@ -324,7 +331,16 @@ export async function runTool(run: ToolRun, call: ToolCall): Promise<string> {
       answer = 'sent to the recycle bin';
     } else {
       if (!statSync(target.abs).isDirectory()) throw new CoreError('not-a-folder');
-      const result = await runProgram(program, args, target.abs, run.signal);
+      // Free git reads start nothing the repository's config names; one the user allowed is as typed.
+      const quiet = decision === 'free' && isGitRead(command, args);
+      const result = await runProgram(
+        program,
+        quiet ? quietGitArgs(args) : args,
+        target.abs,
+        run.signal,
+        undefined,
+        quiet ? await quietGitEnv(program, target.abs) : undefined,
+      );
       // A command may change anything in the folder, and its output is text from outside.
       run.wrote = true;
       run.untrusted = true;
