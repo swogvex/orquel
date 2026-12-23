@@ -162,8 +162,10 @@ Then, inside the app:
 ```text
 orquel/
 ├─ apps/desktop            electron app: main · preload · renderer · core process
+├─ apps/web                website: home · docs · changelog (en · es)
 ├─ packages/core           providers · queues · tasks · permissions · storage
 ├─ packages/ipc-contract   validated bridge between the ui and the core
+├─ packages/ui             what the app and the website share: Obi · markdown
 ├─ packages/tokens         design tokens
 └─ packages/i18n           en (source) · es
 ```
@@ -227,8 +229,9 @@ need the internet, as they always do.
 
 <details><summary><b>how much will it cost?</b></summary>
 
-A one-time licence, no subscription. The price is announced with the public launch. The models
-themselves are paid to each provider, as you do today.
+Nothing during the beta. At launch, a one-time licence with no subscription: $49, going up to $99 when
+the launch period ends. One chat with any model stays free. The models themselves are paid to each
+provider, as you do today.
 </details>
 
 <details><summary><b>mac version?</b></summary>

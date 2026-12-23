@@ -32,3 +32,6 @@ Thumbs.db
 .git-private/
 test-results/
 .orquel-projects-*/
+
+next-env.d.ts
+*.tsbuildinfo

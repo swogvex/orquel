@@ -1,0 +1,440 @@
+{
+  "meta": {
+    "title": "orquel — every model, one desk",
+    "description": "A Windows app where Claude, GPT, Gemini and local models work side by side. They run in parallel, under one permission manager. No account, no telemetry."
+  },
+  "nav": {
+    "label": "main",
+    "home": "orquel, home",
+    "how": "how it works",
+    "inside": "what's inside",
+    "security": "security",
+    "docs": "docs",
+    "pricing": "pricing",
+    "changelog": "changelog",
+    "download": "download",
+    "menu": "menu",
+    "skip": "skip to content",
+    "language": "language",
+    "toDay": "switch to the day theme",
+    "toNight": "switch to the night theme"
+  },
+  "hero": {
+    "title": "every model. one desk.",
+    "lead": "Claude, GPT, Gemini and your local models work side by side on your PC. You delegate, they run in parallel, and nothing touches your files without your yes.",
+    "cta": "download the beta",
+    "facts": "windows 10 / 11 · free during the beta · no account"
+  },
+  "demo": {
+    "kicker": "public beta · windows 10 / 11",
+    "title": "don't read about it. run a task",
+    "lead": "Three models, one request. Press run, and answer the step that needs you.",
+    "window": "demo of the orquel window",
+    "request": "move login to expiring tokens, look up the current best practice, and review the change.",
+    "you": "you",
+    "run": "run this task",
+    "again": "run it again",
+    "note": "an example with made-up results · nothing leaves this page",
+    "progress": "task progress",
+    "status": {
+      "idle": "ready when you are",
+      "running": "three models at work",
+      "waiting": "claude needs your yes",
+      "done": "done · one answer from three models"
+    },
+    "state": {
+      "idle": "ready",
+      "running": "running",
+      "waits": "waits for claude",
+      "asks": "needs you",
+      "done": "done"
+    },
+    "claude": {
+      "job": "edit the code",
+      "before": ["read session.ts", "read session.test.ts"],
+      "allowed": ["edited session.ts  +41 −12", "copy kept · undo ready"],
+      "denied": ["denied · nothing was written", "explains the change instead"]
+    },
+    "gemini": {
+      "job": "research",
+      "lines": [
+        "search refresh token rotation",
+        "read rfc 9700",
+        "best practice: rotate on each use"
+      ]
+    },
+    "gpt": {
+      "job": "review",
+      "lines": [
+        "read claude's change",
+        "check where tokens are kept",
+        "1 note: two refreshes at once"
+      ]
+    },
+    "ask": {
+      "title": "write session.ts?",
+      "why": "writing always asks first in this mode",
+      "allow": "allow once",
+      "deny": "deny"
+    },
+    "answer": {
+      "allowed": "Login now uses expiring tokens. One thing to check before you merge: two refreshes at the same time.",
+      "denied": "Nothing was changed. Here is the plan for expiring tokens, with one risk to watch: two refreshes at the same time."
+    }
+  },
+  "install": {
+    "kicker": "install",
+    "title": "download it, check it, open it.",
+    "lead": "One file. It installs for your Windows user only.",
+    "facts": [
+      ["windows", "10 / 11 · x64"],
+      ["admin rights", "not needed"],
+      ["disk space", "about 500 MB"],
+      ["account", "none"],
+      ["updates", "inside the app, when you say so"]
+    ],
+    "version": "version",
+    "size": "size",
+    "button": "download for windows",
+    "warnTitle": "windows will probably warn you",
+    "warn": "The beta has no code-signing certificate yet, so Windows does not know who made it. Compare the code below with your file. If they match, choose More info → Run anyway. If they do not, delete the file.",
+    "checkTitle": "check your file in powershell",
+    "hash": "it must print this sha-256",
+    "copyCommand": "copy the command",
+    "copyHash": "copy the sha-256",
+    "guide": "read the install guide",
+    "phone": "Orquel runs on Windows. Open this page on your PC to install it."
+  },
+  "how": {
+    "kicker": "how it works",
+    "title": "one request. several models. one gate to your pc.",
+    "lead": "Choose a step to see where it happens.",
+    "diagram": "Requests from your models reach orquel, each in its own queue. Every action passes one permission gate before it reaches your files, terminal, browser or tools, and is written to the log.",
+    "models": "models you connect",
+    "pc": "your pc",
+    "queue": "queue",
+    "gate": "permission gate",
+    "pause": "pauses everything",
+    "gateHint": "one set of rules for every model",
+    "coordinator": "coordinator",
+    "coordinatorHint": "splits the work, joins the answers",
+    "local": "local · offline",
+    "yourKey": "key or your plan",
+    "key": "api key",
+    "actions": [
+      ["read files", "free", "free"],
+      ["write files", "asks", "ask"],
+      ["run commands", "allow list, or asks", "ask"],
+      ["use the browser", "asks to act", "ask"],
+      ["delete", "asks · recycle bin", "ask"]
+    ],
+    "log": "activity log · who, what, when and under which rule",
+    "steps": [
+      [
+        "connect",
+        "Paste an API key, use a plan you already pay for, or start a local model. Each provider gets its own queue, so a limit on one never stops the rest."
+      ],
+      [
+        "delegate",
+        "Ask once. A coordinator proposes who does what. You approve the plan and the steps run in parallel."
+      ],
+      [
+        "approve",
+        "Reading a project is free. Writing, deleting and running commands wait at the gate for your yes."
+      ],
+      [
+        "keep",
+        "Answers, file changes, spend and the log stay on your disk, encrypted. Undo puts changed files back."
+      ]
+    ]
+  },
+  "providers": {
+    "kicker": "works with",
+    "title": "bring the models you already use.",
+    "lead": "Pay each provider directly, use your own plan, or run models on your PC for free. Orquel adds no markup.",
+    "caption": "providers and how you connect them",
+    "name": "provider",
+    "key": "api key",
+    "plan": "your plan",
+    "yes": "yes",
+    "no": "no",
+    "local": "on your pc, no key",
+    "note": "With a plan, Orquel runs the provider's official app that you installed and signed in to. It never sees your password. Provider names only describe what Orquel works with.",
+    "more": "how to connect each one"
+  },
+  "inside": {
+    "kicker": "what's inside",
+    "title": "everything in one window.",
+    "lead": "The same sections as the app. Choose one to look around.",
+    "tabs": "sections of the app",
+    "sample": "sample data",
+    "views": {
+      "chats": [
+        "conversations",
+        "Up to four models side by side. Each panel keeps its own model and conversation, and you can compare the same question across them, even blind."
+      ],
+      "tasks": [
+        "tasks",
+        "Work that runs in the background, with one queue per provider. If the app closes, nothing starts again on its own: you choose what to resume."
+      ],
+      "browser": [
+        "browser",
+        "Watch what a model reads. Sending a form or downloading a file always asks, and it never types passwords."
+      ],
+      "skills": [
+        "skills",
+        "Reusable instructions in the open SKILL.md format, for everything or for one project, model or conversation. MCP servers and memory live here too."
+      ],
+      "spend": [
+        "spend",
+        "An estimate per account, made on your PC from list prices, against a cap you set. When it is reached, Orquel can pause, suggest another account or only warn."
+      ],
+      "approvals": [
+        "approvals",
+        "Everything that waits for your yes, and a log of everything that happened, with the rule that allowed it."
+      ],
+      "permissions": [
+        "permissions",
+        "One manager for every model. The most specific rule wins, except the safety rules, which nothing can loosen."
+      ]
+    },
+    "chat": {
+      "you": "you",
+      "ask": "why does the session end while a request is running?",
+      "claude": "The token expires at 15 minutes and nothing renews it. Renew it when 80% of its life has passed.",
+      "gpt": "The renewal exists, but it only runs when the page loads. Move it to the request itself.",
+      "keep": "keep this answer",
+      "reply": "reply, or / for commands"
+    },
+    "tasks": {
+      "head": ["task", "agent", "state"],
+      "rows": [
+        ["run", "refactor auth", "claude", "running"],
+        ["wait", "security review", "gpt", "waits for 1 task"],
+        ["retry", "research vectors", "gemini", "retry in 40 s"],
+        ["ask", "update packages", "claude", "asks permission"],
+        ["done", "translate the readme", "mistral", "done"],
+        ["fail", "write the changelog", "deepseek", "failed · key refused"]
+      ],
+      "pause": "pause all"
+    },
+    "browser": {
+      "profile": "profile: agents · general",
+      "page": [
+        "OAuth 2.0 security",
+        "Best current practice",
+        "Refresh tokens must be bound to the sender or replaced on every use."
+      ],
+      "reading": "gemini is reading this",
+      "agent": "agent",
+      "steps": [
+        ["done", "open rfc 9700"],
+        ["run", "read section 4"],
+        ["ask", "download pdf · asks"]
+      ],
+      "control": "take control",
+      "blockedTitle": "text from the page",
+      "blocked": "can never change what a model is allowed to do."
+    },
+    "skills": {
+      "rows": [
+        ["global", "commit messages"],
+        ["provider", "tool use for claude"],
+        ["project", "website guide"],
+        ["conversation", "short answers"]
+      ],
+      "file": [
+        "---",
+        "name: website-guide",
+        "description: rules for this site",
+        "---",
+        "1. read the style guide first.",
+        "2. one typeface, one accent.",
+        "3. every text in two languages."
+      ],
+      "order": "conversation › project › model › account › provider › global"
+    },
+    "spend": {
+      "rows": [
+        ["anthropic · work", "$18.40", "$60", 31, "on pace"],
+        ["openai · main", "$6.10", "$40", 15, "on pace"],
+        ["gemini · studio", "$9.70", "$10", 97, "near the cap"]
+      ],
+      "of": "of",
+      "when": "when the cap is reached",
+      "options": ["pause", "suggest another", "only warn"]
+    },
+    "approvals": {
+      "title": "write refresh.test.ts?",
+      "who": "claude · task 1 · new file, 64 lines",
+      "code": [
+        "+ import { refresh } from '../session';",
+        "+ test('renews during a request', async () => {"
+      ],
+      "allow": "allow once",
+      "deny": "deny",
+      "allowed": "allowed once · written to the log",
+      "deniedText": "denied · nothing was written",
+      "reset": "show it again",
+      "log": "log",
+      "rows": [
+        ["19:44", "claude", "edit session.ts", "you said yes"],
+        ["19:43", "gpt", "read session.ts", "reading is free"],
+        ["19:41", "gemini", "open rfc-editor.org", "browsing is free"]
+      ]
+    },
+    "permissions": {
+      "rows": [
+        ["read", "files and folders of the project", "free", "free"],
+        ["write", "create, edit, rename and move", "ask", "ask"],
+        ["delete", "always to the recycle bin", "ask", "ask"],
+        ["run", "your list runs free, the rest asks", "allow list", "list"],
+        ["network", "requests a model makes on its own", "blocked", "blocked"]
+      ],
+      "never": "never, whatever the rules say: permanent deletion, passwords, or orders that come from a web page."
+    },
+    "nextTitle": "coming next",
+    "next": [
+      ["desktop control", "use other apps on your PC, with a permission for each", "1.x"],
+      ["scheduled tasks", "run a task every morning or every Friday", "1.x"],
+      ["global launcher", "ask from any app with one shortcut", "1.x"],
+      ["sync between your pcs", "encrypted end to end", "later"],
+      ["macos", "the same app on a mac", "later"]
+    ]
+  },
+  "trust": {
+    "kicker": "security",
+    "title": "your keys, your files, your rules.",
+    "lead": "Built so a model can never go further than you allow.",
+    "rows": [
+      ["keys", "Sealed by Windows for your user. Never in plain text, logs or backups."],
+      ["data", "Encrypted on your disk. No Orquel account, no Orquel server, no telemetry."],
+      ["agents", "One permission manager for every model. Deleted files go to the recycle bin."],
+      ["web", "Text from a page is never trusted and can never widen a permission."],
+      ["updates", "Only versions signed by Orquel are accepted, after a backup of your data."],
+      ["code", "The source is on GitHub for anyone to read."]
+    ],
+    "more": "how orquel protects your pc"
+  },
+  "pricing": {
+    "kicker": "pricing",
+    "title": "pay once. bring your own models.",
+    "beta": "Free during the beta: everything is open, no licence needed.",
+    "price": "$49",
+    "priceNote": "launch price · one payment\n3 PCs · every 1.x update",
+    "later": "goes up to $99 when the launch period ends",
+    "trial": "At launch you get 14 days with everything, with no key, email or card. Then you choose:",
+    "caption": "what is free and what the licence adds",
+    "feature": "feature",
+    "free": "free",
+    "licence": "licence",
+    "included": "included",
+    "notIncluded": "not included",
+    "rows": [
+      ["one chat with any model, no message limit", true],
+      ["history, search, import and export", true],
+      ["backups, app lock, spend and caps", true],
+      ["updates", true],
+      ["several panels and comparing models", false],
+      ["tasks in the background and the coordinator", false],
+      ["models that work with files, commands and the browser", false],
+      ["skills, MCP servers and memory", false]
+    ],
+    "cost": "Models are paid to each provider, as you do today. Orquel adds 0%.",
+    "cta": "download the beta",
+    "supportTitle": "support development",
+    "support": "Orquel is made by one person. Support before launch pays for the code-signing certificate and for test machines.",
+    "kofi": "ko-fi"
+  },
+  "faq": {
+    "kicker": "faq",
+    "title": "questions.",
+    "items": [
+      [
+        "Do I need a Claude, ChatGPT or Gemini subscription?",
+        "No. You can use an API key from each provider and pay for what you use, or a free local model. If you already pay for a plan, you can use it through that provider's official app."
+      ],
+      [
+        "Does Orquel see my conversations or keys?",
+        "No. There is no Orquel server. Conversations and keys stay on your PC, and requests go straight from your PC to the provider you chose."
+      ],
+      [
+        "Why does Windows warn me when I install it?",
+        "The beta has no code-signing certificate yet, so Windows does not know who made it. The certificate comes with the launch. Until then, you can compare your file with the published SHA-256."
+      ],
+      [
+        "Can a model delete my files?",
+        "Only inside a project folder you added, and only into the Windows recycle bin. Permanent deletion is something only you can do."
+      ],
+      [
+        "Does it work offline?",
+        "Yes, with local models through Ollama, LM Studio or any server on your PC that speaks the OpenAI format. Cloud models need the internet."
+      ],
+      [
+        "What happens after the beta?",
+        "Your data stays. The launch version starts with 14 days of everything. After that, one chat with any model stays free, and the licence opens the rest."
+      ],
+      ["Will there be a Mac version?", "Yes, after the Windows release. There is no date yet."],
+      [
+        "Is it open source?",
+        "The source is public so you can read it and check it, but it is not open source: the licence does not allow selling or redistributing it."
+      ]
+    ]
+  },
+  "footer": {
+    "call": "pull up a chair",
+    "cta": "download the beta",
+    "product": "product",
+    "help": "help",
+    "legal": "legal",
+    "install": "install guide",
+    "privacy": "privacy",
+    "notice": "legal notice",
+    "licence": "source licence",
+    "report": "report a problem",
+    "contact": "contact",
+    "rss": "rss feed",
+    "made": "made in spain"
+  },
+  "docs": {
+    "title": "docs",
+    "nav": "documentation",
+    "menu": "all pages",
+    "search": "search the docs",
+    "searchLoading": "loading…",
+    "searchError": "search could not load. try again.",
+    "searchNone": "nothing found for",
+    "result": "result",
+    "results": "results",
+    "onPage": "on this page",
+    "previous": "previous",
+    "next": "next",
+    "edit": "suggest a change on github",
+    "groups": {
+      "start": "getting started",
+      "use": "using orquel",
+      "reference": "reference"
+    }
+  },
+  "changelog": {
+    "title": "what changed",
+    "description": "Every published version of Orquel: what is new, what was fixed, and where to download it.",
+    "beta": "beta",
+    "stable": "stable",
+    "full": "every change in this version",
+    "github": "files on github",
+    "rss": "follow by rss"
+  },
+  "copy": {
+    "copy": "copy",
+    "copied": "copied",
+    "failed": "failed"
+  },
+  "notFound": {
+    "title": "nothing at this seat.",
+    "body": "The page does not exist, or it moved.",
+    "home": "go home",
+    "docs": "open the docs"
+  },
+  "updated": "last updated"
+}

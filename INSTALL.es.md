@@ -2,6 +2,8 @@
 
 <sub>[english](INSTALL.md)</sub>
 
+Orquel funciona en Windows. Se instala solo para tu usuario y se actualiza cuando tú lo dices.
+
 ## Qué necesitas
 - Windows 10 u 11 de 64 bits (x64).
 - Unos 500 MB libres en el disco. No hace falta ser administrador.

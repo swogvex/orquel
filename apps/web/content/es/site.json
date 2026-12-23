@@ -1,0 +1,445 @@
+{
+  "meta": {
+    "title": "orquel — todos los modelos, una mesa",
+    "description": "Una app para Windows donde Claude, GPT, Gemini y tus modelos locales trabajan a la vez, bajo un único gestor de permisos. Sin cuenta y sin telemetría."
+  },
+  "nav": {
+    "label": "principal",
+    "home": "orquel, inicio",
+    "how": "cómo funciona",
+    "inside": "qué incluye",
+    "security": "seguridad",
+    "docs": "docs",
+    "pricing": "precio",
+    "changelog": "novedades",
+    "download": "descargar",
+    "menu": "menú",
+    "skip": "saltar al contenido",
+    "language": "idioma",
+    "toDay": "cambiar al tema de día",
+    "toNight": "cambiar al tema de noche"
+  },
+  "hero": {
+    "title": "todos los modelos. una mesa.",
+    "lead": "Claude, GPT, Gemini y tus modelos locales trabajan a la vez en tu PC. Tú delegas, ellos avanzan en paralelo y nada toca tus archivos sin tu sí.",
+    "cta": "descargar la beta",
+    "facts": "windows 10 / 11 · gratis durante la beta · sin cuenta"
+  },
+  "demo": {
+    "kicker": "beta pública · windows 10 / 11",
+    "title": "no lo leas. lanza una tarea",
+    "lead": "Tres modelos, una petición. Pulsa ejecutar y responde al paso que te necesita.",
+    "window": "demo de la ventana de orquel",
+    "request": "pasa el login a tokens que caducan, busca la práctica recomendada hoy y revisa el cambio.",
+    "you": "tú",
+    "run": "ejecutar esta tarea",
+    "again": "repetir",
+    "note": "un ejemplo con resultados inventados · nada sale de esta página",
+    "progress": "progreso de la tarea",
+    "status": {
+      "idle": "cuando quieras",
+      "running": "tres modelos trabajando",
+      "waiting": "claude necesita tu sí",
+      "done": "listo · una respuesta de tres modelos"
+    },
+    "state": {
+      "idle": "listo",
+      "running": "en curso",
+      "waits": "espera a claude",
+      "asks": "te necesita",
+      "done": "hecho"
+    },
+    "claude": {
+      "job": "editar el código",
+      "before": ["leer session.ts", "leer session.test.ts"],
+      "allowed": ["editado session.ts  +41 −12", "copia guardada · se puede deshacer"],
+      "denied": ["denegado · no se escribió nada", "explica el cambio en su lugar"]
+    },
+    "gemini": {
+      "job": "investigar",
+      "lines": ["buscar rotación de tokens", "leer rfc 9700", "recomendado: renovar en cada uso"]
+    },
+    "gpt": {
+      "job": "revisar",
+      "lines": [
+        "leer el cambio de claude",
+        "ver dónde se guardan los tokens",
+        "1 nota: dos renovaciones a la vez"
+      ]
+    },
+    "ask": {
+      "title": "¿escribir session.ts?",
+      "why": "en este modo, escribir siempre pregunta",
+      "allow": "permitir una vez",
+      "deny": "denegar"
+    },
+    "answer": {
+      "allowed": "El login ya usa tokens que caducan. Revisa una cosa antes de fusionar: dos renovaciones al mismo tiempo.",
+      "denied": "No se cambió nada. Este es el plan para usar tokens que caducan, con un riesgo a vigilar: dos renovaciones al mismo tiempo."
+    }
+  },
+  "install": {
+    "kicker": "instalar",
+    "title": "descárgala, compruébala, ábrela.",
+    "lead": "Un solo archivo. Se instala solo para tu usuario de Windows.",
+    "facts": [
+      ["windows", "10 / 11 · x64"],
+      ["administrador", "no hace falta"],
+      ["espacio en disco", "unos 500 MB"],
+      ["cuenta", "ninguna"],
+      ["actualizaciones", "en la app, cuando tú digas"]
+    ],
+    "version": "versión",
+    "size": "tamaño",
+    "button": "descargar para windows",
+    "warnTitle": "es probable que windows te avise",
+    "warn": "La beta aún no tiene certificado de firma de código, así que Windows no sabe quién la ha hecho. Compara el código de abajo con tu archivo. Si coinciden, elige Más información → Ejecutar de todas formas. Si no, borra el archivo.",
+    "checkTitle": "comprueba tu archivo en powershell",
+    "hash": "tiene que mostrar este sha-256",
+    "copyCommand": "copiar el comando",
+    "copyHash": "copiar el sha-256",
+    "guide": "leer la guía de instalación",
+    "phone": "Orquel funciona en Windows. Abre esta página en tu PC para instalarla."
+  },
+  "how": {
+    "kicker": "cómo funciona",
+    "title": "una petición. varios modelos. una sola puerta a tu pc.",
+    "lead": "Elige un paso para ver dónde ocurre.",
+    "diagram": "Las peticiones de tus modelos llegan a orquel, cada una por su cola. Cada acción pasa por una única puerta de permisos antes de llegar a tus archivos, terminal, navegador o herramientas, y queda en el registro.",
+    "models": "modelos que conectas",
+    "pc": "tu pc",
+    "queue": "cola",
+    "gate": "puerta de permisos",
+    "pause": "lo pausa todo",
+    "gateHint": "las mismas reglas para todos",
+    "coordinator": "coordinador",
+    "coordinatorHint": "reparte el trabajo y une las respuestas",
+    "local": "local · sin red",
+    "yourKey": "clave o tu plan",
+    "key": "clave de api",
+    "actions": [
+      ["leer archivos", "libre", "free"],
+      ["escribir archivos", "pregunta", "ask"],
+      ["ejecutar comandos", "lista, o pregunta", "ask"],
+      ["usar el navegador", "pregunta al actuar", "ask"],
+      ["borrar", "pregunta · papelera", "ask"]
+    ],
+    "log": "registro de actividad · quién, qué, cuándo y con qué regla",
+    "steps": [
+      [
+        "conecta",
+        "Pega una clave de API, usa un plan que ya pagas o arranca un modelo local. Cada proveedor tiene su cola: un límite en uno nunca frena al resto."
+      ],
+      [
+        "delega",
+        "Pídelo una vez. Un coordinador propone quién hace qué. Apruebas el plan y los pasos avanzan en paralelo."
+      ],
+      [
+        "aprueba",
+        "Leer un proyecto es libre. Escribir, borrar y ejecutar comandos esperan tu sí en la puerta."
+      ],
+      [
+        "conserva",
+        "Respuestas, cambios, gasto y registro se quedan cifrados en tu disco. Deshacer devuelve los archivos cambiados a como estaban."
+      ]
+    ]
+  },
+  "providers": {
+    "kicker": "funciona con",
+    "title": "trae los modelos que ya usas.",
+    "lead": "Paga directamente a cada proveedor, usa tu propio plan o ejecuta modelos gratis en tu PC. Orquel no añade ningún recargo.",
+    "caption": "proveedores y cómo conectarlos",
+    "name": "proveedor",
+    "key": "clave de api",
+    "plan": "tu plan",
+    "yes": "sí",
+    "no": "no",
+    "local": "en tu pc, sin clave",
+    "note": "Con un plan, Orquel ejecuta la app oficial del proveedor que tú instalaste y en la que iniciaste sesión. Nunca ve tu contraseña. Los nombres de proveedores solo indican con qué funciona Orquel.",
+    "more": "cómo conectar cada uno"
+  },
+  "inside": {
+    "kicker": "qué incluye",
+    "title": "todo en una ventana.",
+    "lead": "Las mismas secciones que la app. Elige una para echar un vistazo.",
+    "tabs": "secciones de la app",
+    "sample": "datos de ejemplo",
+    "views": {
+      "chats": [
+        "conversaciones",
+        "Hasta cuatro modelos a la vez. Cada panel guarda su modelo y su conversación, y puedes comparar la misma pregunta entre ellos, incluso a ciegas."
+      ],
+      "tasks": [
+        "tareas",
+        "Trabajo en segundo plano, con una cola por proveedor. Si la app se cierra, nada vuelve a empezar solo: tú eliges qué reanudar."
+      ],
+      "browser": [
+        "navegador",
+        "Mira lo que lee un modelo. Enviar un formulario o descargar un archivo siempre pregunta, y nunca escribe contraseñas."
+      ],
+      "skills": [
+        "skills",
+        "Instrucciones reutilizables en el formato abierto SKILL.md, para todo o para un proyecto, modelo o conversación. Aquí están también los servidores MCP y la memoria."
+      ],
+      "spend": [
+        "gasto",
+        "Una estimación por cuenta, hecha en tu PC con precios de lista, frente al tope que pongas. Al llegar, Orquel puede pausar, proponer otra cuenta o solo avisar."
+      ],
+      "approvals": [
+        "aprobaciones",
+        "Todo lo que espera tu sí y un registro de lo que ocurrió, con la regla que lo permitió."
+      ],
+      "permissions": [
+        "permisos",
+        "Un gestor para todos los modelos. Gana la regla más concreta, salvo las de seguridad, que nada puede relajar."
+      ]
+    },
+    "chat": {
+      "you": "tú",
+      "ask": "¿por qué se cierra la sesión con una petición en marcha?",
+      "claude": "El token caduca a los 15 minutos y nada lo renueva. Renuévalo cuando haya pasado el 80 % de su vida.",
+      "gpt": "La renovación existe, pero solo se ejecuta al cargar la página. Muévela a la propia petición.",
+      "keep": "quedarme con esta",
+      "reply": "responde, o / para comandos"
+    },
+    "tasks": {
+      "head": ["tarea", "agente", "estado"],
+      "rows": [
+        ["run", "refactorizar auth", "claude", "en curso"],
+        ["wait", "revisión de seguridad", "gpt", "espera 1 tarea"],
+        ["retry", "investigar vectores", "gemini", "reintento en 40 s"],
+        ["ask", "actualizar paquetes", "claude", "pide permiso"],
+        ["done", "traducir el readme", "mistral", "hecha"],
+        ["fail", "escribir las novedades", "deepseek", "falló · clave rechazada"]
+      ],
+      "pause": "pausar todas"
+    },
+    "browser": {
+      "profile": "perfil: agentes · general",
+      "page": [
+        "Seguridad en OAuth 2.0",
+        "Buenas prácticas actuales",
+        "Los tokens de renovación deben ir ligados a quien los usa o cambiarse en cada uso."
+      ],
+      "reading": "gemini está leyendo esto",
+      "agent": "agente",
+      "steps": [
+        ["done", "abrir rfc 9700"],
+        ["run", "leer la sección 4"],
+        ["ask", "descargar pdf · pregunta"]
+      ],
+      "control": "tomar el control",
+      "blockedTitle": "el texto de la página",
+      "blocked": "nunca puede cambiar lo que un modelo tiene permitido."
+    },
+    "skills": {
+      "rows": [
+        ["global", "mensajes de commit"],
+        ["proveedor", "herramientas para claude"],
+        ["proyecto", "guía de la web"],
+        ["conversación", "respuestas cortas"]
+      ],
+      "file": [
+        "---",
+        "name: guia-web",
+        "description: reglas de este sitio",
+        "---",
+        "1. lee antes la guía de estilo.",
+        "2. una tipografía, un acento.",
+        "3. cada texto en dos idiomas."
+      ],
+      "order": "conversación › proyecto › modelo › cuenta › proveedor › global"
+    },
+    "spend": {
+      "rows": [
+        ["anthropic · trabajo", "18,40 $", "60 $", 31, "a buen ritmo"],
+        ["openai · principal", "6,10 $", "40 $", 15, "a buen ritmo"],
+        ["gemini · studio", "9,70 $", "10 $", 97, "cerca del tope"]
+      ],
+      "of": "de",
+      "when": "al llegar al tope",
+      "options": ["pausar", "proponer otra", "solo avisar"]
+    },
+    "approvals": {
+      "title": "¿escribir refresh.test.ts?",
+      "who": "claude · tarea 1 · archivo nuevo, 64 líneas",
+      "code": [
+        "+ import { refresh } from '../session';",
+        "+ test('renueva durante una petición', async () => {"
+      ],
+      "allow": "permitir una vez",
+      "deny": "denegar",
+      "allowed": "permitido una vez · anotado en el registro",
+      "deniedText": "denegado · no se escribió nada",
+      "reset": "verlo otra vez",
+      "log": "registro",
+      "rows": [
+        ["19:44", "claude", "editar session.ts", "dijiste que sí"],
+        ["19:43", "gpt", "leer session.ts", "leer es libre"],
+        ["19:41", "gemini", "abrir rfc-editor.org", "navegar es libre"]
+      ]
+    },
+    "permissions": {
+      "rows": [
+        ["leer", "archivos y carpetas del proyecto", "libre", "free"],
+        ["escribir", "crear, editar, renombrar y mover", "preguntar", "ask"],
+        ["borrar", "siempre a la papelera", "preguntar", "ask"],
+        ["ejecutar", "tu lista va libre, el resto pregunta", "lista permitida", "list"],
+        ["red", "peticiones que un modelo hace por su cuenta", "bloqueado", "blocked"]
+      ],
+      "never": "nunca, digan lo que digan las reglas: borrado permanente, contraseñas u órdenes que vienen de una página web."
+    },
+    "nextTitle": "lo próximo",
+    "next": [
+      ["control del escritorio", "usar otras apps de tu PC, con un permiso para cada una", "1.x"],
+      ["tareas programadas", "lanzar una tarea cada mañana o cada viernes", "1.x"],
+      ["lanzador global", "preguntar desde cualquier app con un atajo", "1.x"],
+      ["sincronizar tus pcs", "cifrado de extremo a extremo", "después"],
+      ["macos", "la misma app en un mac", "después"]
+    ]
+  },
+  "trust": {
+    "kicker": "seguridad",
+    "title": "tus claves, tus archivos, tus reglas.",
+    "lead": "Hecha para que un modelo nunca llegue más lejos de lo que tú permites.",
+    "rows": [
+      [
+        "claves",
+        "Selladas por Windows para tu usuario. Nunca en texto claro, registros ni copias."
+      ],
+      [
+        "datos",
+        "Cifrados en tu disco. Sin cuenta de Orquel, sin servidor de Orquel y sin telemetría."
+      ],
+      ["agentes", "Un gestor de permisos para todos los modelos. Lo borrado va a la papelera."],
+      ["web", "El texto de una página nunca es de fiar y nunca puede ampliar un permiso."],
+      [
+        "actualizaciones",
+        "Solo se aceptan versiones firmadas por Orquel, tras hacer copia de tus datos."
+      ],
+      ["código", "El código está en GitHub para que cualquiera lo lea."]
+    ],
+    "more": "cómo protege orquel tu pc"
+  },
+  "pricing": {
+    "kicker": "precio",
+    "title": "paga una vez. trae tus modelos.",
+    "beta": "Gratis durante la beta: todo abierto, sin licencia.",
+    "price": "49 $",
+    "priceNote": "precio de lanzamiento · un solo pago\n3 PCs · todas las versiones 1.x",
+    "later": "sube a 99 $ cuando termine el periodo de lanzamiento",
+    "trial": "En el lanzamiento tendrás 14 días con todo, sin clave, correo ni tarjeta. Después eliges:",
+    "caption": "qué es gratis y qué añade la licencia",
+    "feature": "función",
+    "free": "gratis",
+    "licence": "licencia",
+    "included": "incluido",
+    "notIncluded": "no incluido",
+    "rows": [
+      ["un chat con cualquier modelo, sin límite de mensajes", true],
+      ["historial, búsqueda, importar y exportar", true],
+      ["copias, bloqueo de la app, gasto y topes", true],
+      ["actualizaciones", true],
+      ["varios paneles y comparar modelos", false],
+      ["tareas en segundo plano y el coordinador", false],
+      ["modelos que trabajan con archivos, comandos y el navegador", false],
+      ["skills, servidores MCP y memoria", false]
+    ],
+    "cost": "Los modelos se pagan a cada proveedor, como hoy. Orquel añade un 0 %.",
+    "cta": "descargar la beta",
+    "supportTitle": "apoya el desarrollo",
+    "support": "Orquel la hace una sola persona. El apoyo antes del lanzamiento paga el certificado de firma de código y los equipos de prueba.",
+    "kofi": "ko-fi"
+  },
+  "faq": {
+    "kicker": "faq",
+    "title": "preguntas.",
+    "items": [
+      [
+        "¿Necesito una suscripción a Claude, ChatGPT o Gemini?",
+        "No. Puedes usar una clave de API de cada proveedor y pagar lo que uses, o un modelo local gratis. Si ya pagas un plan, puedes usarlo a través de la app oficial de ese proveedor."
+      ],
+      [
+        "¿Orquel ve mis conversaciones o mis claves?",
+        "No. No hay servidor de Orquel. Las conversaciones y las claves se quedan en tu PC, y las peticiones van directas de tu PC al proveedor que elegiste."
+      ],
+      [
+        "¿Por qué me avisa Windows al instalarla?",
+        "La beta aún no tiene certificado de firma de código, así que Windows no sabe quién la ha hecho. El certificado llega con el lanzamiento. Hasta entonces, puedes comparar tu archivo con el SHA-256 publicado."
+      ],
+      [
+        "¿Puede un modelo borrar mis archivos?",
+        "Solo dentro de una carpeta de proyecto que tú añadiste, y solo a la papelera de Windows. El borrado permanente solo puedes hacerlo tú."
+      ],
+      [
+        "¿Funciona sin internet?",
+        "Sí, con modelos locales mediante Ollama, LM Studio o cualquier servidor de tu PC compatible con el formato de OpenAI. Los modelos en la nube necesitan internet."
+      ],
+      [
+        "¿Qué pasa después de la beta?",
+        "Tus datos se quedan. La versión de lanzamiento empieza con 14 días de todo. Después, un chat con cualquier modelo sigue siendo gratis y la licencia abre el resto."
+      ],
+      ["¿Habrá versión para Mac?", "Sí, después de la de Windows. Aún no hay fecha."],
+      [
+        "¿Es código abierto?",
+        "El código es público para que puedas leerlo y revisarlo, pero no es código abierto: la licencia no permite venderlo ni redistribuirlo."
+      ]
+    ]
+  },
+  "footer": {
+    "call": "acerca una silla",
+    "cta": "descargar la beta",
+    "product": "producto",
+    "help": "ayuda",
+    "legal": "legal",
+    "install": "guía de instalación",
+    "privacy": "privacidad",
+    "notice": "aviso legal",
+    "licence": "licencia del código",
+    "report": "avisar de un problema",
+    "contact": "contacto",
+    "rss": "canal rss",
+    "made": "hecho en españa"
+  },
+  "docs": {
+    "title": "docs",
+    "nav": "documentación",
+    "menu": "todas las páginas",
+    "search": "buscar en la documentación",
+    "searchLoading": "cargando…",
+    "searchError": "no se pudo cargar la búsqueda. inténtalo de nuevo.",
+    "searchNone": "nada encontrado para",
+    "result": "resultado",
+    "results": "resultados",
+    "onPage": "en esta página",
+    "previous": "anterior",
+    "next": "siguiente",
+    "edit": "propón un cambio en github",
+    "groups": {
+      "start": "primeros pasos",
+      "use": "usar orquel",
+      "reference": "referencia"
+    }
+  },
+  "changelog": {
+    "title": "qué ha cambiado",
+    "description": "Todas las versiones publicadas de Orquel: qué hay de nuevo, qué se arregló y dónde descargarla.",
+    "beta": "beta",
+    "stable": "estable",
+    "full": "todos los cambios de esta versión (en inglés)",
+    "github": "archivos en github",
+    "rss": "seguir por rss"
+  },
+  "copy": {
+    "copy": "copiar",
+    "copied": "copiado",
+    "failed": "falló"
+  },
+  "notFound": {
+    "title": "no hay nada en este sitio.",
+    "body": "La página no existe o ha cambiado de lugar.",
+    "home": "ir al inicio",
+    "docs": "abrir la documentación"
+  },
+  "updated": "última actualización"
+}

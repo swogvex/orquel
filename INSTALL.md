@@ -2,6 +2,8 @@
 
 <sub>[español](INSTALL.es.md)</sub>
 
+Orquel runs on Windows. It installs for your user only and updates itself when you say so.
+
 ## What you need
 - Windows 10 or 11, 64-bit (x64).
 - About 500 MB of free disk space. No admin rights.
