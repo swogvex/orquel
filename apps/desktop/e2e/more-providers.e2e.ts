@@ -105,9 +105,9 @@ test('a custom OpenAI-compatible server: connect without a key, chat with reason
   const dir = freshDir();
   const { app, page } = await launch(dir);
   try {
-    // All 19 providers are offered (13 with a key or local, plus six CLIs on the user plan), and the list keeps its own scroll.
+    // All 18 providers are offered (13 with a key or local, plus five CLIs on the user plan), and the list keeps its own scroll.
     const rows = page.locator('.provider-rows > li');
-    await expect(rows).toHaveCount(19);
+    await expect(rows).toHaveCount(18);
     for (const [width, height] of [
       [960, 640],
       [1280, 800],
