@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 versions follow [SemVer](https://semver.org/). Each release also has Spanish notes on the website.
 
 ## [Unreleased]
+
+## [0.1.0-beta.1] - 2026-12-23
 ### Added
 - Updates from inside the app (settings › updates): Orquel looks for new versions on GitHub when it starts
   and every 6 hours (you can switch that off), shows what is new, and installs when you say so, now or
@@ -23,7 +25,7 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
   can take the tab over at any moment. While it drives a tab, nothing the page tries on its own is
   sent, downloaded or opened in a new window without your yes.
 - Use your own plan instead of API credit: Orquel runs the official app you installed and signed in to
-  (Claude Code, GitHub Copilot, Codex for ChatGPT, Antigravity for Gemini, Mistral Vibe, Kimi Code),
+  (Claude Code, GitHub Copilot, Codex for ChatGPT, Antigravity for Gemini, Kimi Code),
   chat only, with their tools switched off. The start screen offers every plan signed in on this PC.
 - Tasks run in the background on their own model, one queue per provider (a limit on one never holds
   up another), with retries, a pause-all switch (Ctrl Shift P) and nothing re-run on its own after a

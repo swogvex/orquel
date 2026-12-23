@@ -89,7 +89,7 @@ Todo lo de esta tabla funciona en la versión de desarrollo.
 | cómo te conectas | proveedores |
 |---|---|
 | **clave de API** | Anthropic · OpenAI · Google Gemini · xAI · DeepSeek · Mistral · Perplexity · Qwen · Moonshot (Kimi) · OpenRouter |
-| **tu propio plan**, con el CLI oficial del proveedor | Claude Code · Codex (ChatGPT) · GitHub Copilot · Antigravity (Google AI) · Mistral Vibe · Kimi Code |
+| **tu propio plan**, con el CLI oficial del proveedor | Claude Code · Codex (ChatGPT) · GitHub Copilot · Antigravity (Google AI) · Kimi Code |
 | **local**, funciona sin conexión | Ollama · LM Studio · cualquier servidor compatible con OpenAI por URL |
 
 Con un plan, Orquel ejecuta el CLI que instalaste y en el que iniciaste sesión, así trabaja tu plan en vez
@@ -106,10 +106,10 @@ del propio CLI.
 
 ## ── instalar
 
-> `[!]` Todavía no hay ninguna versión publicada. La beta privada para Windows 10 y 11 está prevista para
-> principios de 2027. El instalador no pide administrador y la app se actualiza sola: [cómo instalarla](INSTALL.es.md).
+La primera beta para Windows 10 y 11 está en la [página de versiones](https://github.com/swogvex/orquel/releases).
+El instalador no pide administrador y la app se actualiza sola: [cómo instalarla](INSTALL.es.md).
 
-Mientras tanto puedes compilarlo tú para evaluarlo:
+También puedes compilarlo tú para evaluarlo:
 
 ```powershell
 # necesita Node.js 22.12 o superior y pnpm (corepack enable)
@@ -138,12 +138,12 @@ Después, dentro de la app:
 
 ## ── hoja de ruta
 
-<p align="center"><img src="assets/readme/roadmap.es.svg" alt="Hoja de ruta: la base, los modelos, los agentes y ampliar están hechos; publicar está en curso y empieza por la beta privada" width="100%"></p>
+<p align="center"><img src="assets/readme/roadmap.es.svg" alt="Hoja de ruta: la base, los modelos, los agentes y ampliar están hechos; publicar está en curso y empieza por la beta" width="100%"></p>
 
 - [x] especificación y diseño
 - [x] base · modelos · espacio de trabajo · motor de tareas
 - [x] permisos y deshacer · navegador · skills y mcp · cuentas y gasto
-- [ ] beta privada (Windows) — principios de 2027
+- [x] beta (Windows)
 - [ ] lanzamiento público
 - [ ] 1.x — control del escritorio, tareas programadas, lanzador global
 - [ ] más adelante — sincronizar entre PCs, macOS

@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ChatMessage, ProviderId } from '@orquel/ipc-contract';
+import { CLI_OFF, type ChatMessage, type ProviderId } from '@orquel/ipc-contract';
 import { ProviderError, type LoopMessage } from './types';
 
 /**
@@ -101,7 +101,7 @@ export function cliEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv 
  */
 let lastSignIn = 0;
 export function openSignIn(provider: ProviderId, now = Date.now()): void {
-  if (!isCli(provider)) throw ProviderError.of('bad_request');
+  if (!isCli(provider) || CLI_OFF.includes(provider)) throw ProviderError.of('bad_request');
   const { title, binary, signIn } = CLIS[provider];
   if (process.platform !== 'win32') throw ProviderError.of('unavailable');
   // A page cannot flood the desktop with console windows: one every few seconds at most.

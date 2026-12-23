@@ -42,7 +42,7 @@
   <circle class="now" cx="956" cy="60" r="7" fill="none" stroke="#5eead4" stroke-width="2"/><circle cx="956" cy="60" r="7" fill="#0b0c0d" stroke="#5eead4" stroke-width="2"/><circle cx="956" cy="60" r="3" fill="#5eead4"/>
   <text x="944" y="106" font-size="18" font-weight="700" fill="#e8e6e1">ship</text>
   <text x="944" y="128" font-size="13" fill="#5eead4">in progress</text>
-  <text x="944" y="166" font-size="14" fill="#5eead4">▸</text><text x="964" y="166" font-size="14" fill="#e8e6e1">private beta</text>
+  <text x="944" y="166" font-size="14" fill="#5eead4">▸</text><text x="964" y="166" font-size="14" fill="#e8e6e1">beta</text>
   <text x="944" y="196" font-size="14" fill="#4a4d53">○</text><text x="964" y="196" font-size="14" fill="#8d8f94">website &amp; waitlist</text>
   <text x="944" y="226" font-size="14" fill="#4a4d53">○</text><text x="964" y="226" font-size="14" fill="#8d8f94">public launch</text>
 

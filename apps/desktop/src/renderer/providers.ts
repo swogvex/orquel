@@ -1,9 +1,10 @@
-import type {
-  AccountInfo,
-  CliProvider,
-  ExternalLink,
-  ProviderErrorInfo,
-  ProviderId,
+import {
+  CLI_OFF,
+  type AccountInfo,
+  type CliProvider,
+  type ExternalLink,
+  type ProviderErrorInfo,
+  type ProviderId,
 } from '@orquel/ipc-contract';
 import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useState } from 'react';
@@ -168,6 +169,9 @@ export const PROVIDERS: readonly ProviderMeta[] = [
     billingLink: null,
   },
 ];
+
+/** What can be connected: every provider but the plans their terms keep out. */
+export const OFFERED = PROVIDERS.filter((p) => !CLI_OFF.includes(p.id));
 
 export type QwenRegion = 'singapore' | 'us' | 'beijing';
 /** Same addresses as the contract's QWEN_REGIONS (a test keeps them equal); main checks again. */

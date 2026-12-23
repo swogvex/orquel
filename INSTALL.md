@@ -2,8 +2,6 @@
 
 <sub>[español](INSTALL.es.md)</sub>
 
-> No version is published yet. This guide is for the private beta, planned for early 2027.
-
 ## What you need
 - Windows 10 or 11, 64-bit (x64).
 - About 500 MB of free disk space. No admin rights.
