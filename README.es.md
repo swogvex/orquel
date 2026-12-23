@@ -93,9 +93,9 @@ Todo lo de esta tabla funciona en la versión de desarrollo.
 | **local**, funciona sin conexión | Ollama · LM Studio · cualquier servidor compatible con OpenAI por URL |
 
 Con un plan, Orquel ejecuta el CLI que instalaste y en el que iniciaste sesión, así trabaja tu plan en vez
-de crédito de API. Por ahora funcionan solo como chat, con las herramientas propias del CLI apagadas;
-recibirán herramientas a través del gestor de permisos de Orquel, nunca con los modos «saltar permisos»
-del propio CLI.
+de crédito de API. Las herramientas propias del CLI siguen apagadas: trabaja con tus archivos, comandos y
+páginas web a través de las de Orquel, con los mismos permisos, aprobaciones y registro que cualquier otro
+modelo (Kimi Code, de momento, solo conversa).
 </details>
 
 ## ── cómo funciona

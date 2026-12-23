@@ -93,8 +93,9 @@ Everything here works in the development build.
 | **local**, works offline | Ollama · LM Studio · any OpenAI-compatible server by URL |
 
 With a plan, Orquel runs the CLI you installed and signed in to, so your plan does the work instead of
-API credit. For now these run as chat only, with the CLI's own tools switched off; they get tools
-through Orquel's permission manager, never through the CLI's own "skip permissions" modes.
+API credit. The CLI's own tools stay switched off: it works with your files, commands and web pages
+through Orquel's, under the same permissions, approvals and log as every other model (Kimi Code only
+chats for now).
 </details>
 
 ## ── how it works

@@ -19,14 +19,16 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
 - Integrated browser ([w]): tabs, a personal profile agents never use and one per project for agents,
   basic tracker blocking with a real count, downloads that wait in quarantine and are saved to your
   downloads folder marked as from the internet, and no way past an invalid certificate.
-- A chat's model can use the browser when you switch it on for that chat: it opens and reads pages in
-  a tab of its own and clicks or types when you allow it. Sending a form or downloading always asks,
+- Paste a link and ask: a chat's model can use the browser (on in new chats, one switch per chat). It
+  opens and reads pages in a tab of its own and clicks or types when you allow it. Sending a form or downloading always asks,
   it never types into password or card fields, never reaches this computer or its network, and you
   can take the tab over at any moment. While it drives a tab, nothing the page tries on its own is
   sent, downloaded or opened in a new window without your yes.
 - Use your own plan instead of API credit: Orquel runs the official app you installed and signed in to
   (Claude Code, GitHub Copilot, Codex for ChatGPT, Antigravity for Gemini, Kimi Code),
-  chat only, with their tools switched off. The start screen offers every plan signed in on this PC.
+  with their own tools switched off. They work with files, commands, web pages and MCP servers through
+  Orquel's tools, like every other model (Kimi Code only chats for now). The start screen offers every
+  plan signed in on this PC.
 - Tasks run in the background on their own model, one queue per provider (a limit on one never holds
   up another), with retries, a pause-all switch (Ctrl Shift P) and nothing re-run on its own after a
   crash: each stopped task can be resumed, started over or discarded.
@@ -43,6 +45,8 @@ versions follow [SemVer](https://semver.org/). Each release also has Spanish not
   model per tab, focus mode (Ctrl .), and saved layouts to start from.
 - Open a conversation in a window of its own and bring it back as a tab.
 - Edit one of your past messages to send a new version; ‹ n/m › switches between versions.
+- Answers are drawn as their author meant: headings, lists, tables and code, with links that open in
+  Orquel's browser and a button to copy the answer or a piece of code. A model that can only chat says so.
 - Export a conversation as Markdown, a self-contained HTML page or JSON (every version).
 - Import your ChatGPT or Claude history from their export files; importing again adds only what is new.
 - Compare the same message across two to four models, also blind, and keep the answer you prefer.
