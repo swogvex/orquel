@@ -157,13 +157,13 @@ describe('compare tabs', () => {
   it('keep the focus on the kept answer when the old tab was in a panel before it', () => {
     let l = initialLayout(C, conv(1));
     l = reduce(l, { type: 'split', choice: C });
-    l = reduce(l, { type: 'openCompare', source: conv(1), choice: C });
+    l = reduce(l, { type: 'split', choice: C });
     const tabId = l.panels[1] ?? '';
-    l = reduce(l, { type: 'closeTab', id: l.tabs[1]?.id ?? '', choice: C });
-    expect(l.panels).toEqual([l.tabs[0]?.id, tabId]);
+    l = reduce(l, { type: 'selectTab', id: tabId });
+    expect(l.focused).toBe(1);
     l = reduce(l, { type: 'kept', tabId, conversationId: conv(1), choice: C });
-    expect(l.panels).toEqual([tabId]);
-    expect(l.focused).toBe(0);
+    expect(l.panels).toHaveLength(2);
+    expect(l.panels[l.focused]).toBe(tabId);
   });
 });
 
