@@ -13,6 +13,8 @@ overrides:
   tar: ^8.0.2
   # electron-updater pins one that can be made to hang by a crafted version range.
   semver@7: ^7.8.6
+  # Build and lint tools only: older ones can be made to hang by a crafted pattern.
+  minimatch@>=7: ^11.0.10
 allowBuilds:
   # Ships N-API prebuilds for Windows and macOS; nothing to compile at install.
   better-sqlite3-multiple-ciphers: false

@@ -13,6 +13,8 @@ directories:
 # out/ is already bundled; the encrypted SQLite module is the only package needed at run time.
 files:
   - out/**
+  - '!out/packages'
+  - '!out/THIRD_PARTY_NOTICES.md'
   - resources/**
   - '!node_modules/better-sqlite3-multiple-ciphers/{deps,src,binding.gyp}'
   - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{darwin,linux,linuxmusl}-*'
@@ -27,7 +29,7 @@ asarUnpack:
 extraFiles:
   - from: ../../LICENSE.md
     to: LICENSE.orquel.md
-  - from: ../../THIRD_PARTY_NOTICES.md
+  - from: out/THIRD_PARTY_NOTICES.md
     to: THIRD_PARTY_NOTICES.md
 electronLanguages: [en-US, es]
 npmRebuild: false # ships N-API prebuilds
