@@ -208,8 +208,9 @@ describe('decide', () => {
     set({ kind: 'project', id: project.id }, 'read', 'blocked');
     expect(d('read')).toEqual({ verdict: 'deny', rule: 'project' });
 
-    // Listed commands stay free after untrusted content; others ask ("sensitive" = outside the list).
-    expect(d('execute', { allowlisted: true, untrusted: true })).toEqual({
+    // After untrusted content only the listed commands that just read stay free.
+    expect(d('execute', { allowlisted: true, untrusted: true })).toEqual(ask('untrusted'));
+    expect(d('execute', { allowlisted: true, onlyReads: true, untrusted: true })).toEqual({
       verdict: 'allow',
       rule: 'mode',
     });

@@ -1265,7 +1265,7 @@
   },
   "allowlist": {
     "title": "comandos que corren sin preguntar",
-    "hint": "un comando corre al momento si empieza por uno de estos. las instalaciones, el código escrito en la propia línea, la red y las consolas (cmd, powershell…) nunca. si el modelo cambió un archivo, estos también preguntan.",
+    "hint": "un comando corre al momento si empieza por uno de estos. las instalaciones, el código escrito en la propia línea, la red y las consolas (cmd, powershell…) nunca. los tests, las compilaciones y los linters ejecutan código del propio proyecto, así que preguntan cuando el modelo ya ha leído un archivo, una página o la salida de un comando. si el modelo cambió un archivo, todos preguntan.",
     "newLabel": "comando para añadir",
     "placeholder": "escribe para filtrar, o añade p. ej. pnpm test",
     "add": "añadir",
@@ -1615,6 +1615,14 @@
     "free": "en modo gratis, las skills y los servidores mcp están apagados. se conservan y vuelven con una licencia."
   },
   "mcp": {
+    "confirm": {
+      "message": "¿añadir este programa?",
+      "cut": "el comando es más largo de lo que cabe aquí.",
+      "variables": "con estas variables:",
+      "detail": "se ejecuta en este PC con los permisos de tu usuario, cada vez que un chat lo necesita. añádelo solo si confías en su origen.",
+      "add": "añadir",
+      "cancel": "cancelar"
+    },
     "title": "servidores MCP",
     "subtitle": "herramientas de programas de este PC o de servicios, para cada chat cuyo modelo pueda usar herramientas",
     "add": "añadir servidor",

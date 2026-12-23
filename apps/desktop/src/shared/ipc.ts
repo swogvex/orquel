@@ -456,7 +456,8 @@ export interface OrquelApi {
   mcp: {
     list(): Promise<McpServerInfo[]>;
     /** Secret values stay in main's encrypted store; the page never reads them back. */
-    add(input: McpAddInput): Promise<McpServerInfo>;
+    /** null: the user said no in the dialog Windows shows before a program is added. */
+    add(input: McpAddInput): Promise<McpServerInfo | null>;
     remove(id: string): Promise<void>;
     toggle(id: string, enabled: boolean): Promise<McpServerInfo>;
     /** Starts the server (if it is not up) and lists its tools; a failure is in the status. */

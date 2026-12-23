@@ -9,9 +9,11 @@ import {
   findProgram,
   isAllowed,
   listAllowed,
+  onlyReads,
   parseEntry,
   runProgram,
 } from './commands';
+import { quietGitArgs } from './git';
 
 const KEY = 'c'.repeat(64);
 const dirs: string[] = [];
@@ -73,6 +75,39 @@ describe('commands', () => {
     expect(isAllowed(d, 'git', ['log', '--output=C:/x.txt'])).toBe(false);
   });
 
+  it('tells the listed commands that only read from those that run the project', () => {
+    for (const [c, a] of [
+      ['git', ['status', '--short']],
+      ['git', ['stash', 'list']],
+      ['rg', ['x']],
+      ['node', ['--version']],
+    ] as const)
+      expect(onlyReads(c, a), `${c} ${a.join(' ')}`).toBe(true);
+    for (const [c, a] of [
+      ['npm', ['test']],
+      ['git', ['stash', 'pop']],
+      ['git', ['commit', '-m', 'x']],
+      ['eslint', ['.']],
+      // A file in the folder picks the program that answers.
+      ['pnpm', ['--version']],
+      ['cargo', ['--version']],
+      ['node', ['x.js', '--version']],
+    ] as const)
+      expect(onlyReads(c, a), `${c} ${a.join(' ')}`).toBe(false);
+  });
+
+  it('turns off converters where git would stop without their program', () => {
+    expect(quietGitArgs(['blame', 'a.txt'])).toEqual(['blame', '--no-textconv', 'a.txt']);
+    expect(quietGitArgs(['log', '-1'])).toContain('--no-ext-diff');
+    expect(quietGitArgs(['branch', '-a'])).toEqual(['branch', '-a']);
+  });
+
+  it('refuses list entries that would let anything run', () => {
+    for (const entry of ['node', 'git', 'python', 'npm'])
+      expect(() => parseEntry(entry), entry).toThrow();
+    expect(parseEntry('eslint')).toEqual(['eslint']);
+  });
+
   it('asks when a listed command would run, load or write something, or leave the project', () => {
     const d = db();
     for (const [c, a] of [
@@ -104,6 +139,10 @@ describe('commands', () => {
       ['git', ['grep', '--open=calc', 'x']],
       ['git', ['log', '--outp=x.txt']],
       ['fd', ['-Hx', 'calc']],
+      ['git', ['diff', '--ext-diff']],
+      ['git', ['log', '-p', '--textc']],
+      ['git', ['describe', '--dirty=x']],
+      ['git', ['status', '--ignore-submodules=none']],
     ] as const)
       expect(isAllowed(d, c, a), `${c} ${a.join(' ')}`).toBe(false);
     // Everyday reads stay free.

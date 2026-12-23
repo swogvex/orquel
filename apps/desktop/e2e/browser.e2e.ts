@@ -122,8 +122,29 @@ test('browse, block trackers, pop-ups as tabs, quarantined downloads', async () 
     await page.waitForTimeout(500);
     expect(await inPage(app, `${SITE}/`, 'location.protocol')).toBe('http:');
 
-    // target=_blank opens a tab of the same profile, in front.
+    // A page alone opens no tabs; a click opens one, of the same profile, in front.
+    const open = await page.getByRole('tab').count();
     await inPage(app, `${SITE}/`, "document.getElementById('pop').click(); 1");
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('tab')).toHaveCount(open);
+    const at = JSON.parse(
+      String(
+        await inPage(
+          app,
+          `${SITE}/`,
+          "(() => { const r = document.getElementById('pop').getBoundingClientRect(); return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }); })()",
+        ),
+      ),
+    ) as { x: number; y: number };
+    await app.evaluate(
+      ({ webContents }, { url, x, y }) => {
+        const wc = webContents.getAllWebContents().find((w) => w.getURL() === url);
+        if (!wc) throw new Error('no tab');
+        for (const type of ['mouseDown', 'mouseUp'] as const)
+          wc.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
+      },
+      { url: `http://${SITE}/`, ...at },
+    );
     await expect(page.getByRole('tab', { name: 'Second page' })).toHaveAttribute(
       'aria-selected',
       'true',

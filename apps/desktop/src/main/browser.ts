@@ -304,12 +304,21 @@ export function createBrowser(host: Host) {
       changed();
     };
 
+    // One new tab per click or key press: a page cannot fill the tab list on its own.
+    let pressed = 0;
+    wc.on('input-event', (_e, input) => {
+      if (['mouseDown', 'keyDown', 'rawKeyDown', 'gestureTap'].includes(input.type))
+        pressed = Date.now();
+    });
     // Links that open a window open a tab of the same profile instead (only web pages).
     // An agent's page opens none (they would be tabs the agent does not drive).
     wc.setWindowOpenHandler(({ url: target }) => {
       const a = held(tab);
       if (a) a.stopped.add('a new window');
-      else if (isWeb(target)) open(profile, target);
+      else if (isWeb(target) && Date.now() - pressed < 5_000) {
+        pressed = 0;
+        open(profile, target);
+      }
       return { action: 'deny' };
     });
     // "Leave this page?" never traps an agent on it.

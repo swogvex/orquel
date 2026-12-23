@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readExportFiles } from './import';
 import { Core } from './core';
 import { createAdapters } from './providers/service';
 
@@ -95,6 +96,15 @@ describe('import', () => {
     expect(turns[1]?.reasoning).toBe('Compare recall, memory and update cost.');
     expect(turns[2]?.branches).toHaveLength(2);
     expect(turns[1]?.provider).toBe('anthropic');
+  });
+
+  it('counts every nested zip against one size limit', () => {
+    const { file } = setup();
+    const part = zipSync({ 'conversations.json': new Uint8Array(1_000).fill(32) });
+    const outer = file('bomb.zip', zipSync({ '1.zip': part, '2.zip': part, '3.zip': part }));
+    expect(readExportFiles([outer], 5_000)).toHaveLength(3);
+    // Each part fits on its own; together they do not.
+    expect(() => readExportFiles([outer], 2_500)).toThrow('too-big');
   });
 
   it('opens a zip that holds the other zips, and refuses what is not an export', () => {

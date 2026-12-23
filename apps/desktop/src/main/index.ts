@@ -909,9 +909,44 @@ function registerProviderIpc(
     if (input !== undefined) throw new Error('invalid input');
     return core.request({ cmd: 'mcp.list' });
   });
+  const confirmProgram = async (
+    command: string,
+    args: readonly string[],
+    variables: readonly string[],
+  ) => {
+    // One token per line, with anything that could move or hide text written out.
+    const line = [command, ...args]
+      .map((a) =>
+        JSON.stringify(a).replace(
+          /[\p{Cf}\p{Zl}\p{Zp}]/gu,
+          (c) => `\\u${c.charCodeAt(0).toString(16)}`,
+        ),
+      )
+      .join('\n');
+    const word = (key: string) => translate(settings.language, `mcp.confirm.${key}`);
+    const options = {
+      type: 'warning' as const,
+      title: 'orquel',
+      message: word('message'),
+      // Too long to read whole: say so, so nobody agrees to a part they did not see.
+      detail: `${line.length > 2_000 ? `${line.slice(0, 2_000)}…\n\n${word('cut')}` : line}${variables.length ? `\n\n${word('variables')} ${variables.join(', ')}` : ''}\n\n${word('detail')}`,
+      buttons: [word('add'), word('cancel')],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    };
+    const win = BrowserWindow.getFocusedWindow() ?? mainWindow;
+    const { response } = win
+      ? await dialog.showMessageBox(win, options)
+      : await dialog.showMessageBox(options);
+    return response === 0;
+  };
   onCore(CH.mcpAdd, async (input) => {
     const { server, secrets: values } = parse(McpAddInput, input);
     const names = [...new Set(values.map((s) => s.name))];
+    // A program that runs as the user: Windows' own dialog asks, which no page can answer or hide.
+    if (server.transport === 'stdio' && !(await confirmProgram(server.command, server.args, names)))
+      return null;
     const added = await core.request({ cmd: 'mcp.add', server, secrets: names });
     try {
       for (const [i, name] of added.secrets.entries()) {
@@ -1304,9 +1339,10 @@ if (process.platform === 'win32')
 // orquel:// links (notification buttons) start or focus this app; per user, no admin rights.
 // Dev registers electron.exe with the app folder; tests (no dev server) never touch the registry.
 const appDir = process.argv.slice(1).find((arg) => !arg.startsWith('-'));
-if (app.isPackaged) app.setAsDefaultProtocolClient('orquel');
+// After "--" nothing in a link can be read as a switch.
+if (app.isPackaged) app.setAsDefaultProtocolClient('orquel', process.execPath, ['--']);
 else if (devUrl && appDir)
-  app.setAsDefaultProtocolClient('orquel', process.execPath, [resolve(appDir)]);
+  app.setAsDefaultProtocolClient('orquel', process.execPath, [resolve(appDir), '--']);
 
 // No default File/Edit/View menu; Chromium still handles copy, paste and undo in text fields.
 Menu.setApplicationMenu(null);

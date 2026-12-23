@@ -190,15 +190,15 @@ const EN = {
     phases: [
       { name: 'foundation', state: 'done', items: ['repo & ci', 'app shell', 'storage & secrets'] },
       { name: 'models', state: 'done', items: ['provider layer', 'workspace & compare'] },
-      { name: 'agents', state: 'now', items: ['task engine', 'permissions & undo', 'browser'] },
+      { name: 'agents', state: 'done', items: ['task engine', 'permissions & undo', 'browser'] },
       {
         name: 'extend',
-        state: 'next',
+        state: 'done',
         items: ['skills, mcp, memory', 'accounts & spend', 'licence & lock'],
       },
       {
         name: 'ship',
-        state: 'later',
+        state: 'now',
         items: ['private beta', 'website & waitlist', 'public launch'],
       },
     ],
@@ -264,17 +264,17 @@ const ES = {
       { name: 'modelos', state: 'done', items: ['capa de proveedores', 'espacio y comparar'] },
       {
         name: 'agentes',
-        state: 'now',
+        state: 'done',
         items: ['motor de tareas', 'permisos y deshacer', 'navegador'],
       },
       {
         name: 'ampliar',
-        state: 'next',
+        state: 'done',
         items: ['skills, mcp, memoria', 'cuentas y gasto', 'licencia y bloqueo'],
       },
       {
         name: 'publicar',
-        state: 'later',
+        state: 'now',
         items: ['beta privada', 'web y lista de espera', 'lanzamiento público'],
       },
     ],

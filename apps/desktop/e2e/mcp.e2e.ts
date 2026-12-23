@@ -137,6 +137,25 @@ test('mcp: add, start, see a server down, and a tool call that asks first', asyn
     await expect(add.getByLabel('value 1')).toHaveAttribute('type', 'password');
     await axe(page);
     await page.screenshot({ path: join(SHOTS, '1280-night-mcp-add.png') });
+    // A program needs a yes in Windows' own dialog, which shows the exact command; a no adds nothing.
+    const answer = (response: number) =>
+      app.evaluate(({ dialog }, button) => {
+        dialog.showMessageBox = ((_win: unknown, options: { detail: string }) => {
+          (globalThis as { asked?: string }).asked = options.detail;
+          return Promise.resolve({ response: button, checkboxChecked: false });
+        }) as never;
+      }, response);
+    await answer(1);
+    await add.getByRole('button', { name: 'add server' }).click();
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as { asked?: string }).asked))
+      .toContain(JSON.stringify('--quiet mode'));
+    expect(await app.evaluate(() => (globalThis as { asked?: string }).asked)).toContain(
+      'with these variables: NOTES_TOKEN',
+    );
+    await expect(add.getByRole('button', { name: 'add server' })).toBeEnabled();
+    expect(await page.evaluate('window.orquel.mcp.list()')).toEqual([]);
+    await answer(0);
     await add.getByRole('button', { name: 'add server' }).click();
     await expect(add).toBeHidden();
     const status = page.locator('.skills-main [role="status"]');

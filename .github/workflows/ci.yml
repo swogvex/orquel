@@ -1,13 +1,16 @@
 # Single CI for Orquel. It runs `pnpm check`, the same command you run locally, plus the app build and
 # the end-to-end tests against that build.
-# Runs on pull requests only: the pre-push hook covers local pushes, so merging to main runs nothing extra.
-# It also makes the Windows installer and tests the packaged app; the installer is not published here.
-# SBOM and draft-release steps are added with the first release.
+# Runs on pull requests: the pre-push hook covers local pushes, so merging to main runs nothing extra.
+# It also makes the Windows installer and tests the packaged app.
+# On a version tag it runs the same checks and leaves that installer in a DRAFT release, which nobody
+# else can see. Publishing is by hand, after signing the update on the owner's PC (`pnpm update:sign`).
 # Every action is pinned to a full commit SHA; Dependabot proposes updates.
 name: ci
 
 on:
   pull_request:
+  push:
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -29,7 +32,52 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: The tag matches the version of the app
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./apps/desktop/package.json').version")"
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm package
       - run: pnpm exec playwright test
+      - name: Collect the release files
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          mkdir release
+          cp apps/desktop/dist/*.{exe,blockmap,zip,yml,cdx.json} apps/desktop/out/THIRD_PARTY_NOTICES.md release/
+          rm -f release/builder-*.yml
+          cp "release-notes/${GITHUB_REF_NAME#v}.en.md" "release-notes/${GITHUB_REF_NAME#v}.es.md" release/
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Apart from the build, so no package script ever runs with permission to write to the repository.
+  draft:
+    if: github.ref_type == 'tag'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          { cat "release/$version.en.md"; printf '\n\n---\n\n'; cat "release/$version.es.md"; } > notes.md
+          rm "release/$version.en.md" "release/$version.es.md"
+          (cd release && sha256sum -- *.exe *.zip > SHA256SUMS.txt)
+          case "$version" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft $pre \
+            --title "orquel $version" --notes-file notes.md release/*

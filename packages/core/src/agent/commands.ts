@@ -52,6 +52,9 @@ const INLINE: Record<string, readonly string[]> = {
   perl: ['-e'],
 };
 
+/** Alone on a line these run any script or subcommand: a list entry has to say which. */
+const TOO_BROAD = new Set([...Object.keys(INLINE), ...Object.keys(INSTALL), 'git', 'java']);
+
 export const MAX_ARGS = 64;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** Characters cmd.exe would read as commands, when a .cmd/.bat shim has to run through it. */
@@ -92,6 +95,7 @@ export function parseEntry(text: string): string[] {
   // Only plain commands may run free; installs, inline code, network and blocked ones never.
   if (kind.kind !== 'run' || kind.category !== 'execute' || kind.alwaysAsk)
     throw new CoreError('failed');
+  if (tokens.length === 1 && TOO_BROAD.has(baseName(name))) throw new CoreError('failed');
   return [baseName(name), ...tokens.slice(1)];
 }
 
@@ -166,6 +170,36 @@ const BRANCH_READ = new Set(
    '--no-color', '--abbrev', '--no-abbrev', '-i', '--ignore-case'], // prettier-ignore
 );
 
+/** git options that call the programs `quietGitEnv` keeps off, or look inside submodules. */
+const GIT_RISKY = ['--ext-diff', '--textconv', '--filters', '--show-signature', '--dirty',
+  '--broken', '--ignore-submodules', '--submodule', '--recurse-submodules']; // prettier-ignore
+
+/** Listed git commands that only read: they run with `quietGitEnv`. */
+const GIT_READS = ['status', 'diff', 'log', 'branch', 'show', 'rev-parse', 'ls-files', 'ls-tree',
+  'blame', 'describe', 'shortlog', 'reflog show', 'stash list', 'tag --list', 'config --get',
+  'config --list', 'grep', 'cat-file', 'show-ref', 'merge-base', 'name-rev', 'diff-tree',
+  'count-objects', 'worktree list', 'check-ignore', '--version']; // prettier-ignore
+export const isGitRead = (command: string, args: readonly string[]) =>
+  baseName(command) === 'git' &&
+  GIT_READS.some((read) => read.split(' ').every((word, i) => args[i] === word));
+
+const READERS = new Set(['where', 'findstr', 'tree', 'fc', 'rg', 'fd']);
+/**
+ * Tools whose version flag reads nothing of the project. Not npm, pnpm, yarn, cargo, go or dotnet:
+ * a file in the folder can make those start another program first.
+ */
+const VERSIONED = new Set(['node', 'deno', 'python', 'python3', 'py', 'ruby', 'php', 'java', 'javac',
+  'gcc', 'clang', 'cmake', 'make']); // prettier-ignore
+
+/**
+ * Whether a listed command only reads. The others (tests, builds, linters) run code and config that
+ * the project's files bring, so they are not free once the model has read something untrusted.
+ */
+export const onlyReads = (command: string, args: readonly string[]) =>
+  isGitRead(command, args) ||
+  READERS.has(baseName(command)) ||
+  (args.length === 1 && /^--?version$/.test(args[0] ?? '') && VERSIONED.has(baseName(command)));
+
 /**
  * On the list when the command starts with one entry, token by token (the name case-blind), and the
  * rest cannot make it change things: no fix/write flags, no option that runs or loads another program
@@ -177,6 +211,11 @@ export function isAllowed(db: Db, command: string, args: readonly string[]): boo
     tokens[0] === 'git' &&
     args[0] === 'branch' &&
     !args.slice(1).every((a) => BRANCH_READ.has(a.split('=')[0] ?? a))
+  )
+    return false;
+  if (
+    tokens[0] === 'git' &&
+    args.some((a) => /^--\w/.test(a) && GIT_RISKY.some((r) => r.startsWith(a.split('=')[0] ?? a)))
   )
     return false;
   return listAllowed(db).some((entry) => {
@@ -276,10 +315,11 @@ export function runProgram(
   cwd: string,
   signal: AbortSignal,
   timeoutMs = COMMAND_TIMEOUT_MS,
+  env = cliEnv(),
 ): Promise<CommandResult> {
   let child: ChildProcess;
   try {
-    child = spawnProgram(program, args, cwd, cliEnv());
+    child = spawnProgram(program, args, cwd, env);
   } catch (error) {
     return Promise.reject(error as Error);
   }

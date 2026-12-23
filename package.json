@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "pnpm --filter @orquel/desktop dev",
     "build": "pnpm --filter @orquel/desktop build",
-    "package": "pnpm build && pnpm --filter @orquel/desktop package",
+    "package": "pnpm build && node scripts/notices.mjs && pnpm --filter @orquel/desktop package",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
@@ -18,7 +18,7 @@
     "legacy-scan": "DISABLE_TELEMETRY=1 pnpm dlx modern-web-guidance@1.0.2 legacy-scan .",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm i18n:check && pnpm audit --audit-level=high && pnpm legacy-scan",
     "e2e": "pnpm build && playwright test",
-    "bench": "node scripts/bench-idle.mjs",
+    "bench": "node scripts/bench-idle.mjs && ORQUEL_BENCH=1 vitest run packages/core/src/storage/search.bench.test.ts --reporter=verbose --silent=false",
     "licence:keygen": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/licence.mjs keygen",
     "licence:issue": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/licence.mjs issue",
     "update:keygen": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/update.mjs keygen",

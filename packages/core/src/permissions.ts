@@ -133,6 +133,8 @@ export interface DecideInput {
   untrusted: boolean;
   /** Execute only: the command is on the allow list. */
   allowlisted?: boolean;
+  /** Execute only: the command runs nothing the project brings (git reads, searches, versions). */
+  onlyReads?: boolean;
 }
 export interface Decision {
   verdict: 'allow' | 'ask' | 'deny';
@@ -160,8 +162,9 @@ export function decide(db: Db, input: DecideInput): Decision {
   if (!free || input.category === 'delete' || input.category === 'network')
     return { verdict: 'ask', rule: from };
   if (getMode(db) === 'askAll') return { verdict: 'ask', rule: 'askAll' };
-  // Commands on the allow list stay free: "sensitive" means commands outside it (owner, 2026-12-05).
-  const listed = input.category === 'execute' && input.allowlisted === true;
+  // Listed commands that only read stay free; tests and builds run the project's own code, which may
+  // be what the untrusted text wants to start.
+  const listed = input.category === 'execute' && !!input.allowlisted && !!input.onlyReads;
   if (input.untrusted && SENSITIVE.includes(input.category) && !listed)
     return { verdict: 'ask', rule: 'untrusted' };
   return { verdict: 'allow', rule: from };
