@@ -15,16 +15,18 @@ export interface MessageHit {
   snippet: string;
 }
 
-/** Messages matching every word, best match first. */
+/** Messages matching every word, best match first; for a single letter, newest first. */
 export function searchMessages(db: Db, text: string, limit = 50): MessageHit[] {
   const query = toFtsQuery(text);
   if (!query) return [];
+  // One letter is in most messages: ranking them all is slow and says nothing.
+  const order = text.trim().length < 2 ? 'messages_fts.rowid DESC' : 'rank';
   return db
     .prepare(
       `SELECT m.id AS id, m.conversation_id AS conversationId,
               snippet(messages_fts, 0, '[', ']', '…', 12) AS snippet
        FROM messages_fts JOIN messages m ON m.rowid = messages_fts.rowid
-       WHERE messages_fts MATCH ? ORDER BY rank LIMIT ?`,
+       WHERE messages_fts MATCH ? ORDER BY ${order} LIMIT ?`,
     )
     .all(query, limit) as unknown as MessageHit[];
 }

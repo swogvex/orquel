@@ -130,7 +130,13 @@ export function listConversations(db: Db, input: ConversationListInput): Convers
     }
   ).n;
   const rows = db
-    .prepare(`${SUMMARY} WHERE ${filter} ORDER BY c.pinned DESC, c.updated_at DESC LIMIT ?`)
+    // The page first, then its providers: looking those up for every conversation is what takes long.
+    .prepare(
+      `${SUMMARY} WHERE c.id IN (
+         SELECT c.id FROM conversations c WHERE ${filter}
+         ORDER BY c.pinned DESC, c.updated_at DESC LIMIT ?)
+       ORDER BY c.pinned DESC, c.updated_at DESC`,
+    )
     .all(...params, input.limit) as ConversationRow[];
   const counts = db
     .prepare(
