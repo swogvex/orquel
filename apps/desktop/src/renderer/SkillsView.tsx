@@ -637,11 +637,14 @@ function SkillEditor({
             spellCheck={false}
             maxLength={100_000}
             value={body}
-            aria-invalid={parsed.problem !== null}
+            aria-invalid={typed && parsed.problem !== null}
             aria-describedby={`${id}-check`}
             onChange={(e) => setBody(e.target.value)}
           />
-          <p id={`${id}-check`} className={parsed.problem ? 'small attention' : 'small mute'}>
+          <p
+            id={`${id}-check`}
+            className={typed && parsed.problem ? 'small attention' : 'small mute'}
+          >
             {parsed.problem
               ? t(`skills.parse.${parsed.problem}`)
               : t('skills.editor.reads', {

@@ -79,7 +79,8 @@ export function SettingsView({
           </button>
         ))}
       </nav>
-      <div className="settings-page">
+      {/* The key starts each page at its top. */}
+      <div key={page} className="settings-page">
         {page === 'storage' ? (
           <StorageView
             damaged={damaged}

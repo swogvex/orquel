@@ -608,6 +608,7 @@ export function ChatPanel({
                 value={project ? project.id : ''}
                 onChange={(e) => chooseProject(e.target.value || null)}
               >
+                <button type="button">{project ? project.name : t('chat.project.none')}</button>
                 <option value="">{t('chat.project.none')}</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -626,7 +627,11 @@ export function ChatPanel({
             onClick={() => gate(toggleBrowser)}
           >
             <span className="chat-browser-dot" aria-hidden="true" />
-            {t('chat.browser.label')}
+            <span className="chat-browser-label">{t('chat.browser.label')}</span>
+            {/* The rail's sign for the browser, where the word does not fit. */}
+            <span className="chat-browser-sign" aria-hidden="true">
+              [w]
+            </span>
           </button>
           <button
             type="button"
@@ -652,7 +657,7 @@ export function ChatPanel({
             <span aria-hidden="true">▾</span>
           </button>
           {(conversationId !== null || turns.length > 0) && (
-            <button type="button" className="button button-small" onClick={startNew}>
+            <button type="button" className="button button-small chat-new" onClick={startNew}>
               {t('chat.new')}
             </button>
           )}

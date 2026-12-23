@@ -506,6 +506,7 @@ export function BrowserPage({
               if (isProfile(p)) model.setProfile(p);
             }}
           >
+            <button type="button">{profileName(profile, projects, t)}</button>
             {profiles.map((p) => (
               <option key={p} value={p}>
                 {profileName(p, projects, t)}

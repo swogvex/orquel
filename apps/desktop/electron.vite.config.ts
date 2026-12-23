@@ -1,6 +1,7 @@
 import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { shippedPackages } from '../../scripts/notices.mjs';
 
 // The dev server injects inline scripts/styles (HMR); the strict CSP stays in every build.
 const devCsp = (): Plugin => ({
@@ -17,6 +18,7 @@ export default defineConfig({
   // (intl-messageformat too: it is ESM only).
   // core-host is the entry of the core utility process (database, backups); it ships next to main.
   main: {
+    plugins: [shippedPackages('main')],
     build: {
       minify: true,
       externalizeDeps: {
@@ -33,9 +35,11 @@ export default defineConfig({
       },
     },
   },
-  preload: { build: { minify: true } },
+  preload: { plugins: [shippedPackages('preload')], build: { minify: true } },
   renderer: {
-    plugins: [react(), devCsp()],
-    build: { minify: true },
+    plugins: [react(), devCsp(), shippedPackages('renderer')],
+    // The CSS stays as written: the minifier rejects the scrollbar of a list's panel, and a file
+    // read from disk gains nothing from being smaller.
+    build: { minify: true, cssMinify: false },
   },
 });

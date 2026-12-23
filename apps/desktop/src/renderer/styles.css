@@ -56,7 +56,8 @@ body {
 /* ── scrollbars ────────────────────────────────────────────
    Own design: square, no arrow buttons, thin. The standard scrollbar-color/width keep the
    Windows arrows and shape, and setting them disables these pseudo-elements, so they are
-   deliberately not used (the app only runs in Electron's Chromium). */
+   deliberately not used (the app only runs in Electron's Chromium). A list's own panel is not
+   reached by the plain selectors. */
 :root {
   /* ≥ 3:1 against --bg and --panel in both themes (WCAG 1.4.11) */
   --scrollbar-thumb: color-mix(in srgb, var(--mute) 75%, transparent);
@@ -66,12 +67,14 @@ body {
     --scrollbar-thumb: var(--ink);
   }
 }
-::-webkit-scrollbar {
+::-webkit-scrollbar,
+select::picker(select)::-webkit-scrollbar {
   inline-size: 10px;
   block-size: 10px;
   background: transparent;
 }
-::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb,
+select::picker(select)::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: var(--radius);
   background: var(--scrollbar-thumb) padding-box;
@@ -81,7 +84,9 @@ body {
   background-color: var(--ink);
 }
 ::-webkit-scrollbar-button,
-::-webkit-scrollbar-corner {
+::-webkit-scrollbar-corner,
+select::picker(select)::-webkit-scrollbar-button,
+select::picker(select)::-webkit-scrollbar-corner {
   display: none;
 }
 
@@ -876,6 +881,12 @@ h1 {
 .settings-column-wide {
   max-inline-size: 1200px;
 }
+/* Every page starts at the same edge until there is real room to spare. */
+@container (inline-size < 1000px) {
+  .settings-column {
+    max-inline-size: none;
+  }
+}
 
 /* Title block and actions share one centre line; actions wrap under the title when narrow. */
 .page-head {
@@ -1377,7 +1388,8 @@ h1 {
    reset columns, so the controls line up whether or not a row has something to reset. */
 .permission-page {
   display: grid;
-  /* The controls column is as wide as the widest control (the mode), so every row shares it. */
+  /* The controls column is as wide as the widest control (the mode), so every row shares it; the
+     mode's options take what each needs, or the Spanish ones would leave no room for the text. */
   grid-template-columns: minmax(0, 1fr) minmax(20rem, max-content) max-content;
   column-gap: var(--space-6);
 }
@@ -1400,6 +1412,9 @@ h1 {
 .permission-page .segmented {
   min-inline-size: 0;
 }
+.permission-page > .setting > .segmented {
+  grid-auto-columns: auto;
+}
 .permission-page .setting > .field {
   inline-size: 100%;
 }
@@ -1413,18 +1428,19 @@ h1 {
   padding-block: var(--space-2);
   color: var(--attention);
 }
-@container (inline-size < 760px) {
+@container (inline-size < 960px) {
   .permission-page {
     grid-template-columns: minmax(0, 1fr) max-content;
   }
-  .permission-page .setting > .setting-text {
-    grid-column: 1 / -1;
-  }
-  /* Stacked: every control takes the full control column, so they still line up. */
+  /* The text with "reset" beside it, and the control under both, edge to edge. */
+  .permission-page > .setting > .setting-text,
   .permission-page .setting > .segmented,
   .permission-page .setting > .field {
-    grid-column: 1;
+    grid-column: 1 / -1;
     justify-self: stretch;
+  }
+  .permission-page .permission-reset {
+    grid-area: 1 / 2;
   }
 }
 
@@ -1543,6 +1559,73 @@ h1 {
 }
 .field-bare:focus-visible {
   outline: 0;
+}
+/* Dropdowns: the same ▾ as the buttons that open a list, and the list drawn like our menus.
+   The browser's keeps the Windows list: the web page is painted over anything of the app's own. */
+select.field,
+select.field:not(.browser-profile *)::picker(select) {
+  appearance: base-select;
+}
+select.field {
+  display: block;
+  position: relative;
+  align-content: center;
+  border-radius: var(--radius);
+  padding-block: 0;
+  padding-inline-end: calc(var(--space-3) + 1ch + var(--space-2));
+  overflow: hidden;
+  white-space: nowrap;
+  user-select: none;
+  cursor: pointer;
+}
+/* The chosen name in a button of our own, only where it can be longer than the box: it truncates. */
+select.field > button {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 24px;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+select.field:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+select.field::picker-icon {
+  content: '▾';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-3);
+  align-content: center;
+}
+select.field::picker(select) {
+  margin-block: var(--space-1);
+  padding: var(--space-1);
+  max-inline-size: 60ch;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+}
+select.field option {
+  min-block-size: 32px;
+  padding-inline: var(--space-2) var(--space-3);
+  color: var(--mute);
+}
+select.field option:is(:hover, :focus, :checked):not(:disabled) {
+  color: var(--ink);
+}
+select.field option:is(:hover, :focus) {
+  background: var(--bg);
+  outline: 0;
+}
+select.field option::checkmark {
+  content: '✓';
+  color: var(--live);
+}
+select.field optgroup {
+  color: var(--mute);
 }
 .field[aria-invalid='true'] {
   border-color: var(--danger);
@@ -2169,6 +2252,7 @@ abbr.palette-cap {
   /* Same height as the conversation list's search band: their bottom lines meet. */
   box-sizing: border-box;
   min-block-size: var(--pane-head);
+  container-type: inline-size;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -2199,9 +2283,26 @@ abbr.palette-cap {
 .chat-tools > * {
   flex: none;
 }
-.chat-tools > .chip {
+.chat-tools > :is(.chip, .chat-project) {
   flex: 0 1 auto;
-  min-inline-size: 0;
+  min-inline-size: 10ch;
+}
+/* A narrow panel has no room for it; ctrl t and /new do the same. */
+@container (width < 560px) {
+  .chat-tools > .chat-new {
+    display: none;
+  }
+}
+.chat-browser-sign {
+  display: none;
+}
+@container (width < 440px) {
+  .chat-browser-label {
+    display: none;
+  }
+  .chat-browser-sign {
+    display: inline;
+  }
 }
 .chip {
   display: inline-flex;
@@ -2784,7 +2885,6 @@ abbr.palette-cap {
   margin-inline-start: auto;
 }
 .source-note {
-  inline-size: 100%;
   text-align: end;
 }
 
@@ -2904,9 +3004,11 @@ abbr.palette-cap {
   flex: 1 1 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  grid-auto-rows: minmax(0, 1fr);
+  /* Never lower than its head, two lines and its button; a very low panel scrolls. */
+  grid-auto-rows: minmax(10rem, 1fr);
   gap: 1px;
   min-block-size: 0;
+  overflow-y: auto;
   border: 1px solid var(--line);
   background: var(--line);
 }
@@ -3085,6 +3187,9 @@ abbr.palette-cap {
   display: grid;
   gap: var(--space-2);
 }
+.dialog-top + :is(.task-form, .plan-form) {
+  margin-block-start: var(--space-3);
+}
 .task-prompt {
   min-block-size: 6lh;
   max-block-size: 16lh;
@@ -3117,8 +3222,12 @@ abbr.palette-cap {
 .plan-recipe {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  margin-inline-start: auto;
+  gap: var(--space-2) var(--space-3);
+  white-space: nowrap;
+}
+.plan-recipe select {
+  inline-size: 28ch;
+  min-block-size: 32px;
 }
 .plan-recipe-name {
   flex: 1 1 14rem;
@@ -3423,10 +3532,9 @@ abbr.palette-cap {
 
 /* The project picker sits beside the model chip, the same height, and lights up like a button. */
 .chat-project select {
-  inline-size: auto;
+  inline-size: 100%;
   max-inline-size: 24ch;
   min-block-size: 32px;
-  padding-block: 0;
   color: var(--mute);
 }
 .chat-project select:hover {
@@ -3635,9 +3743,10 @@ abbr.palette-cap {
   display: grid;
   gap: var(--space-1);
 }
+/* Fixed: choosing a longer name must not move the other filters. */
 .activity-filter select {
+  inline-size: 22ch;
   min-block-size: 32px;
-  padding-block: 0;
 }
 /* One set of columns for the head and every row (subgrid): sized to the longest value, the file
    column takes the rest and truncates with a tooltip (P06 #1, #2). */
@@ -3743,7 +3852,7 @@ abbr.palette-cap {
   margin-block-start: var(--space-9);
 }
 .allowlist .setting-hint {
-  max-inline-size: 72ch;
+  max-inline-size: 96ch;
 }
 .allowlist-add {
   display: flex;
@@ -3753,7 +3862,6 @@ abbr.palette-cap {
 .allowlist-add .field {
   flex: 1 1 24ch;
   min-inline-size: 0;
-  max-inline-size: 48ch;
 }
 /* Entries in columns as wide as the longest one fits; each truncates with a tooltip. */
 .allowlist-entries {
@@ -4124,8 +4232,6 @@ abbr.palette-cap {
   /* "agents · general" whole, with the arrow; a long project name is cut. */
   max-inline-size: 28ch;
   min-block-size: 32px;
-  padding-block: 0;
-  text-overflow: ellipsis;
 }
 /* Narrow: the address keeps the room. The profile's label goes first (still read aloud: the select
    says which profile it is), then the tracker count. */
@@ -4636,7 +4742,7 @@ abbr.palette-cap {
 
 .memory-editor {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 /* Grows with the fact up to a few lines, then scrolls; never jumps the list below by more than that. */
 .memory-field {
