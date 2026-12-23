@@ -199,6 +199,58 @@ describe('task engine', () => {
     engine.stop();
   });
 
+  // The next three were found by checking every order of these events, not by hand.
+  it('a cancelled task stays cancelled when everything is paused before its call ends', async () => {
+    const db = database();
+    const engine = new TaskEngine(
+      () => db,
+      provider(),
+      () => undefined,
+    );
+    const a = engine.create(task(LOCAL));
+    engine.act(a.id, 'cancel', null);
+    engine.pauseAll();
+    await tick();
+    expect(engine.get(a.id).state).toBe('cancelled');
+    engine.resumeAll();
+    expect(engine.get(a.id).state).toBe('cancelled');
+    engine.stop();
+  });
+
+  it('pausing and resuming before a call has ended runs it again, not leaves it paused', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const a = engine.create(task(LOCAL));
+    engine.pauseAll();
+    engine.resumeAll();
+    await tick();
+    expect(engine.get(a.id).state).toBe('running');
+    expect(p.calls).toHaveLength(2);
+    engine.stop();
+  });
+
+  it('cancelling a task that is not running cancels the ones that need it at once', async () => {
+    const db = database();
+    const p = provider();
+    const engine = new TaskEngine(
+      () => db,
+      p,
+      () => undefined,
+    );
+    const a = engine.create(task(LOCAL, 1));
+    const b = engine.create({ ...task(LOCAL, 2), dependsOn: [a.id] });
+    p.calls[0]?.reject(ProviderError.of('rate_limit', 429, 60_000));
+    await tick(); // waiting for its next try
+    engine.act(a.id, 'cancel', null);
+    expect(engine.get(b.id).state).toBe('cancelled');
+    engine.stop();
+  });
+
   it('cancels a running or a waiting task', async () => {
     const db = database();
     const p = provider();
