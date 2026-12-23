@@ -267,7 +267,7 @@ export function aboutChat(chat: {
     );
   if (files)
     lines.push(
-      `You can work in the user's project folder ${JSON.stringify(chat.project ?? '')} with list_files, read_file, write_file, delete_file and run_command. Paths are relative to it. When the user asks about their project, look at the files yourself; to change them, do it with the tools. orquel asks the user for permission when it is needed, so do not ask twice.`,
+      `You can work in the user's project folder ${JSON.stringify(chat.project ?? '')} with list_files, read_file, write_file, delete_file and run_command. Paths are relative to it, without its name ("" is the folder itself). When the user asks about their project, look at the files yourself; to change them, do it with the tools. orquel asks the user for permission when it is needed, so do not ask twice.`,
     );
   if (chat.on)
     lines.push(
@@ -863,10 +863,9 @@ export class ProviderService {
               : 'error: that tool is not available in this chat';
       };
       // Words after the tools start a new paragraph.
+      let gap = false;
       const newParagraph = () => {
-        if (!content || content.endsWith('\n')) return;
-        content += '\n\n';
-        this.emit({ streamId, type: 'text', delta: '\n\n' });
+        gap = content !== '';
       };
       // A CLI may ask for several at once; they run one by one, like everybody else's.
       let hosted = Promise.resolve('');
@@ -929,6 +928,12 @@ export class ProviderService {
         };
         for await (const part of parts()) {
           if (signal.aborted) break;
+          if (gap && part.type === 'text') {
+            const words = part.delta.replace(/^\n+/, '');
+            if (!words) continue;
+            part.delta = (content.endsWith('\n') ? '\n' : '\n\n') + words;
+            gap = false;
+          }
           if (part.type === 'text' || part.type === 'reasoning') {
             if (content.length + reasoning.length + part.delta.length > MAX_ANSWER_CHARS) {
               stopReason = 'max_tokens';

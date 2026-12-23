@@ -241,14 +241,15 @@ describe('file tools in a chat', () => {
       const read = await call('read_file', { path: 'notes.txt' });
       const wrote = await call('write_file', { path: 'b.txt', content: 'x' });
       const none = await call('format_disk', {});
-      yield { type: 'text', delta: [read, wrote, none].join(' | ') };
+      // Some CLIs start their next message with blank lines of their own.
+      yield { type: 'text', delta: '\n\n' + [read, wrote, none].join(' | ') };
       yield { type: 'done', stopReason: 'end' };
     };
     inProject();
     const asked: string[] = [];
     const answer = await send('hola', (step) => (asked.push(step.tool), 'deny'));
     expect(asked).toEqual(['write_file']);
-    expect(answer.text).toMatch(/^Voy a mirar\.\n\n.*hola/s);
+    expect(answer.text).toMatch(/^Voy a mirar\.\n\n(?=\S).*hola/s);
     expect(answer.text).toContain('error');
     expect(answer.stored.map((s) => [s.tool, s.state])).toEqual([
       ['read_file', 'done'],
