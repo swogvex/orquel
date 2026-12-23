@@ -319,6 +319,7 @@ export class TaskEngine {
       if (task.state === 'done' || task.state === 'cancelled') return;
       this.setState(id, 'cancelled', { finished: true });
       this.keys.delete(id);
+      this.pump(); // the tasks that need it will never start
     } else {
       if (live || task.state === 'queued') return;
       if (task.state === 'done' && action === 'resume') return;
@@ -344,7 +345,7 @@ export class TaskEngine {
     if (this.paused) return;
     this.paused = true;
     for (const live of this.running.values()) {
-      live.stop = 'pause';
+      live.stop ??= 'pause'; // one the user cancelled stays cancelled
       live.controller.abort();
     }
     this.db().prepare(`UPDATE tasks SET state = 'paused' WHERE state = 'queued'`).run();
@@ -529,7 +530,9 @@ export class TaskEngine {
       db.transaction(() => {
         if (stop) {
           step('cancelled');
-          this.setState(row.id, stop === 'pause' ? 'paused' : 'cancelled', {
+          // Resumed before the call ended: it goes back to the queue.
+          const held = this.paused ? 'paused' : 'queued';
+          this.setState(row.id, stop === 'pause' ? held : 'cancelled', {
             finished: stop === 'cancel',
           });
           if (stop === 'cancel') this.keys.delete(row.id);

@@ -145,8 +145,7 @@ export function layoutReducer(l: Layout, a: LayoutAction): Layout {
       const neighbour = hidden.find((t) => l.tabs.indexOf(t) > index) ?? hidden[hidden.length - 1];
       if (neighbour)
         return { ...l, tabs, panels: l.panels.map((p) => (p === a.id ? neighbour.id : p)) };
-      const panels = l.panels.filter((p) => p !== a.id);
-      return { ...l, tabs, panels, focused: Math.min(l.focused, panels.length - 1) };
+      return { ...layoutReducer(l, { type: 'closePanel', index: at }), tabs };
     }
     case 'split': {
       if (l.panels.length >= MAX_PANELS) return l;
@@ -231,12 +230,18 @@ export function layoutReducer(l: Layout, a: LayoutAction): Layout {
       return patchTab(l, a.tabId, { compare: a.compare });
     case 'kept':
       // The compare tab becomes the conversation the answer went to, with that answer's model.
-      return patchTab(l, a.tabId, {
-        compare: undefined,
-        conversationId: a.conversationId,
-        choice: a.choice,
-        title: null,
-      });
+      // If it was open in another tab, that one (without the new answer) closes.
+      return l.tabs
+        .filter((t) => t.conversationId === a.conversationId && t.id !== a.tabId)
+        .reduce(
+          (now, t) => layoutReducer(now, { type: 'closeTab', id: t.id, choice: a.choice }),
+          patchTab(l, a.tabId, {
+            compare: undefined,
+            conversationId: a.conversationId,
+            choice: a.choice,
+            title: null,
+          }),
+        );
     case 'renamed':
       return {
         ...l,

@@ -148,7 +148,22 @@ describe('compare tabs', () => {
       source: conv(1),
     });
     l = reduce(l, { type: 'kept', tabId: tab?.id ?? '', conversationId: conv(1), choice: B });
-    expect(l.tabs[1]).toMatchObject({ conversationId: conv(1), choice: B, compare: undefined });
+    // The tab it was already open in, without the new answer, is gone.
+    expect(l.tabs).toHaveLength(1);
+    expect(l.tabs[0]).toMatchObject({ id: tab?.id, conversationId: conv(1), choice: B });
+    expect(l.tabs[0]?.compare).toBeUndefined();
+  });
+
+  it('keep the focus on the kept answer when the old tab was in a panel before it', () => {
+    let l = initialLayout(C, conv(1));
+    l = reduce(l, { type: 'split', choice: C });
+    l = reduce(l, { type: 'split', choice: C });
+    const tabId = l.panels[1] ?? '';
+    l = reduce(l, { type: 'selectTab', id: tabId });
+    expect(l.focused).toBe(1);
+    l = reduce(l, { type: 'kept', tabId, conversationId: conv(1), choice: C });
+    expect(l.panels).toHaveLength(2);
+    expect(l.panels[l.focused]).toBe(tabId);
   });
 });
 
